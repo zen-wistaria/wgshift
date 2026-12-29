@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"wgshift/internal/pool"
 	"wgshift/internal/state"
 )
 
@@ -27,6 +28,19 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		}
 		deadline = base.Add(interval)
 		timerC = d.after(remainingUntil(deadline, d.now()))
+	}
+
+	tokenEnabled := d.cfg.AutoRotateTokens && d.cfg.TokenThresholdTokens() > 0
+	var (
+		tokenC             <-chan time.Time
+		tokenResultCh      chan tokenResult
+		tokenBaselineReady bool
+		tokenTier          uint64
+		tokenPrevUsage     uint64
+		tokenPoolExhausted bool
+	)
+	if tokenEnabled && !d.poolExhausted() {
+		tokenC = d.after(0)
 	}
 
 	poll := time.NewTicker(d.controlPoll)
@@ -56,6 +70,60 @@ func (d *Daemon) Serve(ctx context.Context) error {
 			return d.Stop(ctx)
 		case <-d.rotationReset:
 			applyReset()
+		case <-tokenC:
+			tokenC = nil
+			if tokenResultCh != nil || ctx.Err() != nil {
+				continue
+			}
+			ch := make(chan tokenResult, 1)
+			tokenResultCh = ch
+			go func() {
+				callCtx, cancel := context.WithTimeout(ctx, d.opTimeout)
+				defer cancel()
+				usage, err := d.tokenUsage(callCtx)
+				ch <- tokenResult{usage: usage, err: err}
+			}()
+		case res := <-tokenResultCh:
+			tokenResultCh = nil
+			if ctx.Err() != nil {
+				continue
+			}
+			if res.err != nil {
+				d.event(LevelWarn, EventTokenStatsFailed,
+					Field{"error_code", CodeTokenStatsFailed},
+					Field{"message", res.err.Error()})
+			} else {
+				threshold := d.cfg.TokenThresholdTokens()
+				if !tokenBaselineReady {
+					tokenBaselineReady = true
+					tokenTier = res.usage / threshold
+					tokenPrevUsage = res.usage
+				} else {
+					if res.usage < tokenPrevUsage {
+						tokenTier = 0
+					}
+					tokenPrevUsage = res.usage
+					targetTier := res.usage / threshold
+					for tokenTier < targetTier && !tokenPoolExhausted {
+						if err := d.Rotate(ctx, state.RotationToken); err != nil {
+							if ErrorCode(err) == pool.CodePoolExhausted {
+								tokenPoolExhausted = true
+							}
+							break
+						}
+						tokenTier++
+						if d.poolExhausted() {
+							tokenPoolExhausted = true
+						}
+					}
+				}
+			}
+			if tokenEnabled && !tokenPoolExhausted && d.poolExhausted() {
+				tokenPoolExhausted = true
+			}
+			if tokenEnabled && !tokenPoolExhausted && ctx.Err() == nil {
+				tokenC = d.after(defaultTokenPollInterval)
+			}
 		case res := <-controlCh:
 			controlCh = nil
 			busy = false

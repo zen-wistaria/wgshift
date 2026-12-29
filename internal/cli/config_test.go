@@ -90,6 +90,8 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		"  pool size         16 subnets\n"+
 		"  interface         wg0\n"+
 		"  interval          10m0s\n"+
+		"  token rotate      false\n"+
+		"  token threshold   0m\n"+
 		"  routes            0\n"+
 		"  blocked hosts     0\n", configPath)
 	want := "Saving config...\n" + wantSummary
@@ -165,6 +167,8 @@ func TestConfigCLI_PartialSetAndTimestamps(t *testing.T) {
 		"  pool size         16 subnets\n"+
 		"  interface         wg1\n"+
 		"  interval          0s\n"+
+		"  token rotate      false\n"+
+		"  token threshold   0m\n"+
 		"  routes            0\n"+
 		"  blocked hosts     0\n", config.ConfigPath(dir))
 	if !strings.HasSuffix(res.stdout, want) {
@@ -698,4 +702,95 @@ func TestCLI_UnknownConfigCommand(t *testing.T) {
 			t.Errorf("%v stderr = %q", args, res.stderr)
 		}
 	}
+}
+
+func TestConfigCLI_TokenAutoRotate(t *testing.T) {
+	dir := t.TempDir()
+	mustConfig(t, dir)
+	res := runCLI(t, []string{
+		"config", "set",
+		"--auto-rotate-tokens", "--token-threshold", "15m",
+		"--data-dir", dir,
+	}, true, cliTime2)
+	if res.code != 0 {
+		t.Fatalf("token config exit = %d, stderr = %q", res.code, res.stderr)
+	}
+	cfg, err := config.Load(config.ConfigPath(dir))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.AutoRotateTokens || cfg.TokenThresholdMillions != 15 || cfg.TokenThresholdTokens() != 15_000_000 {
+		t.Errorf("cfg token fields = %+v", cfg)
+	}
+	if !strings.Contains(res.stdout, "  token rotate      true\n") ||
+		!strings.Contains(res.stdout, "  token threshold   15m\n") {
+		t.Errorf("stdout missing token rows: %q", res.stdout)
+	}
+
+	res = runCLI(t, []string{
+		"config", "set", "--token-threshold", "1000m", "--data-dir", dir,
+	}, true, cliTime3)
+	if res.code != 0 {
+		t.Fatalf("1000m threshold exit = %d, stderr = %q", res.code, res.stderr)
+	}
+	cfg, err = config.Load(config.ConfigPath(dir))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.TokenThresholdMillions != 1000 || cfg.TokenThresholdTokens() != 1_000_000_000 {
+		t.Errorf("1000m threshold = %+v", cfg)
+	}
+
+	res = runCLI(t, []string{
+		"config", "set", "--auto-rotate-tokens=false", "--data-dir", dir,
+	}, true, cliTime3)
+	if res.code != 0 {
+		t.Fatalf("disable token rotate exit = %d, stderr = %q", res.code, res.stderr)
+	}
+	cfg, err = config.Load(config.ConfigPath(dir))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AutoRotateTokens || cfg.TokenThresholdMillions != 1000 {
+		t.Errorf("partial token disable = %+v", cfg)
+	}
+
+	for _, bad := range [][]string{
+		{"--token-threshold", "0m"},
+		{"--token-threshold", "15"},
+		{"--token-threshold", "1.5m"},
+		{"--token-threshold", "15M"},
+		{"--token-threshold", "-15m"},
+		{"--token-threshold", "abc"},
+		{"--token-threshold", "999999999999999999999999m"},
+	} {
+		before := snapshotFile(t, config.ConfigPath(dir))
+		args := append([]string{"config", "set"}, bad...)
+		args = append(args, "--data-dir", dir)
+		res := runCLI(t, args, true, cliTime2)
+		if res.code != 2 || !strings.Contains(res.stderr, "error[invalid_config]:") {
+			t.Errorf("%v: code=%d stderr=%q", bad, res.code, res.stderr)
+		}
+		if after := snapshotFile(t, config.ConfigPath(dir)); !bytes.Equal(before, after) {
+			t.Errorf("config changed after invalid %v", bad)
+		}
+	}
+
+	t.Run("first set auto true without threshold", func(t *testing.T) {
+		fresh := t.TempDir()
+		res := runCLI(t, []string{
+			"config", "set",
+			"--prefix", "2001:db8:abcd:1200::/60",
+			"--loopback-prefix", "64",
+			"--interface", "wg0", "--interval", "0",
+			"--auto-rotate-tokens",
+			"--data-dir", fresh,
+		}, true, cliTime)
+		if res.code != 2 || !strings.Contains(res.stderr, "error[invalid_config]:") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+		if _, err := os.Stat(config.ConfigPath(fresh)); !os.IsNotExist(err) {
+			t.Errorf("config created on invalid token config: %v", err)
+		}
+	})
 }

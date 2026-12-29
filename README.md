@@ -135,6 +135,35 @@ dan maksimum 64 host. Perubahan daftar host berlaku pada `run` berikutnya.
 Aplikasi yang punya cache DNS sendiri bisa menyimpan hasil lama sampai cache-nya
 kedaluwarsa; tutup/restart aplikasi atau flush cache DNS bila perlu.
 
+### Rotasi otomatis berbasis token OpenCode
+
+Selain interval, `run` dapat merotasi alamat saat total token OpenCode hari ini
+mencapai kelipatan ambang (mis. `15m`, `30m`, `45m`) sampai pool habis. Aktifkan
+lewat flag `config set`:
+
+```bash
+sudo wgshift config set --auto-rotate-tokens --token-threshold 15m
+sudo wgshift config show
+```
+
+Di Windows jalankan perintah yang sama (`wgshift.exe config set ...`). Nilai
+`--token-threshold` adalah bilangan bulat positif dalam juta token: `15m`
+berarti tepat 15.000.000 token, `1000m` berarti tepat 1.000.000.000 token.
+Nonaktifkan dengan `--auto-rotate-tokens=false`; `--token-threshold` boleh
+diubah tanpa mengaktifkan rotasi token.
+
+Saat `run` aktif, `wgshift` menjalankan `opencode stats --days 1 --json` setiap
+30 detik tanpa shell dan menjumlahkan angka exact `tokens.input`,
+`tokens.output`, `tokens.reasoning`, `tokens.cache.read`, dan
+`tokens.cache.write`; teks tampilan seperti `12.2m` atau `1b` tidak dipakai
+untuk hitungan. Kelipatan yang sudah tercapai saat `run` dimulai menjadi
+baseline (tidak memicu rotasi saat start), dan bila total turun karena
+pergantian hari baseline direset. Bila `opencode` tidak ada, gagal, atau
+timeout, sesi tetap `running` dan log mencatat WARN `token_stats_failed`,
+lalu pemeriksaan diulang 30 detik kemudian. Setelah pool habis, `run` berhenti
+memeriksa token dan tetap `running` dengan alamat terakhir; lakukan stop lalu
+`reset` untuk memakai ulang pool.
+
 ### Menjalankan sesi dan rotasi
 
 Terminal 1 (foreground, berhenti dengan Ctrl+C atau SIGTERM):
@@ -159,8 +188,9 @@ dan route milik sesi yang dilepas dari OS; `next_index`, tanda terpakai, dan
 `active_address` di state dipertahankan sehingga `run` berikutnya memakai ulang
 alamat yang sama tanpa menaikkan `next_index`. Alamat lama `subnet::1` di state
 dari versi sebelumnya tetap diterima dan dipakai ulang sampai rotasi berikutnya. Alamat baru hanya dipilih lewat `rotate` (manual atau
-otomatis). Jika interval > 0, rotasi otomatis berjalan setiap interval dan
-timer dijadwalkan ulang setelah setiap rotasi sukses (otomatis maupun manual).
+otomatis, termasuk pemicu token). Jika interval > 0, rotasi otomatis berjalan
+setiap interval dan timer dijadwalkan ulang setelah setiap rotasi sukses
+(otomatis maupun manual).
 Jika interface WireGuard sudah diputus atau alamat/route sudah tidak ada saat
 stop atau rekonsiliasi, item yang hilang dianggap bersih; `cleanup_failed`
 hanya muncul untuk kegagalan penghapusan nyata atau item tersisa yang tidak

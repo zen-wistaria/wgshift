@@ -31,6 +31,7 @@ const (
 	RotationStartup RotationReason = "startup"
 	RotationAuto    RotationReason = "auto"
 	RotationManual  RotationReason = "manual"
+	RotationToken   RotationReason = "token"
 )
 
 // OwnedRoute is an E-02 route recorded in RunSession. It is written before
@@ -333,7 +334,7 @@ func validSessionState(s SessionState) bool {
 
 func validRotationReason(r RotationReason) bool {
 	switch r {
-	case RotationStartup, RotationAuto, RotationManual:
+	case RotationStartup, RotationAuto, RotationManual, RotationToken:
 		return true
 	default:
 		return false

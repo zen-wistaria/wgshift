@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.10 |
+| Versi | 0.11 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -16,7 +16,7 @@
 - **Untuk siapa:** Operator mesin Windows/Linux yang sudah tersambung ke WireGuard dan menerima route IPv6 (contoh `/60`).
 - **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route/entri hosts milik aplikasi tertinggal setelah penghentian normal (M-3).
-- **Lingkup Fase 1:** Profil persisten, route persisten dan block hosts IPv4 yang ditambahkan saat `run` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis/manual, `status`, `reset`, dan rekonsiliasi sesi basi.
+- **Lingkup Fase 1:** Profil persisten, route persisten dan block hosts IPv4 yang ditambahkan saat `run` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, dan rekonsiliasi sesi basi.
 
 ## 2. Masalah & Bukti
 
@@ -45,13 +45,14 @@
 | G-3 | Route yang dikonfigurasi ditambahkan saat `run` dan dilepas kembali saat `run` berhenti, tanpa mengganggu route lain |
 | G-4 | Perilaku yang sama dapat dipakai di Windows dan Linux dengan kode error dan exit code yang konsisten |
 | G-5 | Host dalam `blocked_hosts` gagal di-resolve untuk IPv4 selama `run` aktif dan entri hosts milik wgshift dilepas otomatis saat stop, rollback, rekonsiliasi, atau reset |
+| G-6 | Rotasi otomatis juga dipicu saat total token OpenCode harian mencapai kelipatan ambang yang dikonfigurasi (mis. 15m, 30m, 45m) sampai pool habis |
 
 ### Non-tujuan
 | ID | Tidak dikerjakan | Alasan / target fase |
 |---|---|---|
 | NG-1 | Membuat, memutus, atau mengonfigurasi tunnel WireGuard | Tunnel sudah tersambung sebelum CLI dijalankan (A-2); di luar tanggung jawab alat |
 | NG-2 | Proxy, TUN, SOCKS, atau binding socket per aplikasi | Fase 1 mengandalkan source address selection OS dengan alamat aktif terpasang di interface WireGuard; dievaluasi ulang bila Q-2 menunjukkan perlu |
-| NG-3 | Rotasi berbasis byte, health check, atau kualitas koneksi | Fase 1 hanya interval dan pemicu manual |
+| NG-3 | Rotasi berbasis byte jaringan, health check, atau kualitas koneksi | Fase 1 hanya interval, ambang penggunaan token OpenCode, dan pemicu manual |
 | NG-4 | Multi-profil, multi-prefix bersamaan, atau API multi-pengguna | Satu mesin, satu profil, satu operator; evaluasi Fase 2 |
 | NG-5 | Instalasi sebagai systemd service atau Windows Service, GUI, dan dukungan macOS/BSD | Fase 2; Fase 1 berupa proses foreground yang dijalankan operator |
 | NG-6 | Reset otomatis saat pool habis | Mencegah pemakaian ulang alamat tanpa persetujuan operator |
@@ -69,9 +70,9 @@
 | Fase | Tujuan fase | FR yang termasuk | Kriteria selesai |
 |---|---|---|---|
 | Fase 0 — Walking skeleton | Membuktikan operasi alamat/route di Windows dan Linux lalu menjalankan alur inti `config` → `run` → stop | FR-001, FR-002, FR-003, FR-004, FR-005, FR-006 | Spike Windows/Linux lulus untuk `/62` dan `/64`; `run` menambah route + alamat pertama di mesin uji dengan WireGuard nyata; Ctrl+C membersihkan keduanya; CI unit lulus di Windows dan Linux |
-| Fase 1 — MVP | Melengkapi rotasi otomatis/manual, status, reset, pemulihan sesi basi, dan block hosts IPv4 | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset`, rekonsiliasi, dan block hosts teruji; metrik M-1 sampai M-3 terpenuhi |
+| Fase 1 — MVP | Melengkapi rotasi otomatis/manual, pemicu token OpenCode, status, reset, pemulihan sesi basi, dan block hosts IPv4 | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset`, rekonsiliasi, block hosts, dan pemicu token teruji; metrik M-1 sampai M-3 terpenuhi |
 
-MoSCoW: Must 11 · Should 1 · Could 0 · Won't (rilis ini) 7.
+MoSCoW: Must 12 · Should 1 · Could 0 · Won't (rilis ini) 7.
 
 ## 6. Perjalanan Pengguna
 
@@ -98,17 +99,20 @@ flowchart LR
 flowchart LR
   A[Sesi run aktif] --> B{Pemicu rotasi}
   B -- interval --> C[Rotasi otomatis]
+  B -- token --> T[Rotasi otomatis token]
   B -- perintah rotate --> D[Kirim request ke sesi]
   D --> E[Rotasi manual]
   C --> F{Pool tersisa dan OS berhasil?}
+  T --> F
   E --> F
   F -- ya --> G[Lepas alamat lama, pasang alamat baru, tandai terpakai, reset timer]
   F -- tidak --> H[Alamat lama tetap, error dicatat]
 ```
 1. Timer berbunyi setiap interval bila interval lebih dari 0 — FR-007.
-2. Operator dapat menjalankan `rotate` dari terminal lain selama sesi aktif — FR-008.
-3. Rotasi yang berhasil memakai subnet belum terpakai berikutnya dan menjadwalkan ulang timer — FR-003, FR-007.
-4. Kegagalan tidak mengubah alamat aktif; pool habis menghasilkan `error[pool_exhausted]` — FR-003, FR-008.
+2. Bila `auto_rotate_tokens` true, `run` memeriksa `opencode stats --days 1 --json` setiap 30 detik dan memicu rotasi saat total token harian mencapai kelipatan `token_threshold_millions` (mis. 15m, 30m, 45m) sampai pool habis — FR-013.
+3. Operator dapat menjalankan `rotate` dari terminal lain selama sesi aktif — FR-008.
+4. Rotasi yang berhasil memakai subnet belum terpakai berikutnya dan menjadwalkan ulang timer — FR-003, FR-007.
+5. Kegagalan tidak mengubah alamat aktif; pool habis menghasilkan `error[pool_exhausted]` — FR-003, FR-008.
 
 ### J-3 Pool habis lalu reset
 ```mermaid
@@ -132,11 +136,12 @@ flowchart LR
 
 **FR-001 — Profil konfigurasi persisten** · Must · Fase 0
 Ketika operator menjalankan `wgshift config set` dengan prefix routed utama (blok pool), panjang prefix loopback, interface WireGuard, dan interval yang valid, sistem harus menyimpan profil secara atomik dan menampilkan ringkasannya.
-- AC1 Diberikan belum ada config, ketika operator menjalankan `config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`, maka `config.json` tersimpan tanpa field `pool_prefix_len`, dan `config show` menampilkan prefix `/60`, loopback prefix `/64`, serta pool size `16 subnets`.
+- AC1 Diberikan belum ada config, ketika operator menjalankan `config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`, maka `config.json` tersimpan tanpa field `pool_prefix_len`, dan `config show` menampilkan prefix `/60`, loopback prefix `/64`, pool size `16 subnets`, `token rotate false`, serta `token threshold 0m`.
 - AC2 Diberikan `--prefix 2001:db8:abcd:1200::/60 --loopback-prefix 60`, ketika `config set` dijalankan, maka sistem menolak dengan `error[invalid_config]`, exit code 2, dan config lama tidak berubah karena `loopback_prefix_len` harus lebih panjang dari prefix.
 - AC3 Diberikan `next_index` bernilai 3 di `state.json`, ketika operator mengubah `--prefix` atau `--loopback-prefix`, maka sistem menolak dengan `error[pool_in_use]` dan meminta `reset` lebih dulu; mengubah `--interval` tetap diizinkan.
 - AC4 Diberikan `--interval 0`, ketika `config set` dijalankan, maka rotasi otomatis tersimpan nonaktif; nilai negatif atau di bawah 1 detik ditolak dengan `error[invalid_config]`.
-- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState · Catatan: `config set` pertama wajib mengisi semua field; pemanggilan berikutnya boleh parsial. Validasi: prefix routed harus unicast dan kanonik, `prefix_len < loopback_prefix_len ≤ 128`, dan `loopback_prefix_len - prefix_len ≤ 32`. Ukuran pool adalah `2^(loopback_prefix_len - prefix_len)` subnet, mis. `/60` dengan loopback `/64` menghasilkan 16 subnet.
+- AC5 Diberikan `config set --auto-rotate-tokens --token-threshold 15m`, maka `config.json` menyimpan `auto_rotate_tokens: true` dan `token_threshold_millions: 15` serta `config show` menampilkan `token rotate true` dan `token threshold 15m`; `--token-threshold 1000m` disimpan sebagai `1000` (1.000.000.000 token). Nilai bukan bilangan bulat positif diikuti `m`, atau `auto_rotate_tokens: true` tanpa `token_threshold_millions > 0`, ditolak dengan `error[invalid_config]` exit code 2 tanpa mengubah config.
+- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState · Catatan: `config set` pertama wajib mengisi field prefix, loopback prefix, interface, dan interval; pemanggilan berikutnya boleh parsial, termasuk flag token. Validasi: prefix routed harus unicast dan kanonik, `prefix_len < loopback_prefix_len ≤ 128`, dan `loopback_prefix_len - prefix_len ≤ 32`. Ukuran pool adalah `2^(loopback_prefix_len - prefix_len)` subnet, mis. `/60` dengan loopback `/64` menghasilkan 16 subnet. Config lama tanpa field token dimuat dengan `auto_rotate_tokens: false` dan `token_threshold_millions: 0`.
 
 **FR-002 — Pengelolaan route persisten** · Must · Fase 0
 Ketika operator menambah, melihat, atau menghapus route pada profil, sistem harus memvalidasi tujuan, gateway, dan metric lalu menyimpan perubahan secara atomik bersama config. Route selalu memakai interface dari profil (`E-01.interface`); `config route add` dan `config route remove` tidak menerima `--dev`.
@@ -338,7 +343,7 @@ Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berb
 | API-05 | `config route list` | Menampilkan daftar route | P-1 | tidak ada | tabel route, exit 0 | `permission_denied` | FR-002 |
 | API-06 | `run` | Menjalankan sesi foreground | P-1 | tidak ada; berhenti dengan Ctrl+C atau SIGTERM | log event sampai shutdown, exit 0 | `config_missing`, `permission_denied`, `run_active`, `state_mismatch`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed` | FR-003, FR-004, FR-005, FR-006, FR-007, FR-011, FR-012 |
 | API-07 | `rotate` | Meminta rotasi manual ke sesi aktif | P-1 | tidak ada | alamat baru, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `timeout` | FR-006, FR-008 |
-| API-08 | `status` | Menampilkan status read-only | P-1, P-2 bila terbaca | tidak ada | ringkasan sesi, pool, route, exit 0 | `config_missing`, `permission_denied` | FR-006, FR-009 |
+| API-08 | `status` | Menampilkan status read-only | P-1, P-2 bila terbaca | tidak ada | ringkasan config (termasuk status token), sesi, pool, route, exit 0 | `config_missing`, `permission_denied` | FR-006, FR-009, FR-013 |
 | API-09 | `reset` | Mengosongkan tanda terpakai | P-1 | `--yes` opsional; konfirmasi interaktif bila tidak ada | ringkasan pool setelah reset, exit 0 | `permission_denied`, `run_active`, `confirmation_required`, `cleanup_failed` | FR-006, FR-010, FR-011 |
 | API-10 | `version`, `help` | Versi dan bantuan; tanpa argumen sama dengan `help` (exit 0) | P-1, P-2 | tidak ada | teks bantuan, exit 0 | tidak ada | — |
 | API-11 | `config block add` | Menambah host ke daftar block IPv4 | P-1 | `--host <domain>` | `Host blocked: <host>`, exit 0 | `config_missing`, `invalid_host`, `host_exists`, `host_limit`, `permission_denied` | FR-012, FR-006 |
@@ -362,7 +367,7 @@ Integrasi:
 | S-01 | Konfigurasi | `config set`, `config show`, `config route add/remove/list`, `config block add/remove/list` | P-1 | Mengisi profil, route persisten, dan daftar block hosts IPv4 | ringkasan tabel, pesan validasi | kosong (config belum ada) · progres (menyimpan) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`) · tanpa izin (`permission_denied`) · domain (config terbaca, 64 route, 64 host) | FR-001, FR-002, FR-006, FR-012 |
 | S-02 | Sesi `run` | `run` | P-1 | Menjalankan sesi foreground dan mencatat event | log event, status awal, ringkasan stop | kosong (config belum ada) · progres (`starting`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `run_active`, `state_mismatch`) · tanpa izin (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`) | FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012 |
 | S-03 | Rotasi manual | `rotate` | P-1 | Meminta satu rotasi ke sesi aktif dan menunggu hasil | pesan hasil alamat baru atau error | kosong (tidak ada sesi) · progres (menunggu response ≤ 10 detik) · error (`not_running`, `shutting_down`, `pool_exhausted`, `timeout`) · tanpa izin (`permission_denied`) · domain (`rotate_in_progress`) | FR-005, FR-006, FR-008 |
-| S-04 | Status | `status` | P-1, P-2 bila file terbaca | Melihat ringkasan config, sesi, pool, dan route | tabel status | kosong (config belum ada) · progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · tanpa izin (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`) | FR-006, FR-009, FR-011 |
+| S-04 | Status | `status` | P-1, P-2 bila file terbaca | Melihat ringkasan config (termasuk status token), sesi, pool, dan route | tabel status | kosong (config belum ada) · progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · tanpa izin (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`) | FR-006, FR-009, FR-011, FR-013 |
 | S-05 | Reset | `reset` | P-1 | Mengosongkan tanda pool setelah konfirmasi | prompt konfirmasi, ringkasan hasil | kosong (0 terpakai) · progres (menunggu konfirmasi, membersihkan sisa) · error (`confirmation_required`, `cleanup_failed`) · tanpa izin (`permission_denied`) · domain (`run_active`, sukses) | FR-006, FR-010, FR-011 |
 
 Tidak ada antarmuka grafis. Setiap permukaan CLI wajib menangani empat state dasar (kosong, progres, error, tanpa izin) dan state domain yang tercantum.
@@ -379,7 +384,7 @@ Tidak ada antarmuka grafis. Setiap permukaan CLI wajib menangani empat state das
 | NFR-006 | Kompatibilitas | Binary untuk `windows/amd64`, `linux/amd64`, `linux/arm64`; dukungan resmi Windows 10/11 22H2+ dan Linux dengan iproute2 (Q-3); CI matrix lulus 100% di `windows-latest` dan `ubuntu-latest` | Build matrix dan integration test CI |
 | NFR-007 | Observabilitas | 100% perubahan route/alamat dan rotasi menghasilkan 1 baris log UTC RFC 3339 berisi event, reason, alamat lama/baru, hasil, dan kode error; log rotasi tertulis ≤ 100 ms setelah operasi selesai | Pemeriksaan log di integration test dan skema field |
 | NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut dalam bahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
-| NFR-009 | Privasi & jaringan | 0 koneksi jaringan keluar yang dibuat aplikasi (hanya perintah OS lokal `ip`/`netsh` dan penyuntingan file hosts OS); 0 byte data pengguna dikirim keluar; 0 secret atau PII disimpan | Tinjauan dependensi dan audit kode |
+| NFR-009 | Privasi & jaringan | 0 koneksi jaringan keluar yang dibuat aplikasi (hanya perintah OS lokal `ip`/`netsh`, `opencode stats --days 1 --json` untuk statistik lokal, dan penyuntingan file hosts OS); 0 byte data pengguna dikirim keluar; 0 secret atau PII disimpan | Tinjauan dependensi dan audit kode |
 | NFR-010 | Skalabilitas | Mendukung 64 route dan 64 blocked hosts per profil serta ruang pool hingga 2^32 subnet (selisih panjang prefix routed dan pool ≤ 32); alokasi O(1) terhadap ukuran pool | Unit test prefix `/32` + pool `/64` (4.294.967.296 subnet), 64 route, dan 64 blocked hosts |
 
 Ketentuan UI peramban (progress bar navigasi dan dialog konfirmasi) tidak berlaku: produk ini CLI native, bukan aplikasi peramban.
@@ -394,7 +399,7 @@ Bentuk arsitektur: CLI monolitik satu binary, tanpa server dan tanpa database. A
 | Parser CLI | `flag` + dispatcher internal (stdlib) | Go 1.27.5 stdlib | Hanya 10 aksi dengan flag sederhana; menghindari dependensi | Cobra (dependensi tambahan untuk pohon perintah kecil), urfave/cli (sama) |
 | Aritmetika prefix IPv6 | `net/netip` (stdlib) | Go 1.27.5 stdlib | Tipe `Prefix`/`Addr` dan parsing kanonik tanpa library luar | Aritmetika byte manual (rawan salah), library IP pihak ketiga (tidak perlu) |
 | Config & state | JSON via `encoding/json`, tulis atomik | Go 1.27.5 stdlib | Format terbaca manusia, skema kecil, mudah diuji | SQLite (butuh CGO atau driver), YAML/TOML (dependensi tambahan) |
-| Adapter jaringan OS | `os/exec` ke `ip` (iproute2) dan `netsh`; edit file hosts OS untuk block hosts | iproute2 (distro target), `netsh` (Windows 10/11 22H2+) | Perilaku sama dengan yang dipakai operator; mudah diuji dengan fake runner; tanpa CGO | `vishvananda/netlink` + Win32 IP Helper API (dua implementasi native, lebih banyak kode), syscall langsung (risiko portabilitas) |
+| Adapter jaringan OS & statistik lokal | `os/exec` ke `ip` (iproute2), `netsh`, dan `opencode stats --days 1 --json`; edit file hosts OS untuk block hosts | iproute2 (distro target), `netsh` (Windows 10/11 22H2+), `opencode` di PATH untuk FR-013 | Perilaku sama dengan yang dipakai operator; mudah diuji dengan fake runner/provider; tanpa CGO | `vishvananda/netlink` + Win32 IP Helper API (dua implementasi native, lebih banyak kode), membaca langsung DB OpenCode (skema tidak stabil) |
 | Cek hak admin | `os.Geteuid` (Linux) + `golang.org/x/sys/windows` | `x/sys` v0.51.0 (terverifikasi 2026-12-29) | Pemeriksaan token admin yang andal di Windows; modul resmi Go | Parsing `whoami /groups` atau `net session` (bergantung bahasa OS dan rapuh) |
 | Lock sesi | `github.com/gofrs/flock` | v0.13.2 (terverifikasi 2026-12-29) | Advisory lock lintas platform (`flock`/`LockFileEx`), tanpa CGO | File PID saja (race dan PID basi), `x/sys` langsung (lebih banyak kode platform) |
 | Kanal kontrol lokal | File `control/request.json` + `control/response.json` | Go 1.27.5 stdlib | Tanpa listener jaringan; mewarisi proteksi direktori admin-only; poll 250 ms | Unix socket/named pipe (butuh `go-winio` dan pengaturan ACL), TCP localhost (listener dan token tambahan) |

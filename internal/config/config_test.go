@@ -95,6 +95,15 @@ func TestConfigValidate(t *testing.T) {
 		{name: "interface too long", mutate: func(c *Config) { c.Interface = strings.Repeat("i", 256) }, wantCode: CodeInvalidConfig},
 		{name: "negative interval", mutate: func(c *Config) { c.IntervalSeconds = -1 }, wantCode: CodeInvalidConfig},
 		{name: "zero interval valid", mutate: func(c *Config) { c.IntervalSeconds = 0 }},
+		{name: "valid token rotate", mutate: func(c *Config) {
+			c.AutoRotateTokens = true
+			c.TokenThresholdMillions = 15
+		}},
+		{name: "negative token threshold", mutate: func(c *Config) { c.TokenThresholdMillions = -1 }, wantCode: CodeInvalidConfig},
+		{name: "token rotate without threshold", mutate: func(c *Config) { c.AutoRotateTokens = true }, wantCode: CodeInvalidConfig},
+		{name: "token threshold too large", mutate: func(c *Config) {
+			c.TokenThresholdMillions = int(^uint(0)>>1)/tokensPerMillion + 1
+		}, wantCode: CodeInvalidConfig},
 		{name: "bad updated_at", mutate: func(c *Config) { c.UpdatedAt = "2026-12-29T10:15:30+07:00" }, wantCode: CodeInvalidConfig},
 		{name: "empty updated_at", mutate: func(c *Config) { c.UpdatedAt = "" }, wantCode: CodeInvalidConfig},
 		{
@@ -219,11 +228,18 @@ func TestConfigSet_Valid(t *testing.T) {
 	}
 	for _, key := range []string{
 		"version", "prefix", "loopback_prefix_len",
-		"interface", "interval_seconds", "routes", "updated_at",
+		"interface", "interval_seconds", "auto_rotate_tokens",
+		"token_threshold_millions", "routes", "updated_at",
 	} {
 		if _, ok := fields[key]; !ok {
 			t.Errorf("config.json missing field %q", key)
 		}
+	}
+	if got := string(fields["auto_rotate_tokens"]); got != "false" {
+		t.Errorf("auto_rotate_tokens = %s, want false", got)
+	}
+	if got := string(fields["token_threshold_millions"]); got != "0" {
+		t.Errorf("token_threshold_millions = %s, want 0", got)
 	}
 	if got := string(fields["routes"]); got != "[]" {
 		t.Errorf("routes JSON = %s, want []", got)
@@ -332,6 +348,11 @@ func TestConfigSet_RejectInvalid(t *testing.T) {
 		{name: "prefix not canonical", mutate: func(in *SetInput) { in.Prefix = stringPtr("2001:db8:abcd:1200::1/60") }},
 		{name: "prefix multicast", mutate: func(in *SetInput) { in.Prefix = stringPtr("ff00::/60") }},
 		{name: "negative interval", mutate: func(in *SetInput) { in.IntervalSeconds = intPtr(-1) }},
+		{name: "negative token threshold", mutate: func(in *SetInput) { in.TokenThresholdMillions = intPtr(-1) }},
+		{name: "token rotate without threshold", mutate: func(in *SetInput) {
+			yes := true
+			in.AutoRotateTokens = &yes
+		}},
 		{name: "empty interface", mutate: func(in *SetInput) { in.Interface = stringPtr("") }},
 	}
 	for _, tt := range tests {
@@ -720,5 +741,38 @@ func TestErrorCode(t *testing.T) {
 	var e *Error
 	if errors.As(wrapped, &e) && e.Error() != "x" {
 		t.Errorf("Error() = %q", e.Error())
+	}
+}
+
+func TestConfigSet_TokenFields(t *testing.T) {
+	dir := t.TempDir()
+	configPath := ConfigPath(dir)
+	statePath := filepath.Join(dir, "state.json")
+	auto := true
+	in := validInput()
+	in.AutoRotateTokens = &auto
+	in.TokenThresholdMillions = intPtr(15)
+	cfg, err := Set(configPath, statePath, in, fixedTime())
+	if err != nil {
+		t.Fatalf("Set: %v", err)
+	}
+	if !cfg.AutoRotateTokens || cfg.TokenThresholdMillions != 15 || cfg.TokenThresholdTokens() != 15_000_000 {
+		t.Fatalf("cfg token fields = %+v", cfg)
+	}
+	loaded, err := Load(configPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !loaded.AutoRotateTokens || loaded.TokenThresholdMillions != 15 {
+		t.Errorf("loaded token fields = %+v", loaded)
+	}
+
+	auto = false
+	cfg, err = Set(configPath, statePath, SetInput{AutoRotateTokens: &auto}, laterTime())
+	if err != nil {
+		t.Fatalf("partial Set: %v", err)
+	}
+	if cfg.AutoRotateTokens || cfg.TokenThresholdMillions != 15 {
+		t.Errorf("partial token update = %+v", cfg)
 	}
 }

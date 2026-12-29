@@ -43,6 +43,9 @@ type Options struct {
 	After func(time.Duration) <-chan time.Time
 	// ControlPollInterval overrides the 250 ms control channel poll interval.
 	ControlPollInterval time.Duration
+	// TokenUsage returns today's OpenCode token total. Nil runs
+	// `opencode stats --days 1 --json`; tests inject a stub.
+	TokenUsage func(context.Context) (uint64, error)
 }
 
 // Daemon owns one foreground run session.
@@ -63,6 +66,7 @@ type Daemon struct {
 	controlRespPath  string
 	controlClaimPath string
 	controlPoll      time.Duration
+	tokenUsage       func(context.Context) (uint64, error)
 
 	rotationReset     chan struct{}
 	readyAt           time.Time
@@ -112,6 +116,10 @@ func New(opts Options) (*Daemon, error) {
 	if controlPoll <= 0 {
 		controlPoll = defaultControlPollInterval
 	}
+	tokenUsage := opts.TokenUsage
+	if tokenUsage == nil {
+		tokenUsage = openCodeTokenUsage
+	}
 	d := &Daemon{
 		cfg:              opts.Config,
 		pool:             p,
@@ -128,6 +136,7 @@ func New(opts Options) (*Daemon, error) {
 		controlRespPath:  state.ControlResponsePath(opts.DataDir),
 		controlClaimPath: controlClaimPath(opts.DataDir),
 		controlPoll:      controlPoll,
+		tokenUsage:       tokenUsage,
 		rotationReset:    make(chan struct{}, 1),
 	}
 	if d.emit == nil {

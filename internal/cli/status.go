@@ -90,6 +90,8 @@ func statusCommand(args []string, ctx commandContext) int {
 		{Label: "pool size", Value: fmt.Sprintf("%d subnets", p.Size())},
 		{Label: "interface", Value: cfg.Interface},
 		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
+		{Label: "token rotate", Value: strconv.FormatBool(cfg.AutoRotateTokens)},
+		{Label: "token threshold", Value: formatTokenThreshold(cfg.TokenThresholdMillions)},
 	}
 	sessionRows := []SummaryRow{
 		{Label: "state", Value: statusName},

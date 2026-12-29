@@ -131,12 +131,15 @@ func visited(fs *flag.FlagSet) map[string]bool {
 
 func runConfigSet(args []string, ctx commandContext) int {
 	fs := flag.NewFlagSet("config set", flag.ContinueOnError)
-	var prefix, iface, intervalStr string
+	var prefix, iface, intervalStr, tokenThresholdStr string
 	var loopbackPrefix int
+	var autoRotateTokens bool
 	fs.StringVar(&prefix, "prefix", "", "")
 	fs.IntVar(&loopbackPrefix, "loopback-prefix", 0, "")
 	fs.StringVar(&iface, "interface", "", "")
 	fs.StringVar(&intervalStr, "interval", "", "")
+	fs.BoolVar(&autoRotateTokens, "auto-rotate-tokens", false, "")
+	fs.StringVar(&tokenThresholdStr, "token-threshold", "", "")
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
 			configErrorHint(config.CodeInvalidConfig))
@@ -159,6 +162,17 @@ func runConfigSet(args []string, ctx commandContext) int {
 				configErrorHint(config.CodeInvalidConfig))
 		}
 		in.IntervalSeconds = &secs
+	}
+	if seen["auto-rotate-tokens"] {
+		in.AutoRotateTokens = &autoRotateTokens
+	}
+	if seen["token-threshold"] {
+		millions, err := parseTokenThresholdMillions(tokenThresholdStr)
+		if err != nil {
+			return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
+				configErrorHint(config.CodeInvalidConfig))
+		}
+		in.TokenThresholdMillions = &millions
 	}
 	cfg, err := config.Set(ctx.configPath(), ctx.statePath(), in, ctx.now())
 	if err != nil {
@@ -185,6 +199,22 @@ func parseIntervalSeconds(s string) (int, error) {
 		return 0, fmt.Errorf("interval must be 0 or a whole number of seconds (at least 1s): %s", s)
 	}
 	return int(d / time.Second), nil
+}
+
+func parseTokenThresholdMillions(s string) (int, error) {
+	if len(s) < 2 || s[len(s)-1] != 'm' {
+		return 0, fmt.Errorf("invalid token threshold: %q (use millions, e.g. 15m)", s)
+	}
+	for i := 0; i < len(s)-1; i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, fmt.Errorf("invalid token threshold: %q (use millions, e.g. 15m)", s)
+		}
+	}
+	n, err := strconv.Atoi(s[:len(s)-1])
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("invalid token threshold: %q (use millions, e.g. 15m)", s)
+	}
+	return n, nil
 }
 
 func runConfigShow(args []string, ctx commandContext) int {
@@ -217,6 +247,8 @@ func writeConfigSummary(w io.Writer, configPath string, cfg config.Config) error
 		{Label: "pool size", Value: fmt.Sprintf("%d subnets", p.Size())},
 		{Label: "interface", Value: cfg.Interface},
 		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
+		{Label: "token rotate", Value: strconv.FormatBool(cfg.AutoRotateTokens)},
+		{Label: "token threshold", Value: formatTokenThreshold(cfg.TokenThresholdMillions)},
 		{Label: "routes", Value: strconv.Itoa(len(cfg.Routes))},
 		{Label: "blocked hosts", Value: strconv.Itoa(len(cfg.BlockedHosts))},
 	}
@@ -225,6 +257,10 @@ func writeConfigSummary(w io.Writer, configPath string, cfg config.Config) error
 
 func formatInterval(seconds int) string {
 	return (time.Duration(seconds) * time.Second).String()
+}
+
+func formatTokenThreshold(millions int) string {
+	return fmt.Sprintf("%dm", millions)
 }
 
 func runRouteAdd(args []string, ctx commandContext) int {

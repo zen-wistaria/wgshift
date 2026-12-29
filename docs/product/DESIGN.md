@@ -108,6 +108,8 @@ Config
   pool size         16 subnets
   interface         wg0
   interval          10m0s
+  token rotate      true
+  token threshold   15m
 
 Session
   state             running
@@ -186,7 +188,7 @@ hint                 : stop run then run "wgshift reset"
 ## 10. Spesifikasi Permukaan CLI
 
 ### S-01 Konfigurasi — `config set|show|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator mengisi profil, route persisten, dan daftar block hosts IPv4; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama `run` aktif (lihat S-02).
+- **Tujuan / aksi utama:** operator mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama `run` aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000).
 - **Tata letak:**
 ```
 $ wgshift config show
@@ -197,6 +199,8 @@ Config: /var/lib/wgshift/config.json
   pool size         16 subnets
   interface         wg0
   interval          10m0s
+  token rotate      true
+  token threshold   15m
   routes            1
   blocked hosts     1
 
@@ -217,25 +221,27 @@ Host unblocked: fb.com
 - **Konten realistis:** prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`, host `fb.com`.
 - **States:** kosong (`config_missing` + contoh `config set` lengkap; `config route add` dan `config block add` juga menolak sebelum config ada; `config block list` kosong tetap mencetak header `HOST`) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`) · no-permission (`permission_denied`) · domain (config valid, 64 route, 64 host).
 - **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route; hostname tidak dipotong.
-- **FRs:** FR-001, FR-002, FR-006, FR-012.
+- **FRs:** FR-001, FR-002, FR-006, FR-012, FR-013.
 
 ### S-02 Sesi `run` — `run`
-- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval, dan mencatat semua event; entri hosts, route, dan alamat milik sesi dilepas saat stop.
+- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval dan ambang token OpenCode (`opencode stats --days 1 --json` tiap 30 detik saat `token rotate true`), dan mencatat semua event; entri hosts, route, dan alamat milik sesi dilepas saat stop.
 - **Tata letak:**
 ```
 $ sudo wgshift run
 time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/60
 time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 prefix_len=64 used=1/16
 time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 new=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 next_index=2 duration_ms=388
+time=2026-12-29T10:15:00Z level=INFO event=rotation_succeeded reason=token old=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 new=2001:db8:abcd:1202:2a1b:9c3d:4e5f:6a7b/64 next_index=3 duration_ms=401
+time=2026-12-29T10:16:00Z level=WARN event=token_stats_failed error_code=token_stats_failed message="opencode stats: executable file not found in %PATH%"
 ^C
-time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 removed_routes=1 removed_hosts=1 remaining_routes=0
+time=2026-12-29T10:18:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1202:2a1b:9c3d:4e5f:6a7b/64 removed_routes=1 removed_hosts=1 remaining_routes=0
 ```
 - **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
 - **Komponen:** baris event, blok error, ringkasan cleanup.
 - **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
 - **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
-- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012.
+- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-013.
 
 ### S-03 Rotasi Manual — `rotate`
 - **Tujuan / aksi utama:** meminta satu rotasi ke sesi `run` aktif dan menampilkan hasil akhir.
@@ -263,6 +269,8 @@ Config
   pool size         16 subnets
   interface         wg0
   interval          10m0s
+  token rotate      true
+  token threshold   15m
 
 Session
   state             running
@@ -280,7 +288,7 @@ Routes
 - **Konten realistis:** status `running`, `stopped`, atau `recovery_needed`; alamat aktif `-` saat stop di tabel status (meski `active_address` disimpan di state untuk dipakai ulang); pool `2/16`.
 - **States:** kosong (`config_missing`) · loading/progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · no-permission (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`).
 - **Responsif:** tabel route membungkus di 80 kolom; alamat IPv6 tidak dipotong.
-- **FRs:** FR-006, FR-009, FR-011.
+- **FRs:** FR-006, FR-009, FR-011, FR-013.
 
 ### S-05 Reset — `reset`
 - **Tujuan / aksi utama:** mengosongkan tanda pool setelah konfirmasi dan pembersihan sisa sesi basi (termasuk entri block hosts milik sesi).

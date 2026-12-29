@@ -37,6 +37,7 @@ const (
 	EventSessionReady            = "session_ready"
 	EventRotationSucceeded       = "rotation_succeeded"
 	EventRotationFailed          = "rotation_failed"
+	EventTokenStatsFailed        = "token_stats_failed"
 	EventCleanupCompleted        = "cleanup_completed"
 	EventCleanupFailed           = "cleanup_failed"
 )

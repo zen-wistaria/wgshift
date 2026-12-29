@@ -25,6 +25,8 @@ const MaxRoutes = 64
 // MaxBlockedHosts is the maximum number of blocked hosts per config (E-01, FR-012).
 const MaxBlockedHosts = 64
 
+const tokensPerMillion = 1_000_000
+
 // ConfigFileName is the config file name inside the data directory.
 const ConfigFileName = "config.json"
 
@@ -41,23 +43,36 @@ type RouteConfig struct {
 
 // Config is E-01: the persisted operator profile.
 type Config struct {
-	Version           int           `json:"version"`
-	Prefix            string        `json:"prefix"`
-	LoopbackPrefixLen int           `json:"loopback_prefix_len"`
-	Interface         string        `json:"interface"`
-	IntervalSeconds   int           `json:"interval_seconds"`
-	Routes            []RouteConfig `json:"routes"`
-	BlockedHosts      []string      `json:"blocked_hosts"`
-	UpdatedAt         string        `json:"updated_at"`
+	Version                int           `json:"version"`
+	Prefix                 string        `json:"prefix"`
+	LoopbackPrefixLen      int           `json:"loopback_prefix_len"`
+	Interface              string        `json:"interface"`
+	IntervalSeconds        int           `json:"interval_seconds"`
+	AutoRotateTokens       bool          `json:"auto_rotate_tokens"`
+	TokenThresholdMillions int           `json:"token_threshold_millions"`
+	Routes                 []RouteConfig `json:"routes"`
+	BlockedHosts           []string      `json:"blocked_hosts"`
+	UpdatedAt              string        `json:"updated_at"`
+}
+
+// TokenThresholdTokens converts the million-token threshold to exact tokens
+// (FR-013). It returns 0 when no threshold is configured.
+func (c Config) TokenThresholdTokens() uint64 {
+	if c.TokenThresholdMillions <= 0 {
+		return 0
+	}
+	return uint64(c.TokenThresholdMillions) * tokensPerMillion
 }
 
 // SetInput holds optional config fields for `config set`. A nil pointer keeps
 // the stored value; all fields are required when no config exists yet.
 type SetInput struct {
-	Prefix            *string
-	LoopbackPrefixLen *int
-	Interface         *string
-	IntervalSeconds   *int
+	Prefix                 *string
+	LoopbackPrefixLen      *int
+	Interface              *string
+	IntervalSeconds        *int
+	AutoRotateTokens       *bool
+	TokenThresholdMillions *int
 }
 
 // ConfigPath returns the config.json path under dataDir.
@@ -152,6 +167,12 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 			BlockedHosts:      []string{},
 			UpdatedAt:         formatTime(now),
 		}
+		if in.AutoRotateTokens != nil {
+			existing.AutoRotateTokens = *in.AutoRotateTokens
+		}
+		if in.TokenThresholdMillions != nil {
+			existing.TokenThresholdMillions = *in.TokenThresholdMillions
+		}
 		if err := existing.Validate(); err != nil {
 			return Config{}, err
 		}
@@ -176,6 +197,12 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 	}
 	if in.IntervalSeconds != nil {
 		merged.IntervalSeconds = *in.IntervalSeconds
+	}
+	if in.AutoRotateTokens != nil {
+		merged.AutoRotateTokens = *in.AutoRotateTokens
+	}
+	if in.TokenThresholdMillions != nil {
+		merged.TokenThresholdMillions = *in.TokenThresholdMillions
 	}
 	if err := merged.Validate(); err != nil {
 		return Config{}, err

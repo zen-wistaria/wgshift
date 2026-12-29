@@ -24,6 +24,18 @@ func (c Config) Validate() error {
 	if c.IntervalSeconds < 0 {
 		return errf(CodeInvalidConfig, "interval_seconds must not be negative: %d", c.IntervalSeconds)
 	}
+	if c.TokenThresholdMillions < 0 {
+		return errf(CodeInvalidConfig,
+			"token_threshold_millions must not be negative: %d", c.TokenThresholdMillions)
+	}
+	if c.TokenThresholdMillions > int(^uint(0)>>1)/tokensPerMillion {
+		return errf(CodeInvalidConfig,
+			"token_threshold_millions is too large: %d", c.TokenThresholdMillions)
+	}
+	if c.AutoRotateTokens && c.TokenThresholdMillions == 0 {
+		return errf(CodeInvalidConfig,
+			"auto_rotate_tokens requires token_threshold_millions > 0")
+	}
 	if !validTimestamp(c.UpdatedAt) {
 		return errf(CodeInvalidConfig, "updated_at must be RFC 3339 UTC: %q", c.UpdatedAt)
 	}

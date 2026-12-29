@@ -78,21 +78,6 @@ func formatEventValue(value string) string {
 // an optional hint line whose colon aligns with the error colon, followed by a
 // blank line. Destructive color applies only to the "error" prefix.
 func WriteError(w io.Writer, style Style, code, message, hint string) error {
-	if code == "unknown_command" {
-		var b strings.Builder
-		b.WriteString(style.Paint(TokenDestructive, "error"))
-		b.WriteString(" : ")
-		b.WriteString(message)
-		b.WriteByte('\n')
-		if hint != "" {
-			b.WriteString("hint  : ")
-			b.WriteString(hint)
-			b.WriteByte('\n')
-		}
-		b.WriteByte('\n')
-		_, err := io.WriteString(w, b.String())
-		return err
-	}
 	var b strings.Builder
 	prefix := "error[" + code + "]:"
 	b.WriteString(style.Paint(TokenDestructive, "error"))

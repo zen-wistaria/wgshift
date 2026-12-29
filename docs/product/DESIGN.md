@@ -149,8 +149,8 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah, bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, lalu 1–3 contoh; tanpa bagian exit code.
-- States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error : unknown command "..."`, exit 2).
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah, bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via`, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
+- States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]: unknown command "..."`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
 ### Baris Event Sesi (`daemon.log`)
@@ -165,7 +165,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 - Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; kolom `owner` bernilai `session` untuk route milik sesi aktif/basi dan `config` untuk route dari profil konfigurasi; daftar host ditulis satu hostname per baris.
 
 ### Blok Error
-- Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint` dengan titik dua yang sejajar dengan titik dua `error[kode]:` diikuti langkah perbaikan; lalu satu baris kosong; exit code 0/1/2. Untuk `unknown_command` kode dihilangkan: `error : message` lalu `hint  : ...`.
+- Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint` dengan titik dua yang sejajar dengan titik dua `error[kode]:` diikuti langkah perbaikan; lalu satu baris kosong; exit code 0/1/2.
 - Contoh:
 ```
 error[pool_exhausted]: all pool subnets are already used

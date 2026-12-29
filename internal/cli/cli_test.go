@@ -30,7 +30,7 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 			name:       "unknown command",
 			args:       []string{"bogus"},
 			wantCode:   2,
-			wantStderr: "error : unknown command \"bogus\"",
+			wantStderr: "error[unknown_command]: unknown command \"bogus\"",
 		},
 		{
 			name:       "no command",
@@ -82,5 +82,81 @@ func TestHelp_ConfigSetOptionsDetailed(t *testing.T) {
 		if len(line) > 100 {
 			t.Errorf("help line exceeds 100 columns (%d): %q", len(line), line)
 		}
+	}
+}
+
+func TestHelp_RouteBlockOptionsDetailed(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"help"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"Config route commands:",
+		"config route add --dst <ipv6/prefix> [--via <ipv6>] [--metric <1..9999>]",
+		"config route remove --dst <ipv6/prefix>",
+		"config route list",
+		"--dst is required",
+		"--via is the next-hop",
+		"Config block commands:",
+		"config block add --host <domain>",
+		"config block remove --host <domain>",
+		"config block list",
+		"OS hosts file",
+		"Examples:",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestSubcommandHelp(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"config help", []string{"config", "help"}, []string{"wgshift config", "set [flags]", "route", "block"}},
+		{"config -h", []string{"config", "-h"}, []string{"wgshift config", "Subcommands:"}},
+		{"config set help", []string{"config", "set", "help"}, []string{"wgshift config set", "--prefix <ipv6/prefix>", "--interval <duration>", "Examples:"}},
+		{"config set -h", []string{"config", "set", "-h"}, []string{"wgshift config set", "--auto-rotate-tokens[=bool]"}},
+		{"config set --help", []string{"config", "set", "--help"}, []string{"wgshift config set", "--token-threshold <N>m"}},
+		{"config show help", []string{"config", "show", "help"}, []string{"wgshift config show", "Show the saved profile."}},
+		{"config route help", []string{"config", "route", "help"}, []string{"wgshift config route", "add --dst", "remove --dst", "list"}},
+		{"config route -h", []string{"config", "route", "-h"}, []string{"wgshift config route", "Subcommands:"}},
+		{"config route add -h", []string{"config", "route", "add", "-h"}, []string{"wgshift config route add", "--dst <ipv6/prefix>", "--via <ipv6>", "--metric <1..9999>"}},
+		{"config route remove help", []string{"config", "route", "remove", "help"}, []string{"wgshift config route remove", "--dst <ipv6/prefix>"}},
+		{"config route list -h", []string{"config", "route", "list", "-h"}, []string{"wgshift config route list", "List the persistent routes"}},
+		{"config block help", []string{"config", "block", "help"}, []string{"wgshift config block", "add --host", "remove --host", "list"}},
+		{"config block -h", []string{"config", "block", "-h"}, []string{"wgshift config block", "Subcommands:"}},
+		{"config block add --help", []string{"config", "block", "add", "--help"}, []string{"wgshift config block add", "--host <domain>"}},
+		{"config block remove help", []string{"config", "block", "remove", "help"}, []string{"wgshift config block remove", "--host <domain>"}},
+		{"config block list -h", []string{"config", "block", "list", "-h"}, []string{"wgshift config block list", "List the blocked hosts"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runWith(tt.args, &stdout, &stderr, runOptions{
+				isAdmin: func() bool { return false },
+			})
+			if code != 0 {
+				t.Fatalf("code = %d, want 0; stderr = %q", code, stderr.String())
+			}
+			if stderr.Len() != 0 {
+				t.Errorf("stderr = %q, want empty", stderr.String())
+			}
+			out := stdout.String()
+			for _, want := range tt.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("stdout missing %q:\n%s", want, out)
+				}
+			}
+			for _, line := range strings.Split(out, "\n") {
+				if len(line) > 100 {
+					t.Errorf("help line exceeds 100 columns (%d): %q", len(line), line)
+				}
+			}
+		})
 	}
 }

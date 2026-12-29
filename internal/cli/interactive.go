@@ -20,8 +20,27 @@ func commandNeedsElevation(args []string) bool {
 		return false
 	}
 	switch rest[0] {
-	case "config", "start", "stop", "rotate", "status", "reset":
+	case "config":
+		return configNeedsElevation(rest[1:])
+	case "start", "stop", "rotate", "status", "reset":
 		return true
+	default:
+		return false
+	}
+}
+
+func configNeedsElevation(args []string) bool {
+	if len(args) == 0 || wantsHelp(args) {
+		return false
+	}
+	switch args[0] {
+	case "set", "show":
+		return !wantsHelp(args[1:])
+	case "route", "block":
+		if len(args) < 2 || wantsHelp(args[1:]) {
+			return false
+		}
+		return !wantsHelp(args[2:])
 	default:
 		return false
 	}

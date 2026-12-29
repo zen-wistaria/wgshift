@@ -116,14 +116,14 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 		}
 	})
 
-	t.Run("unknown command omits error code", func(t *testing.T) {
+	t.Run("unknown command with code", func(t *testing.T) {
 		var buf bytes.Buffer
 		err := WriteError(&buf, Style{}, "unknown_command", `unknown config subcommand "st"`, `run "wgshift help" for the command list`)
 		if err != nil {
 			t.Fatalf("WriteError error: %v", err)
 		}
-		want := "error : unknown config subcommand \"st\"\n" +
-			"hint  : run \"wgshift help\" for the command list\n\n"
+		want := "error[unknown_command]: unknown config subcommand \"st\"\n" +
+			"hint                  : run \"wgshift help\" for the command list\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}

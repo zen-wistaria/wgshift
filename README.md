@@ -99,7 +99,10 @@ wgshift.exe config show
 Isi hanya bila ingin rotasi berkala, misalnya `sudo wgshift config set --interval 10m`.
 Untuk rotasi berbasis ambang token OpenCode, gunakan `--auto-rotate-tokens
 --token-threshold 15m` tanpa `--interval` agar kedua pemicu tidak bentrok.
-Jalankan `wgshift help` untuk penjelasan semua opsi `config set`.
+Jalankan `wgshift help` untuk penjelasan semua perintah, `config route`, dan
+`config block`; bantuan spesifik subcommand tersedia lewat `wgshift config set
+--help`, `wgshift config route add -h`, `wgshift config block add help`, dan
+sejenisnya.
 
 Alternatif tanpa mengetik UAC berulang: double-click `wgshift.exe` (atau jalankan
 `wgshift.exe` tanpa argumen dari terminal) untuk membuka prompt interaktif

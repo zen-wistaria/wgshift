@@ -1,0 +1,226 @@
+package cli
+
+// Help texts (DESIGN.md §10 S-01) and help-detection helpers.
+
+const configSetOptionsBlock = `Config set options:
+  --prefix <ipv6/prefix>       IPv6 block routed to this host; its subnets are the
+                               rotation pool. Example: 2001:db8:abcd:1200::/60 with
+                               --loopback-prefix 64 gives 16 /64 subnets.
+  --loopback-prefix <len>      Prefix length of each rotated address, longer than
+                               the pool prefix (recommended: 64).
+  --interface <name>           WireGuard interface used for routes and addresses.
+  --interval <duration>        Time-based rotation interval (e.g. 10m, 1h). Default
+                               0 or omitted on first config set disables time
+                               rotation. Prefer either --interval or token rotation
+                               (--auto-rotate-tokens) to avoid clashing triggers.
+  --auto-rotate-tokens[=bool]  Rotate when daily OpenCode token usage crosses a
+                               threshold (default false).
+  --token-threshold <N>m       Token threshold in millions (e.g. 15m; default 0).
+
+--prefix, --loopback-prefix, and --interface are required on first config set.
+Later config set calls update only the flags provided.
+`
+
+const usageText = `wgshift
+
+Usage:
+  wgshift <command> [flags]
+
+Commands:
+  config set|show|route|block  Manage the persistent profile, routes, and blocked
+                               hosts (API-01..API-05, API-11..API-13)
+  start                        Start a background session (API-06)
+  stop                         Stop the background session (API-14)
+  rotate                       Request a manual rotation from the active session (API-07)
+  status                       Show read-only status (API-08)
+  reset [--yes]                Clear pool usage marks (API-09)
+  version                      Show version
+  help                         Show this help
+
+Run "wgshift config set|show|route|block help" for subcommand help.
+
+` + configSetOptionsBlock + `
+Config route commands:
+  config route add --dst <ipv6/prefix> [--via <ipv6>] [--metric <1..9999>]
+                               Add a persistent route for the configured WireGuard
+                               interface; --dst is required, --via is the next-hop
+                               gateway IPv6 address, --metric defaults to 0.
+  config route remove --dst <ipv6/prefix>
+                               Remove a persistent route by destination prefix.
+  config route list            List configured routes.
+
+Config block commands:
+  config block add --host <domain>
+                               Block a hostname during active sessions through the
+                               OS hosts file (IPv4 0.0.0.0), e.g. fb.com.
+  config block remove --host <domain>
+                               Remove a hostname from the blocked list.
+  config block list            List blocked hosts.
+
+Examples:
+  wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+  wgshift config route add --dst ::/0 --via fe80::1 --metric 100
+  wgshift config block add --host fb.com
+  wgshift config set --interval 10m
+`
+
+const configHelpText = `wgshift config
+
+Usage:
+  wgshift config <subcommand> [flags]
+
+Subcommands:
+  set [flags]     Create or update the persistent profile.
+  show            Show the saved profile.
+  route           Manage persistent routes (add, remove, list).
+  block           Manage blocked hosts (add, remove, list).
+
+Run "wgshift config <subcommand> help" for subcommand help.
+`
+
+const configSetHelpText = `wgshift config set
+
+Usage:
+  wgshift config set [flags]
+
+Create or update the persistent profile. On the first call, --prefix,
+--loopback-prefix, and --interface are required; later calls update only the
+flags provided.
+
+` + configSetOptionsBlock + `
+Examples:
+  wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+  wgshift config set --interval 10m
+  wgshift config set --auto-rotate-tokens --token-threshold 15m
+`
+
+const configShowHelpText = `wgshift config show
+
+Usage:
+  wgshift config show
+
+Show the saved profile.
+`
+
+const configRouteHelpText = `wgshift config route
+
+Usage:
+  wgshift config route <subcommand> [flags]
+
+Manage persistent routes stored in the profile. Routes are installed on the
+configured WireGuard interface when a session starts.
+
+Subcommands:
+  add --dst <ipv6/prefix> [--via <ipv6>] [--metric <1..9999>]
+      Add a persistent route. --dst is required, --via is the next-hop gateway
+      IPv6 address, --metric is 1..9999 (optional; 0 means default).
+  remove --dst <ipv6/prefix>
+      Remove a persistent route by destination prefix.
+  list
+      List configured routes.
+
+Examples:
+  wgshift config route add --dst ::/0 --via fe80::1 --metric 100
+  wgshift config route remove --dst ::/0
+  wgshift config route list
+`
+
+const routeAddHelpText = `wgshift config route add
+
+Usage:
+  wgshift config route add --dst <ipv6/prefix> [--via <ipv6>] [--metric <1..9999>]
+
+Add a persistent route to the profile. The route uses the configured WireGuard
+interface as its device and is installed when a session starts.
+
+Options:
+  --dst <ipv6/prefix>   Destination IPv6 prefix (required), e.g. ::/0.
+  --via <ipv6>          Next-hop IPv6 gateway address, e.g. fe80::1.
+  --metric <1..9999>    Route metric (optional; 0 or omitted means default).
+
+Example:
+  wgshift config route add --dst ::/0 --via fe80::1 --metric 100
+`
+
+const routeRemoveHelpText = `wgshift config route remove
+
+Usage:
+  wgshift config route remove --dst <ipv6/prefix>
+
+Remove a persistent route from the profile by destination prefix.
+
+Options:
+  --dst <ipv6/prefix>   Destination IPv6 prefix to remove (required), e.g. ::/0.
+
+Example:
+  wgshift config route remove --dst ::/0
+`
+
+const routeListHelpText = `wgshift config route list
+
+Usage:
+  wgshift config route list
+
+List the persistent routes stored in the profile.
+`
+
+const configBlockHelpText = `wgshift config block
+
+Usage:
+  wgshift config block <subcommand> [flags]
+
+Manage hosts blocked while a session is running. Blocked hosts are added to the
+OS hosts file as IPv4 0.0.0.0 entries during active sessions and removed on stop.
+
+Subcommands:
+  add --host <domain>       Add a hostname to the blocked list.
+  remove --host <domain>    Remove a hostname from the blocked list.
+  list                      List blocked hosts.
+
+Examples:
+  wgshift config block add --host fb.com
+  wgshift config block remove --host fb.com
+  wgshift config block list
+`
+
+const blockAddHelpText = `wgshift config block add
+
+Usage:
+  wgshift config block add --host <domain>
+
+Add a hostname to the blocked list. The hostname is blocked during active
+sessions by writing an IPv4 0.0.0.0 entry to the OS hosts file.
+
+Options:
+  --host <domain>   Hostname to block (required), e.g. fb.com.
+
+Example:
+  wgshift config block add --host fb.com
+`
+
+const blockRemoveHelpText = `wgshift config block remove
+
+Usage:
+  wgshift config block remove --host <domain>
+
+Remove a hostname from the blocked list.
+
+Options:
+  --host <domain>   Hostname to unblock (required), e.g. fb.com.
+
+Example:
+  wgshift config block remove --host fb.com
+`
+
+const blockListHelpText = `wgshift config block list
+
+Usage:
+  wgshift config block list
+
+List the blocked hosts stored in the profile.
+`
+
+// wantsHelp reports whether the first argument requests subcommand help.
+func wantsHelp(args []string) bool {
+	return len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help")
+}

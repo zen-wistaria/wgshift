@@ -21,6 +21,15 @@ func TestCommandNeedsElevation_FR014(t *testing.T) {
 		{[]string{"reset"}, true},
 		{[]string{"--data-dir", "C:\\data", "status"}, true},
 		{[]string{"config", "show", "--data-dir=C:\\data"}, true},
+		{[]string{"config", "set", "help"}, false},
+		{[]string{"config", "set", "-h"}, false},
+		{[]string{"config", "route", "-h"}, false},
+		{[]string{"config", "route", "add", "help"}, false},
+		{[]string{"config", "block", "add", "--help"}, false},
+		{[]string{"config", "help"}, false},
+		{[]string{"config", "route"}, false},
+		{[]string{"config", "route", "add"}, true},
+		{[]string{"config", "block", "list"}, true},
 		{[]string{"version"}, false},
 		{[]string{"help"}, false},
 		{[]string{"-h"}, false},
@@ -78,7 +87,7 @@ func TestRunInteractive_FR014(t *testing.T) {
 	if !strings.Contains(stdout.String(), "Usage:") {
 		t.Fatalf("stdout missing help output: %q", stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "error : ") {
+	if !strings.Contains(stderr.String(), "error[unknown_command]: ") {
 		t.Fatalf("stderr missing command error: %q", stderr.String())
 	}
 }

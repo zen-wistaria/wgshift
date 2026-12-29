@@ -74,8 +74,7 @@ Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 sudo wgshift config set \
   --prefix 2001:db8:abcd:1200::/60 \
   --loopback-prefix 64 \
-  --interface wg0 \
-  --interval 10m
+  --interface wg0
 
 sudo wgshift config route add --dst ::/0 --via fe80::1 --metric 100
 sudo wgshift config route list
@@ -90,11 +89,17 @@ menunggu Enter sebelum ditutup (`Press Enter to close...`), lalu exit code
 dikembalikan ke terminal asal.
 
 ```powershell
-wgshift.exe config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m
+wgshift.exe config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
 wgshift.exe config route add --dst ::/0 --via fe80::1 --metric 100
 wgshift.exe config route list
 wgshift.exe config show
 ```
+
+`--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif).
+Isi hanya bila ingin rotasi berkala, misalnya `sudo wgshift config set --interval 10m`.
+Untuk rotasi berbasis ambang token OpenCode, gunakan `--auto-rotate-tokens
+--token-threshold 15m` tanpa `--interval` agar kedua pemicu tidak bentrok.
+Jalankan `wgshift help` untuk penjelasan semua opsi `config set`.
 
 Alternatif tanpa mengetik UAC berulang: double-click `wgshift.exe` (atau jalankan
 `wgshift.exe` tanpa argumen dari terminal) untuk membuka prompt interaktif

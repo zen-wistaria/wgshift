@@ -55,3 +55,32 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 		})
 	}
 }
+
+func TestHelp_ConfigSetOptionsDetailed(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"help"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"--prefix <ipv6/prefix>",
+		"IPv6 block routed to this host",
+		"--interval <duration>",
+		"Time-based rotation interval",
+		"Default",
+		"--auto-rotate-tokens[=bool]",
+		"Examples:",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Exit codes:") {
+		t.Errorf("help still contains exit codes section")
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if len(line) > 100 {
+			t.Errorf("help line exceeds 100 columns (%d): %q", len(line), line)
+		}
+	}
+}

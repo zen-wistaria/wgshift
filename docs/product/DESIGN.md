@@ -149,7 +149,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah/flag, 1–3 contoh; tanpa bagian exit code.
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah, bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, lalu 1–3 contoh; tanpa bagian exit code.
 - States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error : unknown command "..."`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
@@ -210,7 +210,7 @@ wgshift> exit
 Di Windows, permukaan S-01 sampai S-05 yang membutuhkan admin diminta elevasi UAC lebih dulu sesuai FR-014; surface S-06 adalah prompt interaktif setelah double-click.
 
 ### S-01 Konfigurasi — `config set|show|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000).
+- **Tujuan / aksi utama:** operator mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
 - **Tata letak:**
 ```
 $ wgshift config show

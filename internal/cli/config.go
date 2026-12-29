@@ -470,7 +470,7 @@ func errorCode(err error) string {
 func configErrorHint(code string) string {
 	switch code {
 	case config.CodeConfigMissing:
-		return `run "wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m"`
+		return `run "wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0"`
 	case config.CodePoolInUse:
 		return `run "wgshift reset" first to clear the pool usage marks`
 	case config.CodeRouteExists:
@@ -494,7 +494,7 @@ func configErrorHint(code string) string {
 	case "host_block_failed":
 		return `check write access to the OS hosts file then try again`
 	case config.CodeInvalidConfig:
-		return `example: wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`
+		return `example: wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0`
 	case "state_mismatch":
 		return `run "wgshift reset" to align pool state with config`
 	case "invalid_state":

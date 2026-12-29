@@ -24,14 +24,38 @@ Usage:
   wgshift <command> [flags]
 
 Commands:
-  config set|show|route|block  Manage the persistent profile, routes, and blocked hosts (API-01..API-05, API-11..API-13)
-  start                   Start a background session (API-06)
-  stop                    Stop the background session (API-14)
-  rotate                  Request a manual rotation from the active session (API-07)
-  status                  Show read-only status (API-08)
-  reset [--yes]           Clear pool usage marks (API-09)
-  version                 Show version
-  help                    Show this help
+  config set|show|route|block  Manage the persistent profile, routes, and blocked
+                               hosts (API-01..API-05, API-11..API-13)
+  start                        Start a background session (API-06)
+  stop                         Stop the background session (API-14)
+  rotate                       Request a manual rotation from the active session (API-07)
+  status                       Show read-only status (API-08)
+  reset [--yes]                Clear pool usage marks (API-09)
+  version                      Show version
+  help                         Show this help
+
+Config set options:
+  --prefix <ipv6/prefix>       IPv6 block routed to this host; its subnets are the
+                               rotation pool. Example: 2001:db8:abcd:1200::/60 with
+                               --loopback-prefix 64 gives 16 /64 subnets.
+  --loopback-prefix <len>      Prefix length of each rotated address, longer than
+                               the pool prefix (recommended: 64).
+  --interface <name>           WireGuard interface used for routes and addresses.
+  --interval <duration>        Time-based rotation interval (e.g. 10m, 1h). Default
+                               0 or omitted on first config set disables time
+                               rotation. Prefer either --interval or token rotation
+                               (--auto-rotate-tokens) to avoid clashing triggers.
+  --auto-rotate-tokens[=bool]  Rotate when daily OpenCode token usage crosses a
+                               threshold (default false).
+  --token-threshold <N>m       Token threshold in millions (e.g. 15m; default 0).
+
+--prefix, --loopback-prefix, and --interface are required on first config set.
+Later config set calls update only the flags provided.
+
+Examples:
+  wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+  wgshift config set --interval 10m
+  wgshift config set --auto-rotate-tokens --token-threshold 15m
 `
 
 // runOptions holds injectable dependencies for tests.

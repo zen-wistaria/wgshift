@@ -273,6 +273,31 @@ func TestConfigSet_Valid(t *testing.T) {
 	}
 }
 
+func TestConfigSet_IntervalOptionalDefaultsZero(t *testing.T) {
+	dir := t.TempDir()
+	configPath := ConfigPath(dir)
+	statePath := filepath.Join(dir, "state.json")
+	in := validInput()
+	in.IntervalSeconds = nil
+	cfg, err := Set(configPath, statePath, in, fixedTime())
+	if err != nil {
+		t.Fatalf("Set without interval: %v", err)
+	}
+	if cfg.IntervalSeconds != 0 {
+		t.Fatalf("IntervalSeconds = %d, want default 0", cfg.IntervalSeconds)
+	}
+	if _, err := Set(configPath, statePath, SetInput{IntervalSeconds: intPtr(600)}, laterTime()); err != nil {
+		t.Fatalf("Set interval: %v", err)
+	}
+	cfg, err = Set(configPath, statePath, SetInput{Interface: stringPtr("wg1")}, laterTime())
+	if err != nil {
+		t.Fatalf("partial Set: %v", err)
+	}
+	if cfg.IntervalSeconds != 600 {
+		t.Fatalf("IntervalSeconds = %d, want retained 600", cfg.IntervalSeconds)
+	}
+}
+
 func TestConfigSet_RequiresAllFieldsFirst(t *testing.T) {
 	cases := []struct {
 		name string
@@ -282,7 +307,6 @@ func TestConfigSet_RequiresAllFieldsFirst(t *testing.T) {
 		{name: "missing prefix", make: func() SetInput { in := validInput(); in.Prefix = nil; return in }},
 		{name: "missing loopback", make: func() SetInput { in := validInput(); in.LoopbackPrefixLen = nil; return in }},
 		{name: "missing interface", make: func() SetInput { in := validInput(); in.Interface = nil; return in }},
-		{name: "missing interval", make: func() SetInput { in := validInput(); in.IntervalSeconds = nil; return in }},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

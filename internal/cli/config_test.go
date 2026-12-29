@@ -127,13 +127,12 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 	}
 }
 
-func TestConfigCLI_SetRequiresAllFlagsFirst(t *testing.T) {
+func TestConfigCLI_SetRequiresBaseFlagsFirst(t *testing.T) {
 	dir := t.TempDir()
 	res := runCLI(t, []string{
 		"config", "set",
 		"--prefix", "2001:db8:abcd:1200::/60",
 		"--loopback-prefix", "64",
-		"--interface", "wg0",
 		"--data-dir", dir,
 	}, true, cliTime)
 	if res.code != 2 {
@@ -145,11 +144,38 @@ func TestConfigCLI_SetRequiresAllFlagsFirst(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[invalid_config]:") {
 		t.Errorf("stderr missing invalid_config: %q", res.stderr)
 	}
+	if !strings.Contains(res.stderr, "--interface") || strings.Contains(res.stderr, "--interval") {
+		t.Errorf("stderr required flags wrong: %q", res.stderr)
+	}
 	if !strings.Contains(res.stderr, "hint ") || !strings.Contains(res.stderr, "config set") {
 		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if _, err := os.Stat(config.ConfigPath(dir)); !os.IsNotExist(err) {
 		t.Errorf("config.json created on invalid first set: %v", err)
+	}
+}
+
+func TestConfigCLI_SetIntervalOptionalDefaultsZero(t *testing.T) {
+	dir := t.TempDir()
+	res := runCLI(t, []string{
+		"config", "set",
+		"--prefix", "2001:db8:abcd:1200::/60",
+		"--loopback-prefix", "64",
+		"--interface", "wg0",
+		"--data-dir", dir,
+	}, true, cliTime)
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("exit = %d, stderr = %q", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "  interval          0s\n") {
+		t.Errorf("stdout missing default interval 0s: %q", res.stdout)
+	}
+	cfg, err := config.Load(config.ConfigPath(dir))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.IntervalSeconds != 0 {
+		t.Errorf("IntervalSeconds = %d, want 0", cfg.IntervalSeconds)
 	}
 }
 

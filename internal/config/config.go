@@ -143,9 +143,9 @@ func Save(path string, c Config) error {
 }
 
 // Set creates or partially updates config.json (FR-001). The first call
-// requires every field; later calls retain omitted fields. Changing any
-// address-space field while PoolState.next_index > 0 fails with pool_in_use
-// and leaves files unchanged.
+// requires prefix, loopback prefix, and interface (interval defaults to 0);
+// later calls retain omitted fields. Changing any address-space field while
+// PoolState.next_index > 0 fails with pool_in_use and leaves files unchanged.
 func Set(configPath, statePath string, in SetInput, now time.Time) (Config, error) {
 	existing, err := Load(configPath)
 	if err != nil {
@@ -157,12 +157,16 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 			return Config{}, errf(CodeInvalidConfig,
 				"config not found; required flags: %s", strings.Join(missing, ", "))
 		}
+		intervalSeconds := 0
+		if in.IntervalSeconds != nil {
+			intervalSeconds = *in.IntervalSeconds
+		}
 		existing = Config{
 			Version:           Version,
 			Prefix:            *in.Prefix,
 			LoopbackPrefixLen: *in.LoopbackPrefixLen,
 			Interface:         *in.Interface,
-			IntervalSeconds:   *in.IntervalSeconds,
+			IntervalSeconds:   intervalSeconds,
 			Routes:            []RouteConfig{},
 			BlockedHosts:      []string{},
 			UpdatedAt:         formatTime(now),
@@ -231,9 +235,6 @@ func missingSetFlags(in SetInput) []string {
 	}
 	if in.Interface == nil {
 		missing = append(missing, "--interface")
-	}
-	if in.IntervalSeconds == nil {
-		missing = append(missing, "--interval")
 	}
 	return missing
 }

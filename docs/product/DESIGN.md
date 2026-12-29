@@ -7,7 +7,7 @@
 | Modes | Gelap utama, terang didukung, plus mode polos tanpa warna |
 | Density | compact |
 | Platform & output | CLI native Go (Windows/Linux); tanpa Flutter, iOS, Android, atau Expo; output teks stdout/stderr dengan ANSI opsional |
-| Linked PRD | [PRD.md](PRD.md) v0.1 |
+| Linked PRD | [PRD.md](PRD.md) v0.2 |
 
 ## 1. Tesis Desain
 

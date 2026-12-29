@@ -321,7 +321,7 @@ Style: CLI lokal, bukan HTTP. Output data ke stdout; error ke stderr dengan form
 | API-09 | `reset` | Mengosongkan tanda terpakai | P-1 | `--yes` opsional; konfirmasi interaktif bila tidak ada | ringkasan pool setelah reset, exit 0 | `permission_denied`, `run_active`, `confirmation_required`, `cleanup_failed` | FR-006, FR-010, FR-011 |
 | API-10 | `version`, `help` | Versi dan bantuan | P-1, P-2 | tidak ada | teks bantuan, exit 0 | tidak ada | — |
 
-Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`, `timeout`.
+Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`, `timeout`, `unknown_command`.
 
 Integrasi:
 | Sistem | Tujuan | Arah | Metode | Penanganan kegagalan |
@@ -544,6 +544,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Tanggal | Versi | Perubahan | Oleh |
 |---|---|---|---|
 | 2026-12-29 | 0.1 | Draf awal dari brief operator dan keputusan wawancara | Agen (prd-studio) |
+| 2026-12-29 | 0.2 | Melengkapi daftar kode error dengan `pool_in_use`, `interface_missing`, dan `unknown_command` yang sudah dirujuk di PRD/DESIGN | Agen |
 
 
 

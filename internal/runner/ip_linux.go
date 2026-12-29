@@ -5,7 +5,6 @@ package runner
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -64,20 +63,6 @@ func runRoute(ctx context.Context, verb string, route Route) error {
 		return err
 	}
 	return runIP(ctx, args)
-}
-
-func requireInterface(name string) error {
-	ok, err := interfaceExists(name)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return &Error{
-			Code:    CodeInterfaceMissing,
-			Message: fmt.Sprintf("interface %q tidak ditemukan", name),
-		}
-	}
-	return nil
 }
 
 func (IPRunner) InterfaceExists(name string) (bool, error) {

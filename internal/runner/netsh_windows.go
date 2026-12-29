@@ -1,0 +1,141 @@
+//go:build windows
+
+package runner
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"net/netip"
+	"os/exec"
+	"strconv"
+
+	"golang.org/x/sys/windows"
+)
+
+// NetshRunner is the Windows netsh Runner (FR-006, NFR-004, NFR-005).
+type NetshRunner struct {
+	exec func(ctx context.Context, args []string) error
+}
+
+// New returns the Windows runner that executes netsh with separate arguments.
+func New() Runner { return NetshRunner{exec: runNetsh} }
+
+// CheckPrivilege returns error[permission_denied] when the process token is
+// not elevated (FR-006).
+func CheckPrivilege() error {
+	return checkElevated(windows.GetCurrentProcessToken().IsElevated())
+}
+
+func checkElevated(elevated bool) error {
+	if !elevated {
+		return &Error{Code: CodePermissionDenied, Message: "perintah jaringan membutuhkan hak administrator"}
+	}
+	return nil
+}
+
+func (r NetshRunner) run(ctx context.Context, args []string) error {
+	if r.exec != nil {
+		return r.exec(ctx, args)
+	}
+	return runNetsh(ctx, args)
+}
+
+func (r NetshRunner) AddAddress(ctx context.Context, iface string, addr netip.Prefix) error {
+	return r.runAddr(ctx, "add", iface, addr)
+}
+
+func (r NetshRunner) DeleteAddress(ctx context.Context, iface string, addr netip.Prefix) error {
+	return r.runAddr(ctx, "delete", iface, addr)
+}
+
+func (r NetshRunner) runAddr(ctx context.Context, verb, iface string, addr netip.Prefix) error {
+	args, err := netshAddrArgs(verb, iface, addr)
+	if err != nil {
+		return err
+	}
+	if err := requireInterface(iface); err != nil {
+		return err
+	}
+	return r.run(ctx, args)
+}
+
+func (r NetshRunner) AddRoute(ctx context.Context, route Route) error {
+	return r.runRoute(ctx, "add", route)
+}
+
+func (r NetshRunner) DeleteRoute(ctx context.Context, route Route) error {
+	return r.runRoute(ctx, "delete", route)
+}
+
+func (r NetshRunner) runRoute(ctx context.Context, verb string, route Route) error {
+	args, err := netshRouteArgs(verb, route)
+	if err != nil {
+		return err
+	}
+	if err := requireInterface(route.Dev); err != nil {
+		return err
+	}
+	return r.run(ctx, args)
+}
+
+func (r NetshRunner) InterfaceExists(name string) (bool, error) {
+	return interfaceExists(name)
+}
+
+func (r NetshRunner) LoopbackInterface() (string, error) {
+	return loopbackInterface()
+}
+
+// netshAddrArgs builds the netsh interface ipv6 add/delete address arguments
+// (PRD §10, T-006). netsh delete address accepts only the address without a
+// prefix length, while add address takes address/prefix. store=active keeps
+// changes out of the persistent store.
+func netshAddrArgs(verb, iface string, addr netip.Prefix) ([]string, error) {
+	if verb != "add" && verb != "delete" {
+		return nil, fmt.Errorf("operasi address tidak dikenal: %q", verb)
+	}
+	if err := validateAddress(addr); err != nil {
+		return nil, err
+	}
+	if !validInterfaceName(iface) {
+		return nil, fmt.Errorf("nama interface tidak aman atau tidak valid: %q", iface)
+	}
+	addrText := addr.String()
+	if verb == "delete" {
+		addrText = addr.Addr().String()
+	}
+	return []string{"interface", "ipv6", verb, "address", iface, addrText, "store=active"}, nil
+}
+
+// netshRouteArgs builds the netsh interface ipv6 add/delete route arguments
+// (PRD §10, T-006). delete route does not accept metric, so add and delete
+// match on prefix, interface, and optional nexthop; store=active keeps changes
+// out of the persistent store.
+func netshRouteArgs(verb string, route Route) ([]string, error) {
+	if verb != "add" && verb != "delete" {
+		return nil, fmt.Errorf("operasi route tidak dikenal: %q", verb)
+	}
+	if err := validateRoute(route); err != nil {
+		return nil, err
+	}
+	args := []string{"interface", "ipv6", verb, "route", route.Dst.String(), route.Dev}
+	if route.Via.IsValid() {
+		args = append(args, "nexthop="+route.Via.String())
+	}
+	if verb == "add" && route.Metric != 0 {
+		args = append(args, "metric="+strconv.Itoa(route.Metric))
+	}
+	args = append(args, "store=active")
+	return args, nil
+}
+
+func runNetsh(ctx context.Context, args []string) error {
+	cmd := exec.CommandContext(ctx, "netsh", args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return commandError("netsh", args, err, stderr.String())
+	}
+	return nil
+}

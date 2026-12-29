@@ -68,24 +68,55 @@ type Runner interface {
 const maxStderrLen = 512
 
 // validInterfaceName applies a conservative allowlist so a name cannot become
-// an option or carry shell metacharacters or whitespace (NFR-005).
+// an option or carry shell metacharacters. Internal single spaces are allowed
+// for Windows interface names (T-006); option-looking tokens are rejected.
 func validInterfaceName(name string) bool {
 	if len(name) == 0 || len(name) > 255 {
 		return false
 	}
-	if name == "." || name == ".." || name[0] == '-' {
+	if name == "." || name == ".." || name[0] == '-' || name[0] == ' ' ||
+		name[len(name)-1] == ' ' {
 		return false
 	}
+	prevSpace := false
+	tokenStart := true
 	for i := 0; i < len(name); i++ {
 		c := name[i]
+		if c == ' ' {
+			if prevSpace {
+				return false
+			}
+			prevSpace = true
+			tokenStart = true
+			continue
+		}
+		if tokenStart && c == '-' {
+			return false
+		}
 		switch {
 		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z',
 			c >= '0' && c <= '9', c == '_', c == '-', c == '.':
 		default:
 			return false
 		}
+		prevSpace = false
+		tokenStart = false
 	}
 	return true
+}
+
+func requireInterface(name string) error {
+	ok, err := interfaceExists(name)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return &Error{
+			Code:    CodeInterfaceMissing,
+			Message: fmt.Sprintf("interface %q tidak ditemukan", name),
+		}
+	}
+	return nil
 }
 
 func validateAddress(addr netip.Prefix) error {

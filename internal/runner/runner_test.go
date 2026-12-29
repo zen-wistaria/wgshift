@@ -52,6 +52,10 @@ var injectionPayloads = []string{
 	"wg0!x",
 	"wg0=x",
 	"wg0,x",
+	" wg0",
+	"wg0 ",
+	"wg0  x",
+	"wg0 -rf",
 	"wg0é",
 }
 
@@ -64,6 +68,10 @@ func TestValidInterfaceName_NFR005(t *testing.T) {
 		"br-abc",
 		"wg_0",
 		"A1",
+		"Loopback Pseudo-Interface 1",
+		"Ethernet 2",
+		"WireGuard Tunnel",
+		"wi-fi 2",
 		strings.Repeat("a", 255),
 	}
 	for _, name := range valid {

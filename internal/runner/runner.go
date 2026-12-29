@@ -1,0 +1,226 @@
+// Package runner wraps the OS network operations required by run, rotation,
+// and cleanup: loopback IPv6 addresses and routes via iproute2 (Linux) or netsh
+// (Windows) (FR-006, NFR-004, NFR-005).
+//
+// Commands are built as argument slices and executed with
+// exec.CommandContext without a shell. Inputs are validated with net/netip and
+// conservative interface-name rules before any command is constructed.
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// Error codes emitted by the runner (PRD §10).
+const (
+	CodePermissionDenied = "permission_denied"
+	CodeInterfaceMissing = "interface_missing"
+)
+
+// Error is a domain error carrying a stable error code (PRD §10).
+type Error struct {
+	Code    string
+	Message string
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// ErrorCode returns the error's stable code.
+func (e *Error) ErrorCode() string { return e.Code }
+
+// ErrorCode returns the domain error code of err, or "" if err is not an
+// *Error.
+func ErrorCode(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
+
+// Route is an IPv6 route passed to the OS. A zero Via means no gateway; a
+// zero Metric means the OS default (E-02).
+type Route struct {
+	Dst    netip.Prefix
+	Dev    string
+	Via    netip.Addr
+	Metric int
+}
+
+// Runner is the OS network adapter used by run, rotation, and cleanup
+// (FR-004, FR-005, NFR-005). Implementations never invoke a shell.
+type Runner interface {
+	AddAddress(ctx context.Context, iface string, addr netip.Prefix) error
+	DeleteAddress(ctx context.Context, iface string, addr netip.Prefix) error
+	AddRoute(ctx context.Context, route Route) error
+	DeleteRoute(ctx context.Context, route Route) error
+	InterfaceExists(name string) (bool, error)
+	LoopbackInterface() (string, error)
+}
+
+const maxStderrLen = 512
+
+// validInterfaceName applies a conservative allowlist so a name cannot become
+// an option or carry shell metacharacters or whitespace (NFR-005).
+func validInterfaceName(name string) bool {
+	if len(name) == 0 || len(name) > 255 {
+		return false
+	}
+	if name == "." || name == ".." || name[0] == '-' {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z',
+			c >= '0' && c <= '9', c == '_', c == '-', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func validateAddress(addr netip.Prefix) error {
+	if !addr.IsValid() {
+		return errors.New("alamat IPv6 tidak valid")
+	}
+	a := addr.Addr()
+	if !a.Is6() || a.Is4In6() {
+		return fmt.Errorf("alamat harus IPv6: %s", addr)
+	}
+	if addr.Bits() < 1 || addr.Bits() > 128 {
+		return fmt.Errorf("panjang prefix alamat tidak valid: %s", addr)
+	}
+	if a.Zone() != "" {
+		return fmt.Errorf("alamat tidak boleh memakai zone: %s", addr)
+	}
+	if a.IsUnspecified() || a.IsMulticast() || a.IsLoopback() ||
+		a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() ||
+		a.IsInterfaceLocalMulticast() {
+		return fmt.Errorf("alamat harus unicast global: %s", addr)
+	}
+	return nil
+}
+
+func validRoutePrefix(p netip.Prefix) bool {
+	if !p.IsValid() {
+		return false
+	}
+	a := p.Addr()
+	if !a.Is6() || a.Is4In6() || a.Zone() != "" {
+		return false
+	}
+	return p.Masked() == p
+}
+
+func validGateway(a netip.Addr) bool {
+	return a.IsValid() && a.Is6() && !a.Is4In6() && a.Zone() == "" &&
+		!a.IsUnspecified() && !a.IsMulticast()
+}
+
+func validateRoute(r Route) error {
+	if !validRoutePrefix(r.Dst) {
+		return fmt.Errorf("dst route tidak valid: %q", r.Dst)
+	}
+	if !validInterfaceName(r.Dev) {
+		return fmt.Errorf("dev route tidak aman atau tidak valid: %q", r.Dev)
+	}
+	if r.Via.IsValid() && !validGateway(r.Via) {
+		return fmt.Errorf("via route tidak valid: %q", r.Via)
+	}
+	if r.Metric != 0 && (r.Metric < 1 || r.Metric > 9999) {
+		return fmt.Errorf("metric route harus 0 atau 1..9999: %d", r.Metric)
+	}
+	return nil
+}
+
+// addrArgs builds the argument slice for ip -6 addr add/del (T-005).
+func addrArgs(verb, iface string, addr netip.Prefix) ([]string, error) {
+	if verb != "add" && verb != "del" {
+		return nil, fmt.Errorf("operasi addr tidak dikenal: %q", verb)
+	}
+	if err := validateAddress(addr); err != nil {
+		return nil, err
+	}
+	if !validInterfaceName(iface) {
+		return nil, fmt.Errorf("nama interface tidak aman atau tidak valid: %q", iface)
+	}
+	return []string{"-6", "addr", verb, addr.String(), "dev", iface}, nil
+}
+
+// routeArgs builds the argument slice for ip -6 route add/del (T-005).
+func routeArgs(verb string, r Route) ([]string, error) {
+	if verb != "add" && verb != "del" {
+		return nil, fmt.Errorf("operasi route tidak dikenal: %q", verb)
+	}
+	if err := validateRoute(r); err != nil {
+		return nil, err
+	}
+	args := []string{"-6", "route", verb, r.Dst.String(), "dev", r.Dev}
+	if r.Via.IsValid() {
+		args = append(args, "via", r.Via.String())
+	}
+	if r.Metric != 0 {
+		args = append(args, "metric", strconv.Itoa(r.Metric))
+	}
+	return args, nil
+}
+
+func interfaceExists(name string) (bool, error) {
+	if !validInterfaceName(name) {
+		return false, nil
+	}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return false, fmt.Errorf("daftar interface: %w", err)
+	}
+	for _, iface := range ifaces {
+		if iface.Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func loopbackInterface() (string, error) {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return "", fmt.Errorf("daftar interface: %w", err)
+	}
+	for _, iface := range ifaces {
+		if iface.Flags&net.FlagLoopback != 0 {
+			return iface.Name, nil
+		}
+	}
+	return "", errors.New("interface loopback tidak ditemukan")
+}
+
+// commandError formats a failed OS command with its stderr, truncated so a
+// noisy command cannot flood operator output.
+func commandError(name string, args []string, err error, stderr string) error {
+	cmd := name + " " + strings.Join(args, " ")
+	msg := strings.TrimSpace(stderr)
+	if msg == "" {
+		return fmt.Errorf("%s: %w", cmd, err)
+	}
+	return fmt.Errorf("%s: %w: %s", cmd, err, truncateOutput(msg))
+}
+
+func truncateOutput(s string) string {
+	if len(s) <= maxStderrLen {
+		return s
+	}
+	cut := maxStderrLen
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "... (dipotong)"
+}

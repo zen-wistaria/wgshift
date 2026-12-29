@@ -159,11 +159,11 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 - Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; kolom `owner` bernilai `session` untuk route milik sesi aktif/basi dan `config` untuk route dari profil konfigurasi.
 
 ### Blok Error
-- Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint: langkah perbaikan` yang dimulai sejajar dengan kolom `message` di baris pertama; lalu satu baris kosong; exit code 0/1/2.
+- Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint` dengan titik dua yang sejajar dengan titik dua `error[kode]:` diikuti langkah perbaikan; lalu satu baris kosong; exit code 0/1/2.
 - Contoh:
 ```
 error[pool_exhausted]: all pool subnets are already used
-hint: stop run then run "wgshift reset"
+hint                 : stop run then run "wgshift reset"
 
 ```
 - States: validasi (exit 2), operasional (exit 1), izin (exit 1), timeout (exit 1), konflik (`run_active`, `rotate_in_progress`; exit 1).
@@ -293,7 +293,7 @@ Pool reset: 0/16 used, next_index=0
 - Suara: ringkas, faktual, operator-ke-operator. Sapa pengguna dengan "Anda" hanya di pesan yang butuh sapaan; instruksi ditulis imperatif.
 - Perintah dan flag: verb-first (`config set`, `config route add`, `reset --yes`).
 - Seluruh output CLI, pesan error, hint, dan teks bantuan memakai bahasa Inggris; dokumen (PRD/DESIGN/TASKS) dan komentar kode tetap Bahasa Indonesia.
-- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint: langkah` yang sejajar dengan kolom pesan, diakhiri satu baris kosong. Contoh: `error[run_active]: a run session is still active` lalu `hint: stop the run session (Ctrl+C or SIGTERM) then retry this command` dan satu baris kosong.
+- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint` yang titik duanya sejajar dengan titik dua `error[kode]:`, diakhiri satu baris kosong. Contoh: `error[run_active]: a run session is still active` lalu `hint             : stop the run session (Ctrl+C or SIGTERM) then retry this command` dan satu baris kosong.
 - Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0 --dev wg0`.
 - Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
 - Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); seluruh kalimat penjelas juga berbahasa Inggris.
@@ -321,7 +321,7 @@ Pool reset: 0/16 used, next_index=0
 - **CLI visual QA** (setelah kode tampilan berubah):
   - [ ] Jalankan semua perintah di Windows Terminal, `cmd`, PowerShell, dan terminal Linux pada lebar 80 dan 120 kolom; tidak ada alamat IPv6 terpotong atau tabel rusak.
   - [ ] Jalankan dengan `NO_COLOR=1` dan pipa (`wgshift status | cat`); 0 byte escape ANSI di output.
-  - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, baris `hint:` sejajar kolom pesan, baris kosong di akhir blok, dan exit code sesuai.
+  - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, titik dua baris `hint` sejajar titik dua `error[kode]:`, baris kosong di akhir blok, dan exit code sesuai.
   - [ ] Periksa event `run` dapat dibaca sebagai pasangan `key=value` dan cocok dengan nama event PRD §15.
   - [ ] Periksa kontras warna di tema terminal terang dan gelap terhadap laporan §3.
   - [ ] Periksa `reset` interaktif: `n`, Enter, `y`, dan `yes` berperilaku benar; `--yes` tidak menampilkan prompt.

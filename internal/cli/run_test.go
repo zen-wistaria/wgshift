@@ -36,7 +36,7 @@ func TestRun_NonAdminDeniedBeforeState(t *testing.T) {
 		},
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -101,7 +101,7 @@ func TestRun_PreflightErrors(t *testing.T) {
 			},
 		})
 		if res.code != 1 || !strings.Contains(res.stderr, "error[state_mismatch]:") ||
-			!strings.Contains(res.stderr, "hint:") {
+			!strings.Contains(res.stderr, "hint ") {
 			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 		}
 		assertTreeUnchanged(t, dir, before)
@@ -143,7 +143,7 @@ func TestRun_InterfaceMissingAndPrivilege(t *testing.T) {
 			},
 		})
 		if res.code != 1 || !strings.Contains(res.stderr, "error[interface_missing]:") ||
-			!strings.Contains(res.stderr, "hint:") {
+			!strings.Contains(res.stderr, "hint ") {
 			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 		}
 		if res.stdout != "" {
@@ -281,7 +281,7 @@ func TestRun_DaemonErrorMapped(t *testing.T) {
 		signalContext:  canceledSignalContext(),
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[route_add_failed]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if !strings.Contains(res.stdout, "event=session_started") {
@@ -299,7 +299,7 @@ func TestRun_ConfigMissingDoesNotCreateDataDir(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {

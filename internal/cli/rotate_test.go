@@ -98,7 +98,7 @@ func TestRotate_NonAdminDenied(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	assertTreeUnchanged(t, dir, map[string]string{})
@@ -111,7 +111,7 @@ func TestRotate_NotRunning(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[not_running]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -135,7 +135,7 @@ func TestRotate_InProgress(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[rotate_in_progress]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -154,7 +154,7 @@ func TestRotate_TimeoutCleansControl(t *testing.T) {
 		rotatePoll:    2 * time.Millisecond,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[timeout]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -277,7 +277,7 @@ func TestRotate_ErrorResponses(t *testing.T) {
 				t.Fatalf("server: %v", err)
 			}
 			if res.code != 1 || !strings.Contains(res.stderr, "error["+code+"]:") ||
-				!strings.Contains(res.stderr, "hint:") {
+				!strings.Contains(res.stderr, "hint ") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {

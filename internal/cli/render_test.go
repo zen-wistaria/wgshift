@@ -96,7 +96,7 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 			t.Fatalf("WriteError error: %v", err)
 		}
 		want := "error[pool_exhausted]: all 16 pool subnets are already used\n" +
-			"hint:                  stop run then run \"wgshift reset\"\n\n"
+			"hint                 : stop run then run \"wgshift reset\"\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}
@@ -123,7 +123,7 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 			t.Fatalf("WriteError error: %v", err)
 		}
 		want := "\x1b[31merror\x1b[0m[run_active]: run session is still active (pid 4821)\n" +
-			"hint:              stop it with Ctrl+C then retry this command\n\n"
+			"hint             : stop it with Ctrl+C then retry this command\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}
@@ -145,7 +145,7 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 			if err := WriteError(&buf, Style{}, code, "message", "fix hint"); err != nil {
 				t.Fatalf("WriteError(%s) error: %v", code, err)
 			}
-			want := "error[" + code + "]: message\nhint:" + strings.Repeat(" ", len("error["+code+"]:")+1-len("hint:")) + "fix hint\n\n"
+			want := "error[" + code + "]: message\nhint" + strings.Repeat(" ", len("error["+code+"]")-len("hint")) + ": fix hint\n\n"
 			if got := buf.String(); got != want {
 				t.Errorf("code %s block = %q, want %q", code, got, want)
 			}
@@ -414,7 +414,7 @@ func TestRotateOutput_T002_FR008(t *testing.T) {
 			t.Fatalf("WriteError error: %v", err)
 		}
 		want := "\x1b[31merror\x1b[0m[timeout]: no rotate response within 10 seconds\n" +
-			"hint:           check the run session then try again\n\n"
+			"hint          : check the run session then try again\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("rotate error = %q, want %q", got, want)
 		}

@@ -47,7 +47,7 @@ func TestReset_NonAdminDeniedBeforeReads(t *testing.T) {
 		},
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -96,7 +96,7 @@ func TestReset_RunActive(t *testing.T) {
 		},
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[run_active]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -416,7 +416,7 @@ func TestReset_StaleCleanupFailureLeavesPoolAndSession(t *testing.T) {
 				},
 			})
 			if res.code != 1 || !strings.Contains(res.stderr, "error[cleanup_failed]:") ||
-				!strings.Contains(res.stderr, "hint:") {
+				!strings.Contains(res.stderr, "hint ") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {
@@ -466,7 +466,7 @@ func TestReset_CorruptStateOrSession(t *testing.T) {
 				},
 			})
 			if res.code != 1 || !strings.Contains(res.stderr, "error["+tt.wantCode+"]:") ||
-				!strings.Contains(res.stderr, "hint:") {
+				!strings.Contains(res.stderr, "hint ") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {
@@ -521,7 +521,7 @@ func TestReset_StateNextIndexExceedsPool(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[invalid_state]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {

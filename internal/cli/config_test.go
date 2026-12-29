@@ -142,7 +142,7 @@ func TestConfigCLI_SetRequiresAllFlagsFirst(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[invalid_config]:") {
 		t.Errorf("stderr missing invalid_config: %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "hint:") || !strings.Contains(res.stderr, "config set") {
+	if !strings.Contains(res.stderr, "hint ") || !strings.Contains(res.stderr, "config set") {
 		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if _, err := os.Stat(config.ConfigPath(dir)); !os.IsNotExist(err) {
@@ -214,7 +214,7 @@ func TestConfigCLI_SetInvalidValues(t *testing.T) {
 			if !strings.Contains(res.stderr, "error[invalid_config]:") {
 				t.Errorf("stderr = %q", res.stderr)
 			}
-			if !strings.Contains(res.stderr, "hint:") {
+			if !strings.Contains(res.stderr, "hint ") {
 				t.Errorf("stderr missing hint: %q", res.stderr)
 			}
 			if after := snapshotFile(t, config.ConfigPath(dir)); !bytes.Equal(before, after) {
@@ -236,7 +236,7 @@ func TestConfigCLI_ShowMissing(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[config_missing]:") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "hint:") || !strings.Contains(res.stderr, "config set") {
+	if !strings.Contains(res.stderr, "hint ") || !strings.Contains(res.stderr, "config set") {
 		t.Errorf("stderr missing config set hint: %q", res.stderr)
 	}
 }
@@ -409,7 +409,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[route_not_found]:") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "hint:") {
+	if !strings.Contains(res.stderr, "hint ") {
 		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if after := snapshotFile(t, configPath); !bytes.Equal(before, after) {
@@ -453,7 +453,7 @@ func TestRoute_Validation_CLI(t *testing.T) {
 			if !strings.Contains(res.stderr, "error[invalid_route]:") {
 				t.Errorf("stderr = %q", res.stderr)
 			}
-			if !strings.Contains(res.stderr, "hint:") {
+			if !strings.Contains(res.stderr, "hint ") {
 				t.Errorf("stderr missing hint: %q", res.stderr)
 			}
 			if after := snapshotFile(t, configPath); !bytes.Equal(before, after) {
@@ -505,7 +505,7 @@ func TestRoute_Limit_CLI(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[route_limit]:") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "hint:") {
+	if !strings.Contains(res.stderr, "hint ") {
 		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if after := snapshotFile(t, config.ConfigPath(dir)); !bytes.Equal(before, after) {
@@ -564,7 +564,7 @@ func TestPrivilege_NonAdminDenied(t *testing.T) {
 			if !strings.Contains(res.stderr, "error[permission_denied]:") {
 				t.Errorf("stderr = %q", res.stderr)
 			}
-			if !strings.Contains(res.stderr, "hint:") {
+			if !strings.Contains(res.stderr, "hint ") {
 				t.Errorf("stderr missing hint: %q", res.stderr)
 			}
 			entries, err := os.ReadDir(dir)

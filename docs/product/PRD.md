@@ -306,7 +306,7 @@ File request/response dibatasi maksimum 4 KiB; pesan dengan ukuran lebih besar a
 
 ## 10. Kontrak API & Integrasi
 
-Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berbahasa Inggris; dokumen dan komentar kode memakai Bahasa Indonesia. Output data ke stdout; error ke stderr dengan format `error[kode]: message`, baris `hint: ...` opsional yang sejajar dengan kolom pesan, dan satu baris kosong di akhir blok error. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
+Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berbahasa Inggris; dokumen dan komentar kode memakai Bahasa Indonesia. Output data ke stdout; error ke stderr dengan format `error[kode]: message`, baris `hint` opsional yang titik duanya sejajar dengan titik dua `error[kode]:`, dan satu baris kosong di akhir blok error. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
 
 | ID | Aksi | Tujuan | Peran | Request | Response | Error | FR |
 |---|---|---|---|---|---|---|---|
@@ -353,7 +353,7 @@ Tidak ada antarmuka grafis. Setiap permukaan CLI wajib menangani empat state das
 | NFR-005 | Keamanan input | 100% input divalidasi sebelum mencapai OS; 0 perintah shell; 0 dari 20 payload injeksi (mis. nama interface `wg0; rm -rf /`, gateway berisi spasi dan `;`) lolos validasi | Unit test adversarial dan tinjauan pemakaian `exec.CommandContext` tanpa shell |
 | NFR-006 | Kompatibilitas | Binary untuk `windows/amd64`, `linux/amd64`, `linux/arm64`; dukungan resmi Windows 10/11 22H2+ dan Linux dengan iproute2 (Q-3); CI matrix lulus 100% di `windows-latest` dan `ubuntu-latest` | Build matrix dan integration test CI |
 | NFR-007 | Observabilitas | 100% perubahan route/alamat dan rotasi menghasilkan 1 baris log UTC RFC 3339 berisi event, reason, alamat lama/baru, hasil, dan kode error; log rotasi tertulis ≤ 100 ms setelah operasi selesai | Pemeriksaan log di integration test dan skema field |
-| NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut dalam bahasa Inggris dengan baris `hint:` sejajar pesan dan baris kosong di akhir blok; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
+| NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut dalam bahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
 | NFR-009 | Privasi & jaringan | 0 koneksi jaringan keluar yang dibuat aplikasi (hanya perintah OS lokal `ip`/`netsh`); 0 byte data pengguna dikirim keluar; 0 secret atau PII disimpan | Tinjauan dependensi dan audit kode |
 | NFR-010 | Skalabilitas | Mendukung 64 route per profil dan ruang pool hingga 2^32 subnet (selisih panjang prefix routed dan pool ≤ 32); alokasi O(1) terhadap ukuran pool | Unit test prefix `/32` + pool `/64` (4.294.967.296 subnet) dan 64 route |
 
@@ -546,7 +546,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.1 | Draf awal dari brief operator dan keputusan wawancara | Agen (prd-studio) |
 | 2026-12-29 | 0.2 | Melengkapi daftar kode error dengan `pool_in_use`, `interface_missing`, dan `unknown_command` yang sudah dirujuk di PRD/DESIGN | Agen |
 | 2026-12-29 | 0.3 | Ganti nama produk dan modul menjadi `wgshift`, path data mengikuti nama baru, dan `wgshift` tanpa argumen menampilkan bantuan | Agen |
-| 2026-12-29 | 0.4 | Sederhanakan config menjadi `prefix` (blok pool, mis. `/60`) + `loopback_prefix_len` (mis. `/64`); alamat aktif dipakai ulang setelah stop sampai `rotate`/`reset`; rotasi berurutan per subnet loopback; output CLI berbahasa Inggris dengan `hint:` sejajar dan baris kosong di akhir blok error; tambah prasyarat verifikasi egress/NAT66 | Agen |
+| 2026-12-29 | 0.4 | Sederhanakan config menjadi `prefix` (blok pool, mis. `/60`) + `loopback_prefix_len` (mis. `/64`); alamat aktif dipakai ulang setelah stop sampai `rotate`/`reset`; rotasi berurutan per subnet loopback; output CLI berbahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok error; tambah prasyarat verifikasi egress/NAT66 | Agen |
 
 
 

@@ -75,8 +75,8 @@ func formatEventValue(value string) string {
 }
 
 // WriteError writes the error block (DESIGN.md §9): error[code]: message and
-// an optional aligned hint line, followed by a blank line. Destructive color
-// applies only to the "error" prefix.
+// an optional hint line whose colon aligns with the error colon, followed by a
+// blank line. Destructive color applies only to the "error" prefix.
 func WriteError(w io.Writer, style Style, code, message, hint string) error {
 	var b strings.Builder
 	prefix := "error[" + code + "]:"
@@ -86,13 +86,14 @@ func WriteError(w io.Writer, style Style, code, message, hint string) error {
 	b.WriteString(message)
 	b.WriteByte('\n')
 	if hint != "" {
-		const hintLabel = "hint:"
+		const hintLabel = "hint"
 		b.WriteString(hintLabel)
-		pad := len(prefix) + 1 - len(hintLabel)
-		if pad < 1 {
-			pad = 1
+		pad := len(prefix) - 1 - len(hintLabel)
+		if pad < 0 {
+			pad = 0
 		}
 		b.WriteString(strings.Repeat(" ", pad))
+		b.WriteString(": ")
 		b.WriteString(hint)
 		b.WriteByte('\n')
 	}

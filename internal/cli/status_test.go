@@ -173,7 +173,7 @@ func TestStatus_ConfigMissing(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
-		!strings.Contains(res.stderr, "hint:") || !strings.Contains(res.stderr, "config set") {
+		!strings.Contains(res.stderr, "hint ") || !strings.Contains(res.stderr, "config set") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -237,7 +237,7 @@ func TestStatus_CorruptAndMismatchState(t *testing.T) {
 				now:     fixedNow,
 			})
 			if res.code != 1 || !strings.Contains(res.stderr, "error["+tt.wantCode+"]:") ||
-				!strings.Contains(res.stderr, "hint:") {
+				!strings.Contains(res.stderr, "hint ") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {
@@ -268,7 +268,7 @@ func TestStatus_PermissionDenied(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "hint:") {
+		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 }

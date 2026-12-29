@@ -1,5 +1,6 @@
 # Build output
 bin/
+/wg-out-change
 *.exe
 
 # Local tool state

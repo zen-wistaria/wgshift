@@ -29,6 +29,27 @@ jobs:
       - name: Test
         run: go test ./...
 
+  integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Integration tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo env "PATH=$PATH" go test -tags=integration ./...
+          else
+            go test -tags=integration ./...
+          fi
+
   build:
     runs-on: ubuntu-latest
     steps:

@@ -214,14 +214,15 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 		if err != nil {
 			return err
 		}
-		addr, err := netip.ParsePrefix(*d.poolState.ActiveAddress)
-		if err != nil || addr.String() != want.String() {
-			return &Error{Code: state.CodeInvalidState,
-				Message: fmt.Sprintf("active_address %q does not match pool index %d", *d.poolState.ActiveAddress, index)}
-		}
 		subnet, err := d.pool.Subnet(index)
 		if err != nil {
 			return err
+		}
+		addr, err := netip.ParsePrefix(*d.poolState.ActiveAddress)
+		if err != nil || (addr.String() != want.String() &&
+			addr.String() != legacySubnetAddress(subnet).String()) {
+			return &Error{Code: state.CodeInvalidState,
+				Message: fmt.Sprintf("active_address %q does not match pool index %d", *d.poolState.ActiveAddress, index)}
 		}
 		alloc = pool.Allocation{Index: index, Subnet: subnet, Address: addr}
 		reuse = true
@@ -239,6 +240,14 @@ func (d *Daemon) interfaceError(action string, err error) error {
 		return err
 	}
 	return &Error{Code: CodeInterfaceMissing, Message: fmt.Sprintf("%s: %v", action, err)}
+}
+
+// legacySubnetAddress reproduces the old subnet::1 address accepted for
+// PoolState files written before full-width host variants (FR-003).
+func legacySubnetAddress(subnet netip.Prefix) netip.Prefix {
+	raw := subnet.Addr().As16()
+	raw[15] |= 1
+	return netip.PrefixFrom(netip.AddrFrom16(raw), subnet.Bits())
 }
 
 // addressInterface returns the interface that carries the active address.

@@ -554,7 +554,7 @@ func TestReset_NextRunStartsAtIndexZero(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("run code=%d stderr=%q", res.code, res.stderr)
 	}
-	const wantAddr = "2001:db8:abcd:1200::1/64"
+	const wantAddr = "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	added := false
 	for _, call := range fake.Calls() {
 		if call.Op == runner.OpAddAddress && call.Addr.String() == wantAddr {

@@ -128,7 +128,7 @@ func TestStop_UnblockHostFailureCleanupFailed_FR012(t *testing.T) {
 func TestRecovery_RemovesStaleOwnedHosts_FR012(t *testing.T) {
 	cfg := hostsTestConfig()
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	f.saveState(1, oldAddr)
 	sess := state.NewRunSession(999, testNow)
 	if err := sess.SetActiveAddressOn(oldAddr, "wg0"); err != nil {
@@ -173,7 +173,7 @@ func TestRecovery_RemovesStaleOwnedHosts_FR012(t *testing.T) {
 func TestRecovery_UnblockHostFailureBlocksStart_FR012(t *testing.T) {
 	cfg := hostsTestConfig()
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	f.saveState(1, oldAddr)
 	sess := state.NewRunSession(999, testNow)
 	if err := sess.SetActiveAddressOn(oldAddr, "wg0"); err != nil {

@@ -112,7 +112,7 @@ Config
 Session
   state             running
   pid               4821
-  active            2001:db8:abcd:1201::1/64
+  active            2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64
   pool used         2/16
   recovery          none
 
@@ -149,7 +149,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 
 ### Baris Event `run`
 - Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
-- Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=412`.
+- Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 new=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 next_index=2 duration_ms=412`.
 - States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`).
 - Aturan: warna hanya pada kata level; field dan nilai tetap polos; event dan nama field berbahasa Inggris sesuai PRD §15.
 
@@ -176,7 +176,7 @@ hint                 : stop run then run "wgshift reset"
 - Aturan: tidak ada dialog grafis; prompt hanya di TTY; `--yes` mencetak ringkasan yang sama tanpa prompt.
 
 ### Baris Tunggu & Hasil `rotate`
-- Anatomi: bila TTY, satu baris `INFO waiting for rotate response (max 10s)`; lalu hasil `Rotation complete: 2001:db8:abcd:1201::1/64 (used 2/16, next_index=2)` atau blok error.
+- Anatomi: bila TTY, satu baris `INFO waiting for rotate response (max 10s)`; lalu hasil `Rotation complete: 2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 (used 2/16, next_index=2)` atau blok error.
 - States: sukses · tidak ada sesi (`not_running`) · sibuk (`rotate_in_progress`) · pool habis · timeout · tanpa izin.
 - Aturan: tidak ada spinner; output pipa tidak memuat baris tunggu, hanya hasil atau error.
 
@@ -225,14 +225,14 @@ Host unblocked: fb.com
 ```
 $ sudo wgshift run
 time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/60
-time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200::1/64 prefix_len=64 used=1/16
-time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=388
+time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 prefix_len=64 used=1/16
+time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 new=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 next_index=2 duration_ms=388
 ^C
-time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1201::1/64 removed_routes=1 removed_hosts=1 remaining_routes=0
+time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 removed_routes=1 removed_hosts=1 remaining_routes=0
 ```
 - **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
 - **Komponen:** baris event, blok error, ringkasan cleanup.
-- **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201::1/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
+- **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
 - **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
 - **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012.
@@ -243,11 +243,11 @@ time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=200
 ```
 $ wgshift rotate
 INFO waiting for rotate response (max 10s)
-Rotation complete: 2001:db8:abcd:1201::1/64 (used 2/16, next_index=2)
+Rotation complete: 2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 (used 2/16, next_index=2)
 ```
 - **Hierarki:** 1) hasil alamat baru atau kode error, 2) baris tunggu bila TTY, 3) baris `hint:` perbaikan.
 - **Komponen:** baris tunggu, output hasil, blok error.
-- **Konten realistis:** sukses `2001:db8:abcd:1201::1/64`; gagal `error[not_running]: no active run session`.
+- **Konten realistis:** sukses `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`; gagal `error[not_running]: no active run session`.
 - **States:** kosong (tidak ada sesi, `not_running`) · loading/progres (baris tunggu ≤ 10 detik) · error (`pool_exhausted`, `timeout`, `shutting_down`) · no-permission (`permission_denied`) · domain (`rotate_in_progress`).
 - **Responsif:** baris tunggu hanya untuk TTY; output pipa hanya berisi hasil atau error.
 - **FRs:** FR-005, FR-006, FR-008.
@@ -267,7 +267,7 @@ Config
 Session
   state             running
   pid               4821
-  active            2001:db8:abcd:1201::1/64
+  active            2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64
   pool used         2/16
   recovery          none
 

@@ -28,8 +28,8 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 	h.waitAfter(5 * time.Second)
 	ev, _ := f.findEvent(EventRotationSucceeded)
 	if ev.fields["reason"] != "auto" || ev.fields["next_index"] != "2" ||
-		ev.fields["old_address"] != "2001:db8:abcd:1200::1/64" ||
-		ev.fields["new_address"] != "2001:db8:abcd:1201::1/64" {
+		ev.fields["old_address"] != "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64" ||
+		ev.fields["new_address"] != "2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64" {
 		t.Fatalf("first rotation = %+v", ev)
 	}
 

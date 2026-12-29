@@ -168,13 +168,32 @@ func (p Pool) Subnet(index uint64) (netip.Prefix, error) {
 	return netip.PrefixFrom(netip.AddrFrom16(raw), p.loopbackPrefixLen), nil
 }
 
-// Address returns subnet::1 with the loopback prefix length in O(1).
+// Address returns the subnet address with a deterministic full-width host
+// variant derived from the pool prefix, loopback length, and index (FR-003).
 func (p Pool) Address(index uint64) (netip.Prefix, error) {
 	subnet, err := p.Subnet(index)
 	if err != nil {
 		return netip.Prefix{}, err
 	}
 	raw := subnet.Addr().As16()
-	raw[15] |= 1
+	hostBits := 128 - p.loopbackPrefixLen
+	if hostBits == 0 {
+		return netip.PrefixFrom(netip.AddrFrom16(raw), p.loopbackPrefixLen), nil
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("wgshift-address-v1|%s|%d", p.FingerprintInput(), index)))
+	anySet := false
+	for i := 0; i < hostBits; i++ {
+		bit := (sum[i/8] >> uint(7-i%8)) & 1
+		if bit == 0 {
+			continue
+		}
+		pos := p.loopbackPrefixLen + i
+		raw[pos/8] |= 1 << uint(7-pos%8)
+		anySet = true
+	}
+	if !anySet {
+		// Avoid the all-zero (subnet-router anycast) host identifier.
+		raw[15] |= 1
+	}
 	return netip.PrefixFrom(netip.AddrFrom16(raw), p.loopbackPrefixLen), nil
 }

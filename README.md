@@ -150,13 +150,15 @@ sudo wgshift rotate
 ```
 
 `run` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
-alamat `subnet::1/<loopback>` pada interface WireGuard (`--interface`). Karena
+alamat dari subnet terpilih dengan host identifier penuh deterministik (bukan
+`subnet::1` flat) pada interface WireGuard (`--interface`). Karena
 alamat aktif berada di interface yang sama dengan route keluar, OS memilihnya
 sebagai source untuk tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai
 untuk trafik ke subnet tunnel. Saat berhenti, hanya entri hosts, alamat aktif,
 dan route milik sesi yang dilepas dari OS; `next_index`, tanda terpakai, dan
 `active_address` di state dipertahankan sehingga `run` berikutnya memakai ulang
-alamat yang sama tanpa menaikkan `next_index`. Alamat baru hanya dipilih lewat `rotate` (manual atau
+alamat yang sama tanpa menaikkan `next_index`. Alamat lama `subnet::1` di state
+dari versi sebelumnya tetap diterima dan dipakai ulang sampai rotasi berikutnya. Alamat baru hanya dipilih lewat `rotate` (manual atau
 otomatis). Jika interval > 0, rotasi otomatis berjalan setiap interval dan
 timer dijadwalkan ulang setelah setiap rotasi sukses (otomatis maupun manual).
 Jika interface WireGuard sudah diputus atau alamat/route sudah tidak ada saat
@@ -198,7 +200,7 @@ sisi berikut sudah benar sebelum sesi dijalankan:
 Uji setelah `run` atau `rotate`:
 
 ```bash
-ping -6 -S 2001:db8:abcd:1201::1 2001:4860:4860::8888
+ping -6 -S 2001:db8:abcd:1201:e65c:5c0b:6632:77e4 2001:4860:4860::8888
 ```
 
 Ganti alamat setelah `-S` dengan alamat aktif dari `wgshift status` atau output

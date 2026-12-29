@@ -217,11 +217,11 @@ func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 		"time=2026-12-29T10:15:30Z level=INFO event=session_started",
 		"prefix=2001:db8:abcd:1200::/60",
 		"event=session_ready",
-		"active_address=2001:db8:abcd:1200::1/64",
+		"active_address=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64",
 		"used_count=1",
 		"pool_size=16",
 		"event=cleanup_completed",
-		"removed_address=2001:db8:abcd:1200::1/64",
+		"removed_address=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64",
 	} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("stdout missing %q:\n%s", want, res.stdout)
@@ -239,7 +239,7 @@ func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 	if ps.NextIndex != 1 {
 		t.Errorf("next_index = %d, want 1 (preserved after clean stop)", ps.NextIndex)
 	}
-	if ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200::1/64" {
+	if ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64" {
 		t.Errorf("active_address = %v, want preserved for reuse after clean stop", ps.ActiveAddress)
 	}
 	if _, err := os.Stat(state.SessionPath(dir)); !errors.Is(err, fs.ErrNotExist) {

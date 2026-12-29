@@ -17,8 +17,8 @@ import (
 func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
-	newAddr := "2001:db8:abcd:1201::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
+	newAddr := "2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	// State still points at index 0 used; session already recorded index 1.
 	f.saveState(1, oldAddr)
@@ -78,7 +78,7 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 func TestRecovery_CrashDuringRotationAlreadyAbsent(t *testing.T) {
 	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	f.saveState(0, "")
 	f.saveStaleSession(oldAddr)
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
@@ -146,7 +146,7 @@ func TestRecovery_NoStaleSessionNoNetworkOps(t *testing.T) {
 func TestRecovery_CleanupFailureStopsBeforeApply(t *testing.T) {
 	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	f.saveState(1, oldAddr)
 	f.saveStaleSession(oldAddr, oldRoute)
@@ -243,7 +243,7 @@ func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 func TestRecovery_CleanupStaleExported(t *testing.T) {
 	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	f.saveState(1, oldAddr)
 	f.saveStaleSession(oldAddr, oldRoute)
@@ -289,7 +289,7 @@ func TestRecovery_CleanupUsesRecordedAddressDev(t *testing.T) {
 	cfg := testConfig(testRoute("::/0"))
 	cfg.Interface = "wg1"
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	sess := state.NewRunSession(999, testNow)
 	if err := sess.SetActiveAddressOn(oldAddr, "wg0"); err != nil {
@@ -326,7 +326,7 @@ func TestRecovery_CleanupUsesRecordedAddressDev(t *testing.T) {
 func TestRecovery_CleanupMissingInterfaceTolerated(t *testing.T) {
 	cfg := testConfig(testRoute("2001:db8:ffff::/48"))
 	f := newFixture(t, cfg)
-	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldAddr := "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	f.saveState(1, oldAddr)
 	f.saveStaleSession(oldAddr, oldRoute)

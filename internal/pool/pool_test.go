@@ -33,14 +33,14 @@ func TestPool_AllocateSequence(t *testing.T) {
 			loopback: 64,
 			wantSize: 16,
 			wantSeq: []string{
-				"2001:db8:abcd:1200::1/64",
-				"2001:db8:abcd:1201::1/64",
+				"2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64",
+				"2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64",
 			},
 			wantSubnet: []string{
 				"2001:db8:abcd:1200::/64",
 				"2001:db8:abcd:1201::/64",
 			},
-			wantThird: "2001:db8:abcd:1202::1/64",
+			wantThird: "2001:db8:abcd:1202:3e55:5ac4:51e3:8a5b/64",
 		},
 		{
 			name:     "loopback /62",
@@ -48,14 +48,14 @@ func TestPool_AllocateSequence(t *testing.T) {
 			loopback: 62,
 			wantSize: 4,
 			wantSeq: []string{
-				"2001:db8:abcd:1200::1/62",
-				"2001:db8:abcd:1204::1/62",
+				"2001:db8:abcd:1200:f022:a886:2fec:741/62",
+				"2001:db8:abcd:1205:a312:15f8:1297:ca15/62",
 			},
 			wantSubnet: []string{
 				"2001:db8:abcd:1200::/62",
 				"2001:db8:abcd:1204::/62",
 			},
-			wantThird: "2001:db8:abcd:1208::1/62",
+			wantThird: "2001:db8:abcd:1208:44da:1f25:2750:67de/62",
 		},
 		{
 			name:     "site /60 pool",
@@ -63,14 +63,14 @@ func TestPool_AllocateSequence(t *testing.T) {
 			loopback: 64,
 			wantSize: 16,
 			wantSeq: []string{
-				"2600:70ff:a472::1/64",
-				"2600:70ff:a472:1::1/64",
+				"2600:70ff:a472:0:4278:cfc1:88c8:a820/64",
+				"2600:70ff:a472:1:453b:7b8d:1c80:d9fb/64",
 			},
 			wantSubnet: []string{
 				"2600:70ff:a472::/64",
 				"2600:70ff:a472:1::/64",
 			},
-			wantThird: "2600:70ff:a472:2::1/64",
+			wantThird: "2600:70ff:a472:2:d287:542d:4ed7:403a/64",
 		},
 	}
 	for _, tt := range tests {
@@ -111,6 +111,37 @@ func TestPool_AllocateSequence(t *testing.T) {
 	}
 }
 
+// FR-003: addresses use a deterministic full-width host variant per subnet,
+// not subnet::1, and repeat identically for the same index.
+func TestPool_AddressFullVariant(t *testing.T) {
+	p := mustPool(t, "2600:70ff:a472::/60", 64)
+	a2, err := p.Address(2)
+	if err != nil {
+		t.Fatalf("Address(2): %v", err)
+	}
+	again, err := p.Address(2)
+	if err != nil || again != a2 {
+		t.Fatalf("Address(2) not deterministic: %v vs %v (err=%v)", a2, again, err)
+	}
+	subnet2, _ := p.Subnet(2)
+	if !subnet2.Contains(a2.Addr()) {
+		t.Fatalf("Address(2) %v outside subnet %v", a2, subnet2)
+	}
+	raw := a2.Addr().As16()
+	if raw[8] == 0 && raw[9] == 0 && raw[10] == 0 && raw[11] == 0 &&
+		raw[12] == 0 && raw[13] == 0 && raw[14] == 0 && raw[15] == 1 {
+		t.Fatalf("Address(2) is still flat subnet::1: %v", a2)
+	}
+	a3, err := p.Address(3)
+	if err != nil {
+		t.Fatalf("Address(3): %v", err)
+	}
+	raw3 := a3.Addr().As16()
+	if string(raw[8:]) == string(raw3[8:]) {
+		t.Fatalf("Address(2) and Address(3) share host bits: %v %v", a2, a3)
+	}
+}
+
 // FR-003 AC3.
 func TestPool_Exhausted(t *testing.T) {
 	p := mustPool(t, "2001:db8:abcd:1200::/60", 64)
@@ -119,7 +150,7 @@ func TestPool_Exhausted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Allocate(last): %v", err)
 	}
-	if got, want := last.Address.String(), "2001:db8:abcd:120f::1/64"; got != want {
+	if got, want := last.Address.String(), "2001:db8:abcd:120f:ef3e:ad12:3b47:d48b/64"; got != want {
 		t.Fatalf("last address = %q, want %q", got, want)
 	}
 
@@ -144,7 +175,7 @@ func TestPool_NFR010_MaxPool32(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Allocate(0): %v", err)
 	}
-	if got, want := first.Address.String(), "2000::1/64"; got != want {
+	if got, want := first.Address.String(), "2000::9bd1:72e:b59f:785e/64"; got != want {
 		t.Errorf("Allocate(0).Address = %q, want %q", got, want)
 	}
 
@@ -152,7 +183,7 @@ func TestPool_NFR010_MaxPool32(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Allocate(mid): %v", err)
 	}
-	if got, want := mid.Address.String(), "2000:0:1234:5678::1/64"; got != want {
+	if got, want := mid.Address.String(), "2000:0:1234:5678:9c00:21ea:c45c:7778/64"; got != want {
 		t.Errorf("Allocate(mid).Address = %q, want %q", got, want)
 	}
 
@@ -160,7 +191,7 @@ func TestPool_NFR010_MaxPool32(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Allocate(last): %v", err)
 	}
-	if got, want := last.Address.String(), "2000:0:ffff:ffff::1/64"; got != want {
+	if got, want := last.Address.String(), "2000:0:ffff:ffff:dedb:7706:1c9c:4e71/64"; got != want {
 		t.Errorf("Allocate(last).Address = %q, want %q", got, want)
 	}
 

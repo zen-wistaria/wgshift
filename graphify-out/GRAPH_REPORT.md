@@ -1,17 +1,17 @@
 # Graph Report - wg-out-change  (2026-12-29)
 
 ## Corpus Check
-- 69 files · ~64,587 words
+- 69 files · ~64,644 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 796 nodes · 3299 edges · 32 communities (21 shown, 11 thin omitted)
+- 796 nodes · 3280 edges · 32 communities (21 shown, 11 thin omitted)
 - Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 692 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `42a3e67d`
+- Built from commit: `3b3da178`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -52,8 +52,8 @@
 ## God Nodes (most connected - your core abstractions)
 1. `Daemon` - 42 edges
 2. `newFixture()` - 38 edges
-3. `invokeWithOpts()` - 37 edges
-4. `testConfig()` - 37 edges
+3. `testConfig()` - 37 edges
+4. `invokeWithOpts()` - 37 edges
 5. `testRoute()` - 35 edges
 6. `fixture` - 30 edges
 7. `errf()` - 29 edges
@@ -129,7 +129,7 @@ Nodes (74): commandContext, EventField, Level, runOptions, Style, SummaryRow, Ta
 
 ### Community 15 - "context.Context"
 Cohesion: 0.07
-Nodes (40): ctxSpyRunner, TestFakeRunner_ConcurrentCalls_T005(), TestFakeRunner_ConfiguredErrors_T005(), TestFakeRunner_ErrFuncPerCall_T005(), TestFakeRunner_InterfacesAndLoopbackOverride_T005(), TestFakeRunner_RecordsAndErrors_T005(), New(), runAddr() (+32 more)
+Nodes (39): ctxSpyRunner, TestFakeRunner_ConcurrentCalls_T005(), TestFakeRunner_ConfiguredErrors_T005(), TestFakeRunner_ErrFuncPerCall_T005(), TestFakeRunner_InterfacesAndLoopbackOverride_T005(), TestFakeRunner_RecordsAndErrors_T005(), New(), runAddr() (+31 more)
 
 ### Community 16 - "config/config_test.go"
 Cohesion: 0.10
@@ -157,7 +157,7 @@ Nodes (11): cloneRunSession(), durationMillis(), writeFileAtomic(), writeJSONAto
 
 ### Community 25 - "state/control.go"
 Cohesion: 0.17
-Nodes (25): readRotateResponse(), rotateErrorResponse(), rotateOKResponse(), serveRotate(), rejectIfPoolInUse(), validTimestamp(), errf(), MatchControlID() (+17 more)
+Nodes (24): readRotateResponse(), rotateErrorResponse(), rotateOKResponse(), serveRotate(), rejectIfPoolInUse(), validTimestamp(), errf(), MatchControlID() (+16 more)
 
 ### Community 27 - ".beginSession"
 Cohesion: 0.20
@@ -185,7 +185,7 @@ _Questions this graph is uniquely positioned to answer:_
   _Cohesion score 0.12 - nodes in this community are weakly interconnected._
 - **Why does `fixture` connect `time.Time` to `daemon_test.go`, `newFixture`, `testing.T`, `cli/config.go`, `context.Context`, `config/config_test.go`, `.beginSession`, `OwnedRoute`?**
   _High betweenness centrality (0.034) - this node is a cross-community bridge._
-- **Are the 34 inferred relationships involving `invokeWithOpts()` (e.g. with `runWith()` and `TestReset_CorruptStateOrSession()`) actually correct?**
-  _`invokeWithOpts()` has 34 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 15 inferred relationships involving `testConfig()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
+  _`testConfig()` has 15 INFERRED edges - model-reasoned connections that need verification._
 - **Should `State, Data & Control Channel` be split into smaller, more focused modules?**
   _Cohesion score 0.11857707509881422 - nodes in this community are weakly interconnected._

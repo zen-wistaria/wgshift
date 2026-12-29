@@ -1,0 +1,260 @@
+package state
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"time"
+)
+
+// MaxOwnedRoutes is the maximum number of routes a session may own (E-01/E-04).
+const MaxOwnedRoutes = 64
+
+// SessionState is the E-04 RunSession lifecycle state.
+type SessionState string
+
+const (
+	SessionStarting      SessionState = "starting"
+	SessionRunning       SessionState = "running"
+	SessionStopping      SessionState = "stopping"
+	SessionCleanupFailed SessionState = "cleanup_failed"
+)
+
+// RotationReason is the E-04 last_rotation_reason value.
+type RotationReason string
+
+const (
+	RotationStartup RotationReason = "startup"
+	RotationAuto    RotationReason = "auto"
+	RotationManual  RotationReason = "manual"
+)
+
+// OwnedRoute is an E-02 route recorded in RunSession. It is written before
+// the OS add command runs (write-ahead, FR-004).
+type OwnedRoute struct {
+	Dst    string `json:"dst"`
+	Dev    string `json:"dev"`
+	Via    string `json:"via,omitempty"`
+	Metric int    `json:"metric,omitempty"`
+}
+
+// Validate checks an OwnedRoute against the E-02 rules.
+func (r OwnedRoute) Validate() error {
+	if !validRouteDestination(r.Dst) {
+		return errf(CodeInvalidState, "dst route tidak valid: %q", r.Dst)
+	}
+	if !validInterfaceName(r.Dev) {
+		return errf(CodeInvalidState, "dev route tidak valid: %q", r.Dev)
+	}
+	if r.Via != "" && !validRouteGateway(r.Via) {
+		return errf(CodeInvalidState, "via route tidak valid: %q", r.Via)
+	}
+	if r.Metric < 0 || r.Metric > 9999 {
+		return errf(CodeInvalidState, "metric route di luar 1..9999: %d", r.Metric)
+	}
+	return nil
+}
+
+// RunSession is E-04: the active session record, kept for rollback and stale
+// session reconciliation (FR-004, FR-011). The session lock, not this file,
+// determines whether a session is active.
+type RunSession struct {
+	PID                int            `json:"pid"`
+	StartedAt          string         `json:"started_at"`
+	State              SessionState   `json:"state"`
+	ActiveAddress      *string        `json:"active_address"`
+	OwnedRoutes        []OwnedRoute   `json:"owned_routes"`
+	LastRotationAt     string         `json:"last_rotation_at,omitempty"`
+	LastRotationReason RotationReason `json:"last_rotation_reason,omitempty"`
+	LastError          string         `json:"last_error,omitempty"`
+}
+
+var sessionTransitions = map[SessionState][]SessionState{
+	SessionStarting:      {SessionRunning, SessionStopping, SessionCleanupFailed},
+	SessionRunning:       {SessionStopping, SessionCleanupFailed},
+	SessionStopping:      {SessionCleanupFailed},
+	SessionCleanupFailed: nil,
+}
+
+// NewRunSession creates a RunSession in the starting state (E-04).
+func NewRunSession(pid int, now time.Time) RunSession {
+	return RunSession{
+		PID:         pid,
+		StartedAt:   FormatTime(now),
+		State:       SessionStarting,
+		OwnedRoutes: []OwnedRoute{},
+	}
+}
+
+// CanTransitionTo reports whether s may transition to next. Same-state is
+// allowed as an idempotent no-op.
+func (s SessionState) CanTransitionTo(next SessionState) bool {
+	if !validSessionState(s) || !validSessionState(next) {
+		return false
+	}
+	if s == next {
+		return true
+	}
+	for _, allowed := range sessionTransitions[s] {
+		if allowed == next {
+			return true
+		}
+	}
+	return false
+}
+
+// Transition moves the session to next if the transition is valid.
+func (s *RunSession) Transition(next SessionState) error {
+	if !validSessionState(next) {
+		return errf(CodeInvalidState, "status sesi tidak dikenal: %q", next)
+	}
+	if !s.State.CanTransitionTo(next) {
+		return errf(CodeInvalidState, "transisi sesi tidak valid: %s -> %s", s.State, next)
+	}
+	s.State = next
+	return nil
+}
+
+// AddOwnedRoute records a route in memory for write-ahead persistence. The
+// caller must SaveRunSession before running the OS add command (FR-004).
+func (s *RunSession) AddOwnedRoute(r OwnedRoute) error {
+	if err := r.Validate(); err != nil {
+		return err
+	}
+	for _, existing := range s.OwnedRoutes {
+		if existing.Dst == r.Dst && existing.Dev == r.Dev {
+			return errf(CodeInvalidState,
+				"route %s dev %s sudah tercatat", r.Dst, r.Dev)
+		}
+	}
+	if len(s.OwnedRoutes) >= MaxOwnedRoutes {
+		return errf(CodeRouteLimit, "owned_routes maksimum %d route", MaxOwnedRoutes)
+	}
+	s.OwnedRoutes = append(s.OwnedRoutes, r)
+	return nil
+}
+
+// RemoveOwnedRoute removes the route identified by (dst, dev) after it has
+// been removed from the OS (or its add failed). It reports whether it existed.
+func (s *RunSession) RemoveOwnedRoute(dst, dev string) bool {
+	for i, r := range s.OwnedRoutes {
+		if r.Dst == dst && r.Dev == dev {
+			s.OwnedRoutes = append(s.OwnedRoutes[:i], s.OwnedRoutes[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// SetActiveAddress records the address being applied or already applied.
+func (s *RunSession) SetActiveAddress(cidr string) error {
+	if !validActiveAddress(cidr) {
+		return errf(CodeInvalidState, "active_address tidak valid: %q", cidr)
+	}
+	addr := cidr
+	s.ActiveAddress = &addr
+	return nil
+}
+
+// ClearActiveAddress clears the recorded active address.
+func (s *RunSession) ClearActiveAddress() {
+	s.ActiveAddress = nil
+}
+
+// Validate checks all E-04 fields and owned route rules.
+func (s RunSession) Validate() error {
+	if s.PID <= 0 {
+		return errf(CodeInvalidState, "pid sesi tidak valid: %d", s.PID)
+	}
+	if !validTimestamp(s.StartedAt) {
+		return errf(CodeInvalidState, "started_at bukan RFC 3339 UTC: %q", s.StartedAt)
+	}
+	if !validSessionState(s.State) {
+		return errf(CodeInvalidState, "status sesi tidak dikenal: %q", s.State)
+	}
+	if s.ActiveAddress != nil && !validActiveAddress(*s.ActiveAddress) {
+		return errf(CodeInvalidState, "active_address tidak valid: %q", *s.ActiveAddress)
+	}
+	if len(s.OwnedRoutes) > MaxOwnedRoutes {
+		return errf(CodeRouteLimit, "owned_routes maksimum %d route", MaxOwnedRoutes)
+	}
+	seen := make(map[[2]string]struct{}, len(s.OwnedRoutes))
+	for i, r := range s.OwnedRoutes {
+		if err := r.Validate(); err != nil {
+			return errf(CodeInvalidState, "owned_routes[%d] tidak valid: %v", i, err)
+		}
+		key := [2]string{r.Dst, r.Dev}
+		if _, dup := seen[key]; dup {
+			return errf(CodeInvalidState,
+				"owned_routes[%d] duplikat: %s dev %s", i, r.Dst, r.Dev)
+		}
+		seen[key] = struct{}{}
+	}
+	if s.LastRotationAt != "" && !validTimestamp(s.LastRotationAt) {
+		return errf(CodeInvalidState, "last_rotation_at bukan RFC 3339 UTC: %q", s.LastRotationAt)
+	}
+	if s.LastRotationReason != "" && !validRotationReason(s.LastRotationReason) {
+		return errf(CodeInvalidState,
+			"last_rotation_reason tidak dikenal: %q", s.LastRotationReason)
+	}
+	return nil
+}
+
+// LoadRunSession reads and validates the session file. Missing files preserve
+// fs.ErrNotExist; malformed JSON or invalid fields return
+// error[invalid_state].
+func LoadRunSession(path string) (RunSession, error) {
+	var s RunSession
+	if err := readJSONFile(path, &s); err != nil {
+		if errors.Is(err, errInvalidJSON) {
+			return RunSession{}, errf(CodeInvalidState, "session tidak valid: %v", err)
+		}
+		return RunSession{}, err
+	}
+	if err := s.Validate(); err != nil {
+		return RunSession{}, err
+	}
+	if s.OwnedRoutes == nil {
+		s.OwnedRoutes = []OwnedRoute{}
+	}
+	return s, nil
+}
+
+// SaveRunSession validates s and writes it atomically to path.
+func SaveRunSession(path string, s RunSession) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	if s.OwnedRoutes == nil {
+		s.OwnedRoutes = []OwnedRoute{}
+	}
+	return writeJSONAtomic(path, s)
+}
+
+// DeleteRunSession removes the session file after a clean stop. A missing file
+// is not an error.
+func DeleteRunSession(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("hapus %s: %w", path, err)
+	}
+	return nil
+}
+
+func validSessionState(s SessionState) bool {
+	switch s {
+	case SessionStarting, SessionRunning, SessionStopping, SessionCleanupFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+func validRotationReason(r RotationReason) bool {
+	switch r {
+	case RotationStartup, RotationAuto, RotationManual:
+		return true
+	default:
+		return false
+	}
+}

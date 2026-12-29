@@ -78,7 +78,7 @@ func TestRunInteractive_FR014(t *testing.T) {
 	if !strings.Contains(stdout.String(), "Usage:") {
 		t.Fatalf("stdout missing help output: %q", stdout.String())
 	}
-	if !strings.Contains(stderr.String(), "error[unknown_command]") {
+	if !strings.Contains(stderr.String(), "error : ") {
 		t.Fatalf("stderr missing command error: %q", stderr.String())
 	}
 }

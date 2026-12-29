@@ -698,7 +698,7 @@ func TestCLI_UnknownConfigCommand(t *testing.T) {
 		if res.code != 2 {
 			t.Errorf("%v exit = %d, want 2", args, res.code)
 		}
-		if !strings.Contains(res.stderr, "error[unknown_command]:") {
+		if !strings.Contains(res.stderr, "error : ") {
 			t.Errorf("%v stderr = %q", args, res.stderr)
 		}
 	}

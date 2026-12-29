@@ -30,7 +30,7 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 			name:       "unknown command",
 			args:       []string{"bogus"},
 			wantCode:   2,
-			wantStderr: "error[unknown_command]",
+			wantStderr: "error : unknown command \"bogus\"",
 		},
 		{
 			name:       "no command",

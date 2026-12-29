@@ -363,7 +363,7 @@ File request/response dibatasi maksimum 4 KiB; pesan dengan ukuran lebih besar a
 
 ## 10. Kontrak API & Integrasi
 
-Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berbahasa Inggris; dokumen dan komentar kode memakai Bahasa Indonesia. Output data ke stdout; error ke stderr dengan format `error[kode]: message`, baris `hint` opsional yang titik duanya sejajar dengan titik dua `error[kode]:`, dan satu baris kosong di akhir blok error. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
+Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berbahasa Inggris; dokumen dan komentar kode memakai Bahasa Indonesia. Output data ke stdout; error ke stderr dengan format `error[kode]: message`, baris `hint` opsional yang titik duanya sejajar dengan titik dua `error[kode]:`, dan satu baris kosong di akhir blok error; khusus `unknown_command` kode tidak ditampilkan sehingga menjadi `error : message` dengan `hint  : ...`. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
 
 | ID | Aksi | Tujuan | Peran | Request | Response | Error | FR |
 |---|---|---|---|---|---|---|---|

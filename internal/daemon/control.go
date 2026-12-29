@@ -108,7 +108,7 @@ func (d *Daemon) writeControlFailure(req state.ControlMessage, code string) {
 // a polling client or scanner briefly holds the destination/temp file.
 func writeControlResponseRetry(path string, resp state.ControlMessage) error {
 	var err error
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 100; i++ {
 		if err = state.WriteControlResponse(path, resp); err == nil {
 			return nil
 		}

@@ -500,15 +500,15 @@ func configErrorHint(code string) string {
 	case "invalid_state":
 		return `check the state/session files in the data directory, then run "wgshift reset" if needed`
 	case "run_active":
-		return `stop the run session (Ctrl+C or SIGTERM) then retry this command`
+		return `stop the session with "wgshift stop" then retry this command`
 	case "not_running":
-		return `run "wgshift run" first`
+		return `run "wgshift start" first`
 	case "shutting_down":
-		return `wait for the run session to finish stopping then try again`
+		return `wait for the session to finish stopping then try again`
 	case "rotate_in_progress":
 		return `wait for the previous rotate request to finish then try again`
 	case "pool_exhausted":
-		return `stop run then run "wgshift reset"`
+		return `stop the session with "wgshift stop" then run "wgshift reset"`
 	case "confirmation_required":
 		return `run "wgshift reset --yes" to continue without a prompt`
 	case "interface_missing":
@@ -522,7 +522,9 @@ func configErrorHint(code string) string {
 	case "cleanup_failed":
 		return `check remaining addresses/routes/hosts entries in the OS then rerun this command`
 	case "timeout":
-		return `check the run session then try again`
+		return `check the session status and log then try again`
+	case "start_failed":
+		return `check the wgshift executable and data directory permissions then try again`
 	default:
 		return ""
 	}

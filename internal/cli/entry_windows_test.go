@@ -65,7 +65,7 @@ func TestRunEntry_ElevationCancelled_FR014(t *testing.T) {
 		return 0, windows.ERROR_CANCELLED
 	}
 	var stdout, stderr bytes.Buffer
-	code := runEntry([]string{"run"}, &stdout, &stderr, runOptions{
+	code := runEntry([]string{"start"}, &stdout, &stderr, runOptions{
 		isAdmin: func() bool { return false },
 	})
 	if code != 1 {
@@ -79,7 +79,7 @@ func TestRunEntry_ElevationCancelled_FR014(t *testing.T) {
 		return 0, errors.New("shell failure")
 	}
 	stderr.Reset()
-	code = runEntry([]string{"run"}, &stdout, &stderr, runOptions{
+	code = runEntry([]string{"start"}, &stdout, &stderr, runOptions{
 		isAdmin: func() bool { return false },
 	})
 	if code != 1 || !strings.Contains(stderr.String(), "administrator elevation failed: shell failure") {

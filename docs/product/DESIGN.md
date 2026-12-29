@@ -79,7 +79,7 @@ Aturan:
 - Grid: satu kolom. Tidak ada panel samping, modal, atau overlay.
 - Radius dan bayangan: 0 (tidak berlaku di terminal). Garis memakai karakter ASCII `-`, `+`, `|` agar lebar konsisten di Windows dan Linux.
 - Urutan blok output standar: ringkasan → detail → langkah lanjut.
-- Setiap event `run` adalah satu baris; detail multi-baris hanya untuk error atau ringkasan stop.
+- Setiap event sesi adalah satu baris; detail multi-baris hanya untuk error atau ringkasan stop.
 - Buruk: tabel dengan lebar tidak tetap, alamat IPv6 terpotong, atau warna tanpa label.
 
 ## 6. Shell Aplikasi & Navigasi
@@ -99,9 +99,9 @@ Windows tanpa argumen (TTY):
 wgshift.exe -> UAC -> prompt interaktif wgshift>
 ```
 
-Navigasi keyboard: `Ctrl+C` menghentikan `run` (di luar mode interaktif Windows, juga menghentikan proses); `y`/`yes`/`n` hanya pada prompt `reset`; `exit`/`quit` dan EOF menutup prompt interaktif Windows; tidak ada tombol cepat, menu, atau mode layar penuh.
+Navigasi keyboard: `Ctrl+C` hanya menghentikan proses lokal yang sedang menunggu (mis. `rotate`/`reset`); sesi background dihentikan dengan `wgshift stop`; `y`/`yes`/`n` hanya pada prompt `reset`; `exit`/`quit` dan EOF menutup prompt interaktif Windows; tidak ada tombol cepat, menu, atau mode layar penuh.
 
-Kerangka output `run` dan `status`:
+Kerangka output `start`/`stop` dan `status`:
 
 ```
 $ wgshift status
@@ -149,11 +149,11 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah/flag, 1–3 contoh, bagian `Exit codes:`.
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah/flag, 1–3 contoh; tanpa bagian exit code.
 - States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
-### Baris Event `run`
+### Baris Event Sesi (`daemon.log`)
 - Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
 - Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 new=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 next_index=2 duration_ms=412`.
 - States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`).
@@ -169,7 +169,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 - Contoh:
 ```
 error[pool_exhausted]: all pool subnets are already used
-hint                 : stop run then run "wgshift reset"
+hint                 : stop the session with "wgshift stop" then run "wgshift reset"
 
 ```
 - States: validasi (exit 2), operasional (exit 1), izin (exit 1), timeout (exit 1), konflik (`run_active`, `rotate_in_progress`; exit 1).
@@ -194,7 +194,7 @@ wgshift> status
 ...
 wgshift> exit
 ```
-- States: kosong (baris kosong diabaikan) · progres (`run` berjalan sampai Ctrl+C lalu kembali ke prompt) · error (blok error tercetak, prompt tetap terbuka) · tanpa izin (UAC dibatalkan sebelum prompt -> `error[permission_denied]` exit 1) · keluar (`exit`/`quit`/EOF -> exit 0).
+- States: kosong (baris kosong diabaikan) · progres (`start` membuka sesi background lalu kembali ke prompt; `stop` menghentikannya) · error (blok error tercetak, prompt tetap terbuka) · tanpa izin (UAC dibatalkan sebelum prompt -> `error[permission_denied]` exit 1) · keluar (`exit`/`quit`/EOF -> exit 0).
 - Aturan: hanya aktif di Windows TTY tanpa argumen; argumen dengan spasi memakai kutip ganda atau tunggal; tidak ada banner, emoji, atau warna di luar token semantik; `NO_COLOR` dan `TERM=dumb` menghasilkan prompt polos.
 
 ### Jendela Elevated Windows (FR-014)
@@ -203,14 +203,14 @@ wgshift> exit
 - Aturan: tanpa shell (`ShellExecuteExW` verb `runas`); output perintah elevated tetap di jendela baru dan tidak mengikuti redirection stdout/stderr pemanggil non-admin; prompt interaktif Windows tidak memakai hold perintah satu-kali karena jendelanya sudah persisten.
 
 ### Pemilih / Combobox
-- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari flag `--interface` dan divalidasi terhadap daftar interface OS saat `run`; semua route memakai interface tersebut sehingga `config route add/remove` tidak memakai `--dev`.
+- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari flag `--interface` dan divalidasi terhadap daftar interface OS saat `start`; semua route memakai interface tersebut sehingga `config route add/remove` tidak memakai `--dev`.
 
 ## 10. Spesifikasi Permukaan CLI
 
 Di Windows, permukaan S-01 sampai S-05 yang membutuhkan admin diminta elevasi UAC lebih dulu sesuai FR-014; surface S-06 adalah prompt interaktif setelah double-click.
 
 ### S-01 Konfigurasi — `config set|show|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama `run` aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000).
+- **Tujuan / aksi utama:** operator mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000).
 - **Tata letak:**
 ```
 $ wgshift config show
@@ -245,28 +245,34 @@ Host unblocked: fb.com
 - **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route; hostname tidak dipotong.
 - **FRs:** FR-001, FR-002, FR-006, FR-012, FR-013, FR-014.
 
-### S-02 Sesi `run` — `run`
-- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval dan ambang token OpenCode (`opencode stats --days 1 --json` tiap 30 detik saat `token rotate true`), dan mencatat semua event; entri hosts, route, dan alamat milik sesi dilepas saat stop.
+### S-02 Sesi background — `start` / `stop`
+- **Tujuan / aksi utama:** `start` menjalankan sesi sebagai proses background yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval dan ambang token OpenCode (`opencode stats --days 1 --json` tiap 30 detik saat `token rotate true`), dan mencatat semua event ke `daemon.log` di direktori data; `stop` menghentikan sesi lewat kanal kontrol dan menunggu cleanup. Entri hosts, route, dan alamat milik sesi dilepas saat stop.
 - **Tata letak:**
 ```
-$ sudo wgshift run
+$ sudo wgshift start
+Session started in background
+Log: /var/lib/wgshift/daemon.log
+$ sudo wgshift stop
+Session stopped
+```
+Isi `daemon.log` mengikuti format baris event sesi:
+```
 time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/60
 time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 prefix_len=64 used=1/16
 time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 new=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 next_index=2 duration_ms=388
 time=2026-12-29T10:15:00Z level=INFO event=rotation_succeeded reason=token old=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 new=2001:db8:abcd:1202:2a1b:9c3d:4e5f:6a7b/64 next_index=3 duration_ms=401
 time=2026-12-29T10:16:00Z level=WARN event=token_stats_failed error_code=token_stats_failed message="opencode stats: executable file not found in %PATH%"
-^C
 time=2026-12-29T10:18:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1202:2a1b:9c3d:4e5f:6a7b/64 removed_routes=1 removed_hosts=1 remaining_routes=0
 ```
-- **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
-- **Komponen:** baris event, blok error, ringkasan cleanup.
+- **Hierarki:** 1) hasil `start`/`stop` atau kode error, 2) baris event di `daemon.log`, 3) ringkasan cleanup.
+- **Komponen:** pesan started/stopped, path log, baris event di `daemon.log`, blok error.
 - **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
-- **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
-- **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
-- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-013, FR-014.
+- **States:** kosong (`config_missing`) · loading/progres (handshake `start` ≤ 30 detik, `stop` ≤ 15 detik; event `session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`, `start_failed`, `not_running`, `timeout`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
+- **Responsif:** baris event di `daemon.log` tetap satu record `key=value`; output `start`/`stop` singkat dan tidak membungkus; tidak ada progress bar.
+- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-013, FR-014, FR-015.
 
 ### S-03 Rotasi Manual — `rotate`
-- **Tujuan / aksi utama:** meminta satu rotasi ke sesi `run` aktif dan menampilkan hasil akhir.
+- **Tujuan / aksi utama:** meminta satu rotasi ke sesi aktif dan menampilkan hasil akhir.
 - **Tata letak:**
 ```
 $ wgshift rotate
@@ -275,7 +281,7 @@ Rotation complete: 2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 (used 2/16, next_in
 ```
 - **Hierarki:** 1) hasil alamat baru atau kode error, 2) baris tunggu bila TTY, 3) baris `hint:` perbaikan.
 - **Komponen:** baris tunggu, output hasil, blok error.
-- **Konten realistis:** sukses `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`; gagal `error[not_running]: no active run session`.
+- **Konten realistis:** sukses `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`; gagal `error[not_running]: no active session`.
 - **States:** kosong (tidak ada sesi, `not_running`) · loading/progres (baris tunggu ≤ 10 detik) · error (`pool_exhausted`, `timeout`, `shutting_down`) · no-permission (`permission_denied`) · domain (`rotate_in_progress`).
 - **Responsif:** baris tunggu hanya untuk TTY; output pipa hanya berisi hasil atau error.
 - **FRs:** FR-005, FR-006, FR-008, FR-014.
@@ -322,7 +328,7 @@ Pool reset: 0/16 used, next_index=0
 ```
 - **Hierarki:** 1) pertanyaan konfirmasi dengan jumlah terpakai, 2) hasil reset, 3) error dan baris `hint:`.
 - **Komponen:** prompt konfirmasi, ringkasan hasil, blok error.
-- **Konten realistis:** sebelum `3/16`, sesudah `0/16`; bila `run` aktif: `error[run_active]: a run session is still active`.
+- **Konten realistis:** sebelum `3/16`, sesudah `0/16`; bila sesi aktif: `error[run_active]: a session is still active`.
 - **States:** kosong (`0/16`, tetap minta konfirmasi kecuali `--yes`) · loading/progres (menunggu input; membersihkan sisa sesi) · error (`confirmation_required`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`run_active`, sukses, batal).
 - **Responsif:** prompt hanya di TTY; `--yes` di mode non-interaktif tidak mencetak prompt; output batal tetap satu baris.
 - **FRs:** FR-006, FR-010, FR-011, FR-014.
@@ -337,9 +343,9 @@ wgshift> status
 wgshift> exit
 ```
 - **Hierarki:** 1) prompt `wgshift> `, 2) output perintah (ringkasan, event, atau blok error), 3) prompt berikutnya sampai `exit`/`quit`/EOF.
-- **Komponen:** prompt interaktif Windows, blok bantuan, ringkasan status, blok error, event `run`.
-- **Konten realistis:** prompt `wgshift> `; perintah `version`, `help`, `status`, `config show`, `run`, `rotate`, `reset`, `exit`.
-- **States:** kosong (baris kosong diabaikan) · progres (`run` berjalan sampai Ctrl+C lalu kembali ke prompt) · error (blok error tercetak dan prompt tetap terbuka) · no-permission (UAC dibatalkan sebelum prompt -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0).
+- **Komponen:** prompt interaktif Windows, blok bantuan, ringkasan status, blok error, pesan `start`/`stop`, event `daemon.log`.
+- **Konten realistis:** prompt `wgshift> `; perintah `version`, `help`, `status`, `config show`, `start`, `stop`, `rotate`, `reset`, `exit`.
+- **States:** kosong (baris kosong diabaikan) · progres (`start` membuka sesi background lalu kembali ke prompt; `stop` menghentikannya) · error (blok error tercetak dan prompt tetap terbuka) · no-permission (UAC dibatalkan sebelum prompt -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0).
 - **Responsif:** prompt hanya di Windows TTY tanpa argumen; input berbaris, mendukung kutip untuk argumen berspasi; output memakai aturan lebar dan pembungkusan yang sama dengan perintah biasa.
 - **FRs:** FR-006, FR-014.
 
@@ -348,9 +354,9 @@ wgshift> exit
 - Suara: ringkas, faktual, operator-ke-operator. Sapa pengguna dengan "Anda" hanya di pesan yang butuh sapaan; instruksi ditulis imperatif.
 - Perintah dan flag: verb-first (`config set`, `config route add`, `config block add`, `reset --yes`).
 - Seluruh output CLI, pesan error, hint, dan teks bantuan memakai bahasa Inggris; dokumen (PRD/DESIGN/TASKS) dan komentar kode tetap Bahasa Indonesia.
-- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint` yang titik duanya sejajar dengan titik dua `error[kode]:`, diakhiri satu baris kosong. Contoh: `error[run_active]: a run session is still active` lalu `hint             : stop the run session (Ctrl+C or SIGTERM) then retry this command` dan satu baris kosong.
-- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0` (dev mengikuti interface config). Block hosts memakai hostname DNS huruf kecil persis (tanpa wildcard subdomain) dan hanya memblokir IPv4 selama `run` aktif.
-- Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
+- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint` yang titik duanya sejajar dengan titik dua `error[kode]:`, diakhiri satu baris kosong. Contoh: `error[run_active]: a session is still active` lalu `hint             : stop the session with "wgshift stop" then retry this command` dan satu baris kosong.
+- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0` (dev mengikuti interface config). Block hosts memakai hostname DNS huruf kecil persis (tanpa wildcard subdomain) dan hanya memblokir IPv4 selama sesi aktif.
+- Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi aktif`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
 - Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); seluruh kalimat penjelas juga berbahasa Inggris.
 - Tidak ada tanda seru, emoji, atau bahasa pemasaran.
 
@@ -371,7 +377,7 @@ wgshift> exit
 ## 13. Catatan Implementasi
 
 - **Token warna:** [tokens-terminal.json](tokens-terminal.json) dihasilkan dari `python scripts/styles.py export terminal --format json`; pemetaan ANSI dan aturan TTY/`NO_COLOR` diimplementasikan di `internal/cli/style.go`.
-- **Pemetaan komponen:** fungsi render internal di `internal/cli/render.go` (event log, blok error, ringkasan, tabel, prompt) tanpa library UI pihak ketiga; `log/slog` untuk event `run`; editor file hosts OS di `internal/runner/hosts.go` diakses lewat interface `Runner.BlockHost`/`UnblockHost`; elevasi Windows dan prompt interaktif di `internal/cli/entry_windows.go`, `internal/cli/interactive.go`, `internal/cli/entry_other.go`.
+- **Pemetaan komponen:** fungsi render internal di `internal/cli/render.go` (event log, blok error, ringkasan, tabel, prompt) tanpa library UI pihak ketiga; `log/slog` untuk event sesi; editor file hosts OS di `internal/runner/hosts.go` diakses lewat interface `Runner.BlockHost`/`UnblockHost`; elevasi Windows dan prompt interaktif di `internal/cli/entry_windows.go`, `internal/cli/interactive.go`, `internal/cli/entry_other.go`.
 - **Aturan warna:** jangan memakai nilai hex langsung di kode tampilan; gunakan token semantik di atas. Jangan menambah warna atau emoji tanpa memperbarui DESIGN.md dan menjalankan ulang `contrast_check.py`.
 - **Output polos:** deteksi TTY memakai `os.File.Stat` (`ModeCharDevice`); jalur non-TTY tidak boleh menulis byte escape. `x/term` tidak ditambahkan.
 - **Elevasi Windows:** `ShellExecuteExW` dipanggil lewat lazy proc `shell32.dll` (`x/sys/windows`, tanpa dependensi baru) dengan verb `runas`; argumen di-escape `windows.EscapeArg`; tanpa shell. `help`/`version` dan pemanggilan non-TTY tanpa argumen melewati elevasi.
@@ -380,11 +386,11 @@ wgshift> exit
   - [ ] Jalankan semua perintah di Windows Terminal, `cmd`, PowerShell, dan terminal Linux pada lebar 80 dan 120 kolom; tidak ada alamat IPv6 terpotong atau tabel rusak.
   - [ ] Jalankan dengan `NO_COLOR=1` dan pipa (`wgshift status | cat`); 0 byte escape ANSI di output.
   - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, titik dua baris `hint` sejajar titik dua `error[kode]:`, baris kosong di akhir blok, dan exit code sesuai.
-  - [ ] Periksa event `run` dapat dibaca sebagai pasangan `key=value` dan cocok dengan nama event PRD §15.
+  - [ ] Periksa event sesi dapat dibaca sebagai pasangan `key=value` dan cocok dengan nama event PRD §15.
   - [ ] Periksa kontras warna di tema terminal terang dan gelap terhadap laporan §3.
   - [ ] Periksa `reset` interaktif: `n`, Enter, `y`, dan `yes` berperilaku benar; `--yes` tidak menampilkan prompt.
   - [ ] Periksa output `rotate` saat sesi tidak aktif, sukses, dan timeout; tidak ada spinner atau baris tunggu di output pipa.
   - [ ] Di Windows non-admin: `wgshift.exe status` meminta UAC, jendela elevated menampilkan output lalu `Press Enter to close...`; batalkan UAC -> `error[permission_denied]` exit 1; `wgshift.exe help`/`version` tanpa UAC.
-  - [ ] Double-click `wgshift.exe`: UAC lalu prompt `wgshift> `; uji `help`, `status`, error perintah, `reset` (y/n), `run` + Ctrl+C, `exit`.
+  - [ ] Double-click `wgshift.exe`: UAC lalu prompt `wgshift> `; uji `help`, `status`, error perintah, `reset` (y/n), `start` + `stop`, `exit`.
 - **UI-1 (top loading bar), UI-2 (dialog konfirmasi peramban), dan Select/Combobox:** tidak berlaku untuk CLI native; navigasi halaman dan elemen peramban tidak ada di produk ini.
 

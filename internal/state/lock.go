@@ -34,7 +34,7 @@ func (l *Lock) Acquire() error {
 		return fmt.Errorf("acquire session lock %s: %w", l.path, err)
 	}
 	if !ok {
-		return errf(CodeRunActive, "another run session is active")
+		return errf(CodeRunActive, "another session is active")
 	}
 	return nil
 }

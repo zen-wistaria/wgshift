@@ -33,7 +33,7 @@ func rotateCommand(args []string, ctx commandContext) int {
 	}
 	if !held {
 		return writeCLIError(ctx.stderr, daemon.CodeNotRunning,
-			"no active run session", configErrorHint(daemon.CodeNotRunning))
+			"no active session", configErrorHint(daemon.CodeNotRunning))
 	}
 	reqPath := state.ControlRequestPath(ctx.dataDir)
 	respPath := state.ControlResponsePath(ctx.dataDir)
@@ -67,7 +67,7 @@ func rotateCommand(args []string, ctx commandContext) int {
 	}
 	deadline := time.Now().Add(ctx.opts.rotateTimeout)
 	for {
-		resp, ready, err := readRotateResponse(respPath, req.ID)
+		resp, ready, err := readControlResponse(respPath, req.ID)
 		if err != nil {
 			return renderReadError(ctx.stderr, err, "control response")
 		}
@@ -88,7 +88,7 @@ func rotateCommand(args []string, ctx commandContext) int {
 	}
 }
 
-func readRotateResponse(respPath, requestID string) (state.ControlMessage, bool, error) {
+func readControlResponse(respPath, requestID string) (state.ControlMessage, bool, error) {
 	resp, err := state.ReadControlResponse(respPath)
 	if err != nil {
 		// Missing, stale, or transiently busy (Windows) files are retried
@@ -141,9 +141,9 @@ func rotateFailureMessage(code string) string {
 	case pool.CodePoolExhausted:
 		return "all pool subnets are already used"
 	case daemon.CodeNotRunning:
-		return "no active run session"
+		return "no active session"
 	case daemon.CodeShuttingDown:
-		return "run session is shutting down"
+		return "session is shutting down"
 	case daemon.CodeRotateInProgress:
 		return "another rotate request is still being processed"
 	case config.CodePermissionDenied:

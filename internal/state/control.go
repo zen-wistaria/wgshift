@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	// ActionRotate is the only supported control action (E-05).
+	// ActionRotate and ActionStop are the supported control actions (E-05).
 	ActionRotate = "rotate"
+	ActionStop   = "stop"
 	// MaxControlSize caps request and response files at 4 KiB (E-05, FR-008).
 	MaxControlSize = 4 * 1024
 )
@@ -43,13 +44,22 @@ func NewControlID() (string, error) {
 
 // NewControlRequest builds a rotate request with a fresh id (FR-008).
 func NewControlRequest(now time.Time) (ControlMessage, error) {
+	return newControlRequest(ActionRotate, now)
+}
+
+// NewStopRequest builds a stop request with a fresh id (FR-015).
+func NewStopRequest(now time.Time) (ControlMessage, error) {
+	return newControlRequest(ActionStop, now)
+}
+
+func newControlRequest(action string, now time.Time) (ControlMessage, error) {
 	id, err := NewControlID()
 	if err != nil {
 		return ControlMessage{}, err
 	}
 	return ControlMessage{
 		ID:        id,
-		Action:    ActionRotate,
+		Action:    action,
 		CreatedAt: FormatTime(now),
 	}, nil
 }
@@ -102,8 +112,12 @@ func (m ControlMessage) ValidateResponse() error {
 		if m.ErrorCode != "" {
 			return errf(CodeInvalidControl, "successful response must not contain error_code")
 		}
-		if m.ActiveAddress == "" || !validActiveAddress(m.ActiveAddress) {
-			return errf(CodeInvalidControl, "successful response must contain a valid IPv6 active_address")
+		if m.Action == ActionRotate {
+			if m.ActiveAddress == "" || !validActiveAddress(m.ActiveAddress) {
+				return errf(CodeInvalidControl, "successful response must contain a valid IPv6 active_address")
+			}
+		} else if m.ActiveAddress != "" && !validActiveAddress(m.ActiveAddress) {
+			return errf(CodeInvalidControl, "invalid response active_address: %q", m.ActiveAddress)
 		}
 		return nil
 	}
@@ -195,7 +209,7 @@ func validateControlCommon(m ControlMessage) error {
 	if !validControlID(m.ID) {
 		return errf(CodeInvalidControl, "control id must be 32 hex characters")
 	}
-	if m.Action != ActionRotate {
+	if m.Action != ActionRotate && m.Action != ActionStop {
 		return errf(CodeInvalidControl, "unknown control action: %q", m.Action)
 	}
 	if !validTimestamp(m.CreatedAt) {

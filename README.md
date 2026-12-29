@@ -5,10 +5,10 @@ lewat WireGuard dan memasang alamat aktif di interface WireGuard. Prefix utama
 (mis. `/60`) dibagi menjadi subnet `/loopback-prefix` (mis. 16 subnet `/64`);
 setiap rotasi memakai subnet
 berikutnya secara berurutan, tanda terpakai disimpan persisten, dan route yang
-ditambahkan sesi `run` dilepas kembali saat sesi berhenti. Alamat aktif dipakai
-ulang saat `run` dijalankan lagi setelah stop, sampai operator menjalankan
+ditambahkan sesi aktif dilepas kembali saat sesi berhenti. Alamat aktif dipakai
+ulang saat `start` dijalankan lagi setelah `stop`, sampai operator menjalankan
 `rotate` atau `reset`. Daftar block hosts memblokir resolusi IPv4 domain tertentu
-selama `run` aktif dan dibersihkan otomatis saat stop.
+selama sesi aktif dan dibersihkan otomatis saat stop.
 
 Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 `docs/product/DESIGN.md`, dan rencana kerja di `docs/product/TASKS.md`.
@@ -99,7 +99,7 @@ wgshift.exe config show
 Alternatif tanpa mengetik UAC berulang: double-click `wgshift.exe` (atau jalankan
 `wgshift.exe` tanpa argumen dari terminal) untuk membuka prompt interaktif
 `wgshift> `. Perintah bisa diketik berulang setelah UAC disetujui, mis.
-`config show`, `status`, `run`, `rotate`, `reset`; `exit` atau `quit` menutup
+`config show`, `status`, `start`, `stop`, `rotate`, `reset`; `exit` atau `quit` menutup
 prompt. Argumen berspasi memakai kutip ganda/tunggal. Jika UAC dibatalkan,
 pemanggil keluar dengan `error[permission_denied]` dan exit code 1 tanpa
 mengubah state.
@@ -108,10 +108,10 @@ Route tidak menyimpan `--dev`: semua route memakai interface dari profil
 (`config set --interface`), sehingga `config route add` dan `config route
 remove` cukup memakai `--dst` (plus `--via`/`--metric` saat menambah). Config
 harus sudah ada dan punya interface sebelum route bisa ditambahkan. Mengubah
-`--interface` otomatis membuat `config route list`, `status`, dan `run`
+`--interface` otomatis membuat `config route list`, `status`, dan `start`
 berikutnya memakai interface baru untuk semua route.
 
-Saat `run` dimulai, `wgshift` menghapus route default yang sudah ada di
+Saat `start` dijalankan, `wgshift` menghapus route default yang sudah ada di
 interface WireGuard: `::/0`, serta `::/1` dan `8000::/1` yang dipasang
 WireGuard Windows untuk `AllowedIPs ::/0`, agar hanya route yang terdaftar di
 config yang memakai tunnel. Untuk
@@ -125,7 +125,7 @@ spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
 
 ### Block hosts IPv4
 
-Untuk memblokir resolusi IPv4 sebuah domain selama `run` aktif (misalnya agar
+Untuk memblokir resolusi IPv4 sebuah domain selama sesi aktif (misalnya agar
 koneksi ke `fb.com` tidak lewat IPv4):
 
 ```bash
@@ -138,21 +138,21 @@ Di Windows jalankan perintah yang sama dari PowerShell/cmd biasa
 (`wgshift.exe config block add --host fb.com`, dan seterusnya); UAC diminta
 otomatis.
 
-Saat `run` dimulai, `wgshift` menulis baris `0.0.0.0 fb.com # wgshift-block` ke
+Saat `start` dijalankan, `wgshift` menulis baris `0.0.0.0 fb.com # wgshift-block` ke
 file hosts OS (`/etc/hosts` di Linux, `%SystemRoot%\System32\drivers\etc\hosts`
 di Windows). Resolusi IPv4 `fb.com` menjadi `0.0.0.0` (gagal/localhost),
 sedangkan resolusi IPv6 (AAAA) tidak diubah; trafik IPv6 hanya lewat bila route
-tujuannya ada di config. Saat `run` berhenti (Ctrl+C/SIGTERM), rollback,
+tujuannya ada di config. Saat sesi dihentikan dengan `stop` (atau SIGTERM), rollback,
 rekonsiliasi sesi basi, atau `reset`, semua baris bertanda `# wgshift-block`
 milik sesi dihapus otomatis tanpa mengubah baris hosts pengguna. Yang diblokir
 hanya hostname persis (tambahkan `www.fb.com` sendiri bila perlu), hanya IPv4,
-dan maksimum 64 host. Perubahan daftar host berlaku pada `run` berikutnya.
+dan maksimum 64 host. Perubahan daftar host berlaku pada `start` berikutnya.
 Aplikasi yang punya cache DNS sendiri bisa menyimpan hasil lama sampai cache-nya
 kedaluwarsa; tutup/restart aplikasi atau flush cache DNS bila perlu.
 
 ### Rotasi otomatis berbasis token OpenCode
 
-Selain interval, `run` dapat merotasi alamat saat total token OpenCode hari ini
+Selain interval, sesi dapat merotasi alamat saat total token OpenCode hari ini
 mencapai kelipatan ambang (mis. `15m`, `30m`, `45m`) sampai pool habis. Aktifkan
 lewat flag `config set`:
 
@@ -167,40 +167,49 @@ berarti tepat 15.000.000 token, `1000m` berarti tepat 1.000.000.000 token.
 Nonaktifkan dengan `--auto-rotate-tokens=false`; `--token-threshold` boleh
 diubah tanpa mengaktifkan rotasi token.
 
-Saat `run` aktif, `wgshift` menjalankan `opencode stats --days 1 --json` setiap
+Selama sesi aktif, `wgshift` menjalankan `opencode stats --days 1 --json` setiap
 30 detik tanpa shell dan menjumlahkan angka exact `tokens.input`,
 `tokens.output`, `tokens.reasoning`, `tokens.cache.read`, dan
 `tokens.cache.write`; teks tampilan seperti `12.2m` atau `1b` tidak dipakai
-untuk hitungan. Kelipatan yang sudah tercapai saat `run` dimulai menjadi
+untuk hitungan. Kelipatan yang sudah tercapai saat `start` dijalankan menjadi
 baseline (tidak memicu rotasi saat start), dan bila total turun karena
 pergantian hari baseline direset. Bila `opencode` tidak ada, gagal, atau
 timeout, sesi tetap `running` dan log mencatat WARN `token_stats_failed`,
-lalu pemeriksaan diulang 30 detik kemudian. Setelah pool habis, `run` berhenti
+lalu pemeriksaan diulang 30 detik kemudian. Setelah pool habis, sesi berhenti
 memeriksa token dan tetap `running` dengan alamat terakhir; lakukan stop lalu
 `reset` untuk memakai ulang pool.
 
-### Menjalankan sesi dan rotasi
+### Menjalankan sesi background, stop, dan rotasi
 
-Terminal 1 (foreground, berhenti dengan Ctrl+C atau SIGTERM):
+Jalankan sesi sebagai proses background (kembali setelah sesi siap atau gagal):
 
 ```bash
-sudo wgshift run
+sudo wgshift start
 ```
 
-Terminal 2 (rotasi manual ke sesi aktif, menunggu maksimal 10 detik):
+Output menampilkan `Session started in background` dan path log
+(`Log: /var/lib/wgshift/daemon.log` di Linux, `Log: C:\ProgramData\wgshift\daemon.log`
+di Windows). Event sesi ditulis ke log tersebut dan tetap bisa dibaca selama sesi
+berjalan. Hentikan sesi dan tunggu cleanup selesai dengan:
+
+```bash
+sudo wgshift stop
+```
+
+Rotasi manual ke sesi aktif (menunggu maksimal 10 detik):
 
 ```bash
 sudo wgshift rotate
 ```
 
-`run` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
+`start` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
 alamat dari subnet terpilih dengan host identifier penuh deterministik (bukan
 `subnet::1` flat) pada interface WireGuard (`--interface`). Karena
 alamat aktif berada di interface yang sama dengan route keluar, OS memilihnya
 sebagai source untuk tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai
-untuk trafik ke subnet tunnel. Saat berhenti, hanya entri hosts, alamat aktif,
+untuk trafik ke subnet tunnel. Saat `stop` atau SIGTERM, hanya entri hosts, alamat aktif,
 dan route milik sesi yang dilepas dari OS; `next_index`, tanda terpakai, dan
-`active_address` di state dipertahankan sehingga `run` berikutnya memakai ulang
+`active_address` di state dipertahankan sehingga `start` berikutnya memakai ulang
 alamat yang sama tanpa menaikkan `next_index`. Alamat lama `subnet::1` di state
 dari versi sebelumnya tetap diterima dan dipakai ulang sampai rotasi berikutnya. Alamat baru hanya dipilih lewat `rotate` (manual atau
 otomatis, termasuk pemicu token). Jika interval > 0, rotasi otomatis berjalan
@@ -219,7 +228,7 @@ sudo wgshift reset          # prompt konfirmasi di terminal interaktif
 sudo wgshift reset --yes    # tanpa prompt (wajib di mode non-TTY)
 ```
 
-`reset` menolak bila sesi `run` masih aktif, membersihkan sisa sesi basi
+`reset` menolak bila sesi aktif masih aktif, membersihkan sisa sesi basi
 (termasuk entri block hosts miliknya) lebih dulu, lalu mengosongkan `next_index`
 dan `active_address` sehingga alokasi
 berikutnya dimulai dari indeks 0 dan alamat pertama. Di mode non-TTY tanpa
@@ -242,7 +251,7 @@ sisi berikut sudah benar sebelum sesi dijalankan:
   tunnel (mis. `fdab::3`). Tidak perlu policy routing tambahan selama alamat
   aktif terpasang di interface yang sama dengan route keluar.
 
-Uji setelah `run` atau `rotate`:
+Uji setelah `start` atau `rotate`:
 
 ```bash
 ping -6 -S 2001:db8:abcd:1201:e65c:5c0b:6632:77e4 2001:4860:4860::8888
@@ -273,7 +282,7 @@ Skema config sekarang hanya memakai `prefix` (blok pool utama) dan
 `loopback_prefix_len`; field lama `pool_prefix_len` dan flag `--pool-prefix`
 tidak lagi dipakai dan tidak dimigrasikan otomatis. Route juga tidak lagi
 menyimpan field `dev`; nilai lama diabaikan saat load dan hilang saat config
-ditulis ulang. Bila `config.json` masih berisi skema pool lama: hentikan `run`,
+ditulis ulang. Bila `config.json` masih berisi skema pool lama: hentikan sesi dengan `wgshift stop`,
 jalankan `wgshift reset --yes`, lalu jalankan ulang `config set` dengan prefix
 utama yang baru (blok pool sebelumnya, mis. `/60`) dan `--loopback-prefix 64`.
 Perintah route tidak perlu diubah karena tidak memakai `--dev` lagi.

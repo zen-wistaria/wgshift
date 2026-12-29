@@ -25,7 +25,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.running || d.session.State != state.SessionRunning || !d.active.IsValid() {
-		return "", &Error{Code: CodeNotRunning, Message: "no active run session"}
+		return "", &Error{Code: CodeNotRunning, Message: "no active session"}
 	}
 	start := d.now()
 	oldAddr := d.active

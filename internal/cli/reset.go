@@ -35,7 +35,7 @@ func resetCommand(args []string, ctx commandContext) int {
 		return renderReadError(ctx.stderr, err, "session lock")
 	}
 	if held {
-		return writeCLIError(ctx.stderr, state.CodeRunActive, "a run session is still active",
+		return writeCLIError(ctx.stderr, state.CodeRunActive, "a session is still active",
 			configErrorHint(state.CodeRunActive))
 	}
 	cfg, err := config.Load(ctx.configPath())

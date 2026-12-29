@@ -61,14 +61,17 @@ func (d *Daemon) claimControlRequest() (req state.ControlMessage, found bool, er
 	return req, true, nil
 }
 
-func (d *Daemon) pollControl(ctx context.Context, done chan controlResult, busy bool) (chan controlResult, bool) {
+func (d *Daemon) pollControl(ctx context.Context, done chan controlResult, busy bool) (chan controlResult, bool, *state.ControlMessage) {
 	req, found, err := d.claimControlRequest()
 	if err != nil || !found {
-		return done, busy
+		return done, busy, nil
+	}
+	if req.Action == state.ActionStop {
+		return done, busy, &req
 	}
 	if busy {
 		d.writeControlFailure(req, CodeRotateInProgress)
-		return done, busy
+		return done, busy, nil
 	}
 	_ = os.Remove(d.controlRespPath)
 	ch := make(chan controlResult, 1)
@@ -76,7 +79,7 @@ func (d *Daemon) pollControl(ctx context.Context, done chan controlResult, busy 
 		addr, err := d.rotate(ctx, state.RotationManual)
 		ch <- controlResult{req: req, addr: addr, err: err}
 	}()
-	return ch, true
+	return ch, true, nil
 }
 
 func (d *Daemon) writeControlResult(res controlResult) {
@@ -97,6 +100,25 @@ func (d *Daemon) writeControlResult(res controlResult) {
 
 func (d *Daemon) writeControlFailure(req state.ControlMessage, code string) {
 	resp, err := state.NewControlResponse(req, false, "", code, d.now())
+	if err != nil {
+		return
+	}
+	_ = os.Remove(d.controlRespPath)
+	_ = writeControlResponseRetry(d.controlRespPath, resp)
+}
+
+// writeStopResult reports the outcome of a stop request after Stop has already
+// cleaned the control directory (FR-015).
+func (d *Daemon) writeStopResult(req state.ControlMessage, stopErr error) {
+	if stopErr != nil {
+		code := ErrorCode(stopErr)
+		if code == "" {
+			code = CodeCleanupFailed
+		}
+		d.writeControlFailure(req, code)
+		return
+	}
+	resp, err := state.NewControlResponse(req, true, "", "", d.now())
 	if err != nil {
 		return
 	}

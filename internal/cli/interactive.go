@@ -20,7 +20,7 @@ func commandNeedsElevation(args []string) bool {
 		return false
 	}
 	switch rest[0] {
-	case "config", "run", "rotate", "status", "reset":
+	case "config", "start", "stop", "rotate", "status", "reset":
 		return true
 	default:
 		return false

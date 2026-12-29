@@ -12,6 +12,7 @@ const (
 	ControlDirName          = "control"
 	ControlRequestFileName  = "request.json"
 	ControlResponseFileName = "response.json"
+	LogFileName             = "daemon.log"
 )
 
 // StatePath returns the state.json path under dataDir.
@@ -32,3 +33,6 @@ func ControlRequestPath(dataDir string) string {
 func ControlResponsePath(dataDir string) string {
 	return filepath.Join(dataDir, ControlDirName, ControlResponseFileName)
 }
+
+// LogPath returns the background daemon event log path under dataDir (FR-015).
+func LogPath(dataDir string) string { return filepath.Join(dataDir, LogFileName) }

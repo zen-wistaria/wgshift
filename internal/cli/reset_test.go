@@ -544,7 +544,7 @@ func TestReset_NextRunStartsAtIndexZero(t *testing.T) {
 		t.Fatalf("reset code=%d stderr=%q", res.code, res.stderr)
 	}
 	fake := &runner.Fake{}
-	res = invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+	res = invokeWithOpts([]string{"--data-dir", dir, backgroundDaemonArg}, runOptions{
 		isAdmin:        func() bool { return true },
 		now:            fixedNow,
 		newRunner:      func() runner.Runner { return fake },

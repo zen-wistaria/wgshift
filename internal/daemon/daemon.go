@@ -1,4 +1,4 @@
-// Package daemon implements the foreground `run` session: preflight, stale
+// Package daemon implements the background `start` session: preflight, stale
 // session reconciliation, write-ahead session, route/address application with
 // rollback, rotation, and clean shutdown (FR-003, FR-004, FR-005, FR-011).
 package daemon
@@ -23,7 +23,7 @@ import (
 
 const defaultOpTimeout = 5 * time.Second
 
-// Options holds the dependencies and configuration for one run session.
+// Options holds the dependencies and configuration for one session.
 // The CLI checks admin rights and loads/validates config before calling Run.
 type Options struct {
 	DataDir string
@@ -48,7 +48,7 @@ type Options struct {
 	TokenUsage func(context.Context) (uint64, error)
 }
 
-// Daemon owns one foreground run session.
+// Daemon owns one background session.
 type Daemon struct {
 	cfg         config.Config
 	pool        pool.Pool
@@ -151,8 +151,8 @@ func New(opts Options) (*Daemon, error) {
 	return d, nil
 }
 
-// Run executes a foreground session until ctx is canceled, then performs clean
-// shutdown. Signal handling (Ctrl+C/SIGTERM) is the caller's responsibility.
+// Run executes a session until ctx is canceled, then performs clean shutdown.
+// Signal handling (SIGTERM) is the caller's responsibility.
 func Run(ctx context.Context, opts Options) error {
 	d, err := New(opts)
 	if err != nil {
@@ -171,7 +171,7 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.running {
-		return &Error{Code: state.CodeRunActive, Message: "another run session is active"}
+		return &Error{Code: state.CodeRunActive, Message: "another session is active"}
 	}
 	lock := state.NewLock(d.lockPath)
 	if err := lock.Acquire(); err != nil {

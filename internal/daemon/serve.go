@@ -131,7 +131,13 @@ func (d *Daemon) Serve(ctx context.Context) error {
 			applyReset()
 		case <-poll.C:
 			if ctx.Err() == nil {
-				controlCh, busy = d.pollControl(ctx, controlCh, busy)
+				var stopReq *state.ControlMessage
+				controlCh, busy, stopReq = d.pollControl(ctx, controlCh, busy)
+				if stopReq != nil {
+					err := d.Stop(ctx)
+					d.writeStopResult(*stopReq, err)
+					return err
+				}
 			}
 		case <-timerC:
 			timerC = nil

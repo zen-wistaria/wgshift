@@ -25,32 +25,32 @@ Usage:
 
 Commands:
   config set|show|route|block  Manage the persistent profile, routes, and blocked hosts (API-01..API-05, API-11..API-13)
-  run                     Run a foreground session (API-06)
+  start                   Start a background session (API-06)
+  stop                    Stop the background session (API-14)
   rotate                  Request a manual rotation from the active session (API-07)
   status                  Show read-only status (API-08)
   reset [--yes]           Clear pool usage marks (API-09)
   version                 Show version
   help                    Show this help
-
-Exit codes:
-  0  success
-  1  operational error
-  2  usage or validation error
 `
 
 // runOptions holds injectable dependencies for tests.
 type runOptions struct {
-	isAdmin        func() bool
-	now            func() time.Time
-	newRunner      func() runner.Runner
-	checkPrivilege func() error
-	stdin          io.Reader
-	stdinIsTTY     func() bool
-	stdoutStyle    func(io.Writer) Style
-	signalContext  func(context.Context, ...os.Signal) (context.Context, context.CancelFunc)
-	rotateTimeout  time.Duration
-	rotatePoll     time.Duration
-	cleanupTimeout time.Duration
+	isAdmin         func() bool
+	now             func() time.Time
+	newRunner       func() runner.Runner
+	checkPrivilege  func() error
+	stdin           io.Reader
+	stdinIsTTY      func() bool
+	stdoutStyle     func(io.Writer) Style
+	signalContext   func(context.Context, ...os.Signal) (context.Context, context.CancelFunc)
+	rotateTimeout   time.Duration
+	rotatePoll      time.Duration
+	cleanupTimeout  time.Duration
+	startTimeout    time.Duration
+	startPoll       time.Duration
+	stopTimeout     time.Duration
+	spawnBackground func(exe string, args []string, logPath string) error
 }
 
 func (o runOptions) withDefaults() runOptions {
@@ -88,18 +88,19 @@ func (o runOptions) withDefaults() runOptions {
 	if o.cleanupTimeout <= 0 {
 		o.cleanupTimeout = 5 * time.Second
 	}
+	if o.startTimeout <= 0 {
+		o.startTimeout = 30 * time.Second
+	}
+	if o.startPoll <= 0 {
+		o.startPoll = 25 * time.Millisecond
+	}
+	if o.stopTimeout <= 0 {
+		o.stopTimeout = 15 * time.Second
+	}
+	if o.spawnBackground == nil {
+		o.spawnBackground = spawnBackgroundProcess
+	}
 	return o
-}
-
-func isTTYFile(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	if devNull, err := os.Stat(os.DevNull); err == nil && os.SameFile(info, devNull) {
-		return false
-	}
-	return true
 }
 
 func isTTYReader(r io.Reader) bool {
@@ -119,14 +120,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	opts = opts.withDefaults()
+	daemonChild := false
+	filtered := make([]string, 0, len(args))
+	for _, arg := range args {
+		if arg == backgroundDaemonArg {
+			daemonChild = true
+			continue
+		}
+		filtered = append(filtered, arg)
+	}
+	args = filtered
 	rest, dataDir, err := extractDataDir(args)
 	if err != nil {
 		return writeCLIError(stderr, config.CodeInvalidConfig, err.Error(),
 			`provide a path after "--data-dir"`)
-	}
-	if len(rest) == 0 {
-		fmt.Fprint(stdout, usageText)
-		return 0
 	}
 	if dataDir == "" {
 		dataDir = config.DefaultDataDir()
@@ -137,6 +144,13 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		stderr:  stderr,
 		opts:    opts,
 	}
+	if daemonChild {
+		return runBackgroundSession(ctx)
+	}
+	if len(rest) == 0 {
+		fmt.Fprint(stdout, usageText)
+		return 0
+	}
 	switch rest[0] {
 	case "version":
 		fmt.Fprintf(stdout, "wgshift %s\n", Version)
@@ -146,8 +160,10 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return 0
 	case "config":
 		return runConfig(rest[1:], ctx)
-	case "run":
-		return runSessionCommand(rest[1:], ctx)
+	case "start":
+		return startSessionCommand(rest[1:], ctx)
+	case "stop":
+		return stopCommand(rest[1:], ctx)
 	case "rotate":
 		return rotateCommand(rest[1:], ctx)
 	case "status":

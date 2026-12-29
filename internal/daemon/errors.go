@@ -15,6 +15,7 @@ const (
 	CodeRotateInProgress  = "rotate_in_progress"
 	CodeShuttingDown      = "shutting_down"
 	CodeTokenStatsFailed  = "token_stats_failed"
+	CodeStartFailed       = "start_failed"
 )
 
 // Error is a domain error carrying a stable error code (PRD §10).

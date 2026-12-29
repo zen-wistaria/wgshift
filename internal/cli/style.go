@@ -47,9 +47,17 @@ type Style struct {
 }
 
 // DetectStyle resolves the style for w from its TTY status and the process
-// environment (NO_COLOR, TERM).
+// environment (NO_COLOR, TERM). On Windows it enables virtual-terminal
+// processing first and drops color when that is unavailable.
 func DetectStyle(w io.Writer) Style {
-	return StyleFor(isTerminal(w), os.LookupEnv)
+	tty := false
+	if f, ok := w.(*os.File); ok && isTTYFile(f) {
+		tty = true
+		if !enableVirtualTerminal(f) {
+			return Style{tty: true}
+		}
+	}
+	return StyleFor(tty, os.LookupEnv)
 }
 
 // StyleFor resolves the style from explicit TTY and environment inputs so
@@ -89,16 +97,4 @@ func (s Style) Paint(token Token, text string) string {
 		return text
 	}
 	return "\x1b[" + code + "m" + text + "\x1b[0m"
-}
-
-func isTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
 }

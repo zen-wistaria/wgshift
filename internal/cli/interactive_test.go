@@ -15,7 +15,8 @@ func TestCommandNeedsElevation_FR014(t *testing.T) {
 	}{
 		{[]string{"status"}, true},
 		{[]string{"config", "show"}, true},
-		{[]string{"run"}, true},
+		{[]string{"start"}, true},
+		{[]string{"stop"}, true},
 		{[]string{"rotate"}, true},
 		{[]string{"reset"}, true},
 		{[]string{"--data-dir", "C:\\data", "status"}, true},

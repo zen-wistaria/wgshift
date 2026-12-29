@@ -46,6 +46,8 @@ func runConfig(args []string, ctx commandContext) int {
 		return runConfigShow(args[1:], ctx)
 	case "route":
 		return runConfigRoute(args[1:], ctx)
+	case "block":
+		return runConfigBlock(args[1:], ctx)
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
 			fmt.Sprintf("unknown config subcommand %q", args[0]),
@@ -78,6 +80,34 @@ func runConfigRoute(args []string, ctx commandContext) int {
 		return writeCLIError(ctx.stderr, "unknown_command",
 			fmt.Sprintf("unknown route subcommand %q", args[0]),
 			`use "wgshift config route add|remove|list"`)
+	}
+}
+
+func runConfigBlock(args []string, ctx commandContext) int {
+	if len(args) == 0 {
+		return writeCLIError(ctx.stderr, "unknown_command", "config block subcommand is required",
+			`use "wgshift config block add|remove|list"`)
+	}
+	switch args[0] {
+	case "add":
+		if !ctx.opts.isAdmin() {
+			return permissionDenied(ctx.stderr)
+		}
+		return runBlockAdd(args[1:], ctx)
+	case "remove":
+		if !ctx.opts.isAdmin() {
+			return permissionDenied(ctx.stderr)
+		}
+		return runBlockRemove(args[1:], ctx)
+	case "list":
+		if !ctx.opts.isAdmin() {
+			return permissionDenied(ctx.stderr)
+		}
+		return runBlockList(args[1:], ctx)
+	default:
+		return writeCLIError(ctx.stderr, "unknown_command",
+			fmt.Sprintf("unknown block subcommand %q", args[0]),
+			`use "wgshift config block add|remove|list"`)
 	}
 }
 
@@ -188,6 +218,7 @@ func writeConfigSummary(w io.Writer, configPath string, cfg config.Config) error
 		{Label: "interface", Value: cfg.Interface},
 		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
 		{Label: "routes", Value: strconv.Itoa(len(cfg.Routes))},
+		{Label: "blocked hosts", Value: strconv.Itoa(len(cfg.BlockedHosts))},
 	}
 	return WriteSummary(w, rows)
 }
@@ -300,6 +331,70 @@ func runRouteList(args []string, ctx commandContext) int {
 	return 0
 }
 
+func runBlockAdd(args []string, ctx commandContext) int {
+	fs := flag.NewFlagSet("config block add", flag.ContinueOnError)
+	var host string
+	fs.StringVar(&host, "host", "", "")
+	if err := parseFlags(fs, args); err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidHost, err.Error(),
+			configErrorHint(config.CodeInvalidHost))
+	}
+	if !visited(fs)["host"] {
+		return writeCLIError(ctx.stderr, config.CodeInvalidHost,
+			"flag --host is required", configErrorHint(config.CodeInvalidHost))
+	}
+	if _, err := config.AddBlockedHost(ctx.configPath(), host, ctx.now()); err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	if _, err := fmt.Fprintf(ctx.stdout, "Host blocked: %s\n", host); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runBlockRemove(args []string, ctx commandContext) int {
+	fs := flag.NewFlagSet("config block remove", flag.ContinueOnError)
+	var host string
+	fs.StringVar(&host, "host", "", "")
+	if err := parseFlags(fs, args); err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidHost, err.Error(),
+			`example: wgshift config block remove --host fb.com`)
+	}
+	if !visited(fs)["host"] {
+		return writeCLIError(ctx.stderr, config.CodeInvalidHost,
+			"flag --host is required",
+			`example: wgshift config block remove --host fb.com`)
+	}
+	if _, err := config.RemoveBlockedHost(ctx.configPath(), host, ctx.now()); err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	if _, err := fmt.Fprintf(ctx.stdout, "Host unblocked: %s\n", host); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runBlockList(args []string, ctx commandContext) int {
+	fs := flag.NewFlagSet("config block list", flag.ContinueOnError)
+	if err := parseFlags(fs, args); err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidHost, err.Error(),
+			`command "config block list" accepts no arguments`)
+	}
+	cfg, err := config.Load(ctx.configPath())
+	if err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	columns := []TableColumn{{Header: "HOST"}}
+	rows := make([][]string, 0, len(cfg.BlockedHosts))
+	for _, host := range cfg.BlockedHosts {
+		rows = append(rows, []string{host})
+	}
+	if err := WriteTable(ctx.stdout, columns, rows, 0); err != nil {
+		return 1
+	}
+	return 0
+}
+
 func permissionDenied(stderr io.Writer) int {
 	return writeCLIError(stderr, config.CodePermissionDenied,
 		"this command requires administrator/root privileges",
@@ -309,7 +404,7 @@ func permissionDenied(stderr io.Writer) int {
 func writeCLIError(stderr io.Writer, code, message, hint string) int {
 	_ = WriteError(stderr, DetectStyle(stderr), code, message, hint)
 	switch code {
-	case config.CodeInvalidConfig, config.CodeInvalidRoute, "unknown_command", "confirmation_required":
+	case config.CodeInvalidConfig, config.CodeInvalidRoute, config.CodeInvalidHost, "unknown_command", "confirmation_required":
 		return 2
 	default:
 		return 1
@@ -352,6 +447,16 @@ func configErrorHint(code string) string {
 		return `run the command as administrator/root`
 	case config.CodeInvalidRoute:
 		return `example: wgshift config route add --dst ::/0 --via fe80::1 --metric 100`
+	case config.CodeInvalidHost:
+		return `example: wgshift config block add --host fb.com`
+	case config.CodeHostExists:
+		return `check blocked hosts with "wgshift config block list"`
+	case config.CodeHostNotFound:
+		return `check blocked hosts with "wgshift config block list"`
+	case config.CodeHostLimit:
+		return `remove unused hosts with "wgshift config block remove"`
+	case "host_block_failed":
+		return `check write access to the OS hosts file then try again`
 	case config.CodeInvalidConfig:
 		return `example: wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`
 	case "state_mismatch":
@@ -379,7 +484,7 @@ func configErrorHint(code string) string {
 	case "addr_add_failed":
 		return `check the loopback address in the OS then try again`
 	case "cleanup_failed":
-		return `check remaining addresses/routes in the OS then rerun this command`
+		return `check remaining addresses/routes/hosts entries in the OS then rerun this command`
 	case "timeout":
 		return `check the run session then try again`
 	default:

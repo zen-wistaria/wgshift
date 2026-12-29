@@ -9,6 +9,7 @@ const (
 	CodeRouteAddFailed    = "route_add_failed"
 	CodeRouteRemoveFailed = "route_remove_failed"
 	CodeAddrAddFailed     = "addr_add_failed"
+	CodeHostBlockFailed   = "host_block_failed"
 	CodeCleanupFailed     = "cleanup_failed"
 	CodeNotRunning        = "not_running"
 	CodeRotateInProgress  = "rotate_in_progress"

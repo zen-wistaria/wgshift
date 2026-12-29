@@ -43,6 +43,19 @@ func (c Config) Validate() error {
 		}
 		seen[r.Dst] = struct{}{}
 	}
+	if len(c.BlockedHosts) > MaxBlockedHosts {
+		return errf(CodeInvalidConfig, "maximum %d blocked hosts", MaxBlockedHosts)
+	}
+	seenHosts := make(map[string]struct{}, len(c.BlockedHosts))
+	for i, host := range c.BlockedHosts {
+		if !validHost(host) {
+			return errf(CodeInvalidHost, "blocked_hosts[%d]: invalid host: %q", i, host)
+		}
+		if _, dup := seenHosts[host]; dup {
+			return errf(CodeInvalidConfig, "blocked_hosts[%d] duplicate: %s", i, host)
+		}
+		seenHosts[host] = struct{}{}
+	}
 	return nil
 }
 
@@ -88,6 +101,36 @@ func validInterfaceName(s string) bool {
 }
 
 // validRouteDestination accepts any canonical IPv6 prefix, including ::/0.
+// validHost accepts a canonical lowercase DNS hostname with at least two
+// labels (FR-012). IP literals and single-label names are rejected.
+func validHost(s string) bool {
+	if len(s) == 0 || len(s) > 253 {
+		return false
+	}
+	if _, err := netip.ParseAddr(s); err == nil {
+		return false
+	}
+	labels := strings.Split(s, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, label := range labels {
+		if len(label) < 1 || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func validRouteDestination(s string) bool {
 	p, err := netip.ParsePrefix(s)
 	if err != nil {

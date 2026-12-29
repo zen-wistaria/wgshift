@@ -40,6 +40,35 @@ func validUnicastIPv6(a netip.Addr) bool {
 		!a.IsInterfaceLocalMulticast()
 }
 
+// validHost mirrors the config blocked-host rule (FR-012).
+func validHost(s string) bool {
+	if len(s) == 0 || len(s) > 253 {
+		return false
+	}
+	if _, err := netip.ParseAddr(s); err == nil {
+		return false
+	}
+	labels := strings.Split(s, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, label := range labels {
+		if len(label) < 1 || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // validRouteDestination accepts any canonical IPv6 prefix, including ::/0.
 func validRouteDestination(s string) bool {
 	p, err := netip.ParsePrefix(s)

@@ -16,6 +16,7 @@ import (
 // IPRunner is the Linux iproute2 Runner (FR-006, NFR-004, NFR-005).
 type IPRunner struct {
 	exec func(ctx context.Context, args []string) error
+	hostBlocker
 }
 
 // New returns the Linux runner that executes ip -6 with separate arguments.

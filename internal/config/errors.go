@@ -25,6 +25,14 @@ const (
 	// CodePermissionDenied is returned when admin/root rights or file
 	// permissions are missing (FR-006).
 	CodePermissionDenied = "permission_denied"
+	// CodeInvalidHost marks invalid blocked host input (FR-012).
+	CodeInvalidHost = "invalid_host"
+	// CodeHostExists is returned when the host is already in blocked_hosts (FR-012).
+	CodeHostExists = "host_exists"
+	// CodeHostNotFound is returned when remove targets a missing blocked host (FR-012).
+	CodeHostNotFound = "host_not_found"
+	// CodeHostLimit is returned when blocked_hosts already holds 64 entries (FR-012).
+	CodeHostLimit = "host_limit"
 )
 
 // Error is a domain error carrying a stable error code (PRD §10).

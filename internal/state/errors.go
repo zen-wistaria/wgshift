@@ -21,6 +21,8 @@ const (
 	CodeRunActive = "run_active"
 	// CodeRouteLimit is returned when owned_routes would exceed 64 routes.
 	CodeRouteLimit = "route_limit"
+	// CodeHostLimit is returned when owned_hosts would exceed 64 hosts (FR-012).
+	CodeHostLimit = "host_limit"
 )
 
 // Error is a domain error carrying a stable error code (PRD §10).

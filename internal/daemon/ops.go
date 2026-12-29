@@ -73,9 +73,25 @@ func (d *Daemon) deleteRoute(ctx context.Context, r runner.Route) error {
 	return nil
 }
 
+func (d *Daemon) blockHost(ctx context.Context, host string) error {
+	c, cancel := context.WithTimeout(ctx, d.opTimeout)
+	defer cancel()
+	return d.runner.BlockHost(c, host)
+}
+
+func (d *Daemon) unblockHost(ctx context.Context, host string) error {
+	c, cancel := context.WithTimeout(ctx, d.opTimeout)
+	defer cancel()
+	if err := d.runner.UnblockHost(c, host); err != nil && !alreadyAbsent(err) {
+		return err
+	}
+	return nil
+}
+
 func cloneRunSession(s state.RunSession) state.RunSession {
 	c := s
 	c.OwnedRoutes = append([]state.OwnedRoute(nil), s.OwnedRoutes...)
+	c.OwnedHosts = append([]string(nil), s.OwnedHosts...)
 	if s.ActiveAddress != nil {
 		a := *s.ActiveAddress
 		c.ActiveAddress = &a

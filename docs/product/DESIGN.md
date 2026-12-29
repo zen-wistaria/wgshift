@@ -150,13 +150,13 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ### Baris Event `run`
 - Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
 - Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=412`.
-- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`).
+- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`).
 - Aturan: warna hanya pada kata level; field dan nilai tetap polos; event dan nama field berbahasa Inggris sesuai PRD §15.
 
 ### Ringkasan Status & Tabel
-- Anatomi: judul bagian, baris `label` dua spasi `nilai`; tabel route memakai header `dst`, `dev`, `via`, `metric`, `owner`.
-- States: kosong (pesan + contoh perintah), terisi, error (`config_missing`), tanpa izin (`permission_denied`), domain (`running`, `stopped`, `recovery_needed`).
-- Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; kolom `owner` bernilai `session` untuk route milik sesi aktif/basi dan `config` untuk route dari profil konfigurasi.
+- Anatomi: judul bagian, baris `label` dua spasi `nilai`; tabel route memakai header `dst`, `dev`, `via`, `metric`, `owner`; tabel block hosts memakai header `HOST`.
+- States: kosong (pesan + contoh perintah; `config block list` tetap mencetak header `HOST` bila daftar kosong), terisi, error (`config_missing`), tanpa izin (`permission_denied`), domain (`running`, `stopped`, `recovery_needed`).
+- Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; kolom `owner` bernilai `session` untuk route milik sesi aktif/basi dan `config` untuk route dari profil konfigurasi; daftar host ditulis satu hostname per baris.
 
 ### Blok Error
 - Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint` dengan titik dua yang sejajar dengan titik dua `error[kode]:` diikuti langkah perbaikan; lalu satu baris kosong; exit code 0/1/2.
@@ -185,8 +185,8 @@ hint                 : stop run then run "wgshift reset"
 
 ## 10. Spesifikasi Permukaan CLI
 
-### S-01 Konfigurasi — `config set|show|route add|remove|list`
-- **Tujuan / aksi utama:** operator mengisi profil dan route persisten; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` mensyaratkan config sudah ada dengan interface ter-set.
+### S-01 Konfigurasi — `config set|show|route add|remove|list|block add|remove|list`
+- **Tujuan / aksi utama:** operator mengisi profil, route persisten, dan daftar block hosts IPv4; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama `run` aktif (lihat S-02).
 - **Tata letak:**
 ```
 $ wgshift config show
@@ -198,20 +198,29 @@ Config: /var/lib/wgshift/config.json
   interface         wg0
   interval          10m0s
   routes            1
+  blocked hosts     1
 
 $ wgshift config route list
 DST              DEV   VIA         METRIC  OWNER
 ::/0             wg0   fe80::1     100     config
+
+$ wgshift config block add --host fb.com
+Host blocked: fb.com
+$ wgshift config block list
+HOST
+fb.com
+$ wgshift config block remove --host fb.com
+Host unblocked: fb.com
 ```
-- **Hierarki:** 1) ringkasan config, 2) tabel route, 3) pesan error dan baris `hint:`.
-- **Komponen:** ringkasan status, tabel route, blok error, bantuan flag.
-- **Konten realistis:** prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`.
-- **States:** kosong (`config_missing` + contoh `config set` lengkap; `config route add` juga menolak sebelum config/interface ada) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`) · no-permission (`permission_denied`) · domain (config valid, 64 route).
-- **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route.
-- **FRs:** FR-001, FR-002, FR-006.
+- **Hierarki:** 1) ringkasan config, 2) tabel route atau daftar host, 3) pesan error dan baris `hint:`.
+- **Komponen:** ringkasan status, tabel route, tabel block hosts, blok error, bantuan flag.
+- **Konten realistis:** prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`, host `fb.com`.
+- **States:** kosong (`config_missing` + contoh `config set` lengkap; `config route add` dan `config block add` juga menolak sebelum config ada; `config block list` kosong tetap mencetak header `HOST`) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`) · no-permission (`permission_denied`) · domain (config valid, 64 route, 64 host).
+- **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route; hostname tidak dipotong.
+- **FRs:** FR-001, FR-002, FR-006, FR-012.
 
 ### S-02 Sesi `run` — `run`
-- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval, dan mencatat semua event.
+- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval, dan mencatat semua event; entri hosts, route, dan alamat milik sesi dilepas saat stop.
 - **Tata letak:**
 ```
 $ sudo wgshift run
@@ -219,14 +228,14 @@ time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:
 time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200::1/64 prefix_len=64 used=1/16
 time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=388
 ^C
-time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1201::1/64 removed_routes=1 remaining_routes=0
+time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1201::1/64 removed_routes=1 removed_hosts=1 remaining_routes=0
 ```
 - **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
 - **Komponen:** baris event, blok error, ringkasan cleanup.
 - **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201::1/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
-- **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
+- **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
-- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011.
+- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012.
 
 ### S-03 Rotasi Manual — `rotate`
 - **Tujuan / aksi utama:** meminta satu rotasi ke sesi `run` aktif dan menampilkan hasil akhir.
@@ -274,7 +283,7 @@ Routes
 - **FRs:** FR-006, FR-009, FR-011.
 
 ### S-05 Reset — `reset`
-- **Tujuan / aksi utama:** mengosongkan tanda pool setelah konfirmasi dan pembersihan sisa sesi basi.
+- **Tujuan / aksi utama:** mengosongkan tanda pool setelah konfirmasi dan pembersihan sisa sesi basi (termasuk entri block hosts milik sesi).
 - **Tata letak:**
 ```
 $ wgshift reset
@@ -291,10 +300,10 @@ Pool reset: 0/16 used, next_index=0
 ## 11. Konten & Gaya Bahasa
 
 - Suara: ringkas, faktual, operator-ke-operator. Sapa pengguna dengan "Anda" hanya di pesan yang butuh sapaan; instruksi ditulis imperatif.
-- Perintah dan flag: verb-first (`config set`, `config route add`, `reset --yes`).
+- Perintah dan flag: verb-first (`config set`, `config route add`, `config block add`, `reset --yes`).
 - Seluruh output CLI, pesan error, hint, dan teks bantuan memakai bahasa Inggris; dokumen (PRD/DESIGN/TASKS) dan komentar kode tetap Bahasa Indonesia.
 - Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint` yang titik duanya sejajar dengan titik dua `error[kode]:`, diakhiri satu baris kosong. Contoh: `error[run_active]: a run session is still active` lalu `hint             : stop the run session (Ctrl+C or SIGTERM) then retry this command` dan satu baris kosong.
-- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0` (dev mengikuti interface config).
+- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0` (dev mengikuti interface config). Block hosts memakai hostname DNS huruf kecil persis (tanpa wildcard subdomain) dan hanya memblokir IPv4 selama `run` aktif.
 - Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
 - Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); seluruh kalimat penjelas juga berbahasa Inggris.
 - Tidak ada tanda seru, emoji, atau bahasa pemasaran.
@@ -314,7 +323,7 @@ Pool reset: 0/16 used, next_index=0
 ## 13. Catatan Implementasi
 
 - **Token warna:** [tokens-terminal.json](tokens-terminal.json) dihasilkan dari `python scripts/styles.py export terminal --format json`; pemetaan ANSI dan aturan TTY/`NO_COLOR` diimplementasikan di `internal/cli/style.go`.
-- **Pemetaan komponen:** fungsi render internal di `internal/cli/render.go` (event log, blok error, ringkasan, tabel, prompt) tanpa library UI pihak ketiga; `log/slog` untuk event `run`.
+- **Pemetaan komponen:** fungsi render internal di `internal/cli/render.go` (event log, blok error, ringkasan, tabel, prompt) tanpa library UI pihak ketiga; `log/slog` untuk event `run`; editor file hosts OS di `internal/runner/hosts.go` diakses lewat interface `Runner.BlockHost`/`UnblockHost`.
 - **Aturan warna:** jangan memakai nilai hex langsung di kode tampilan; gunakan token semantik di atas. Jangan menambah warna atau emoji tanpa memperbarui DESIGN.md dan menjalankan ulang `contrast_check.py`.
 - **Output polos:** deteksi TTY memakai `golang.org/x/term` hanya bila diperlukan; jalur non-TTY tidak boleh menulis byte escape. Bila `x/term` ditambahkan, catat alasannya di PR deskripsi.
 - **Pratinjau:** tidak ada `style-preview.html`; pratinjau adalah menjalankan perintah CLI di terminal nyata.

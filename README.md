@@ -7,7 +7,8 @@ setiap rotasi memakai subnet
 berikutnya secara berurutan, tanda terpakai disimpan persisten, dan route yang
 ditambahkan sesi `run` dilepas kembali saat sesi berhenti. Alamat aktif dipakai
 ulang saat `run` dijalankan lagi setelah stop, sampai operator menjalankan
-`rotate` atau `reset`.
+`rotate` atau `reset`. Daftar block hosts memblokir resolusi IPv4 domain tertentu
+selama `run` aktif dan dibersihkan otomatis saat stop.
 
 Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 `docs/product/DESIGN.md`, dan rencana kerja di `docs/product/TASKS.md`.
@@ -108,6 +109,32 @@ prefix route yang dikonfigurasi yang lewat tunnel.
 Catatan: dukungan alamat `/62` di interface WireGuard masih menunggu hasil
 spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
 
+### Block hosts IPv4
+
+Untuk memblokir resolusi IPv4 sebuah domain selama `run` aktif (misalnya agar
+koneksi ke `fb.com` tidak lewat IPv4):
+
+```bash
+sudo wgshift config block add --host fb.com
+sudo wgshift config block list
+sudo wgshift config block remove --host fb.com
+```
+
+Di Windows jalankan perintah yang sama dari PowerShell/cmd Administrator
+(`wgshift.exe config block add --host fb.com`, dan seterusnya).
+
+Saat `run` dimulai, `wgshift` menulis baris `0.0.0.0 fb.com # wgshift-block` ke
+file hosts OS (`/etc/hosts` di Linux, `%SystemRoot%\System32\drivers\etc\hosts`
+di Windows). Resolusi IPv4 `fb.com` menjadi `0.0.0.0` (gagal/localhost),
+sedangkan resolusi IPv6 (AAAA) tidak diubah; trafik IPv6 hanya lewat bila route
+tujuannya ada di config. Saat `run` berhenti (Ctrl+C/SIGTERM), rollback,
+rekonsiliasi sesi basi, atau `reset`, semua baris bertanda `# wgshift-block`
+milik sesi dihapus otomatis tanpa mengubah baris hosts pengguna. Yang diblokir
+hanya hostname persis (tambahkan `www.fb.com` sendiri bila perlu), hanya IPv4,
+dan maksimum 64 host. Perubahan daftar host berlaku pada `run` berikutnya.
+Aplikasi yang punya cache DNS sendiri bisa menyimpan hasil lama sampai cache-nya
+kedaluwarsa; tutup/restart aplikasi atau flush cache DNS bila perlu.
+
 ### Menjalankan sesi dan rotasi
 
 Terminal 1 (foreground, berhenti dengan Ctrl+C atau SIGTERM):
@@ -122,14 +149,14 @@ Terminal 2 (rotasi manual ke sesi aktif, menunggu maksimal 10 detik):
 sudo wgshift rotate
 ```
 
-`run` memasang route dari config lebih dulu, lalu alamat `subnet::1/<loopback>`
-pada interface WireGuard (`--interface`). Karena alamat aktif berada di
-interface yang sama dengan route keluar, OS memilihnya sebagai source untuk
-tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai untuk trafik ke
-subnet tunnel. Saat berhenti, hanya alamat aktif dan route milik sesi yang
-dilepas dari OS; `next_index`, tanda terpakai, dan `active_address` di state
-dipertahankan sehingga `run` berikutnya memakai ulang alamat yang sama tanpa
-menaikkan `next_index`. Alamat baru hanya dipilih lewat `rotate` (manual atau
+`run` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
+alamat `subnet::1/<loopback>` pada interface WireGuard (`--interface`). Karena
+alamat aktif berada di interface yang sama dengan route keluar, OS memilihnya
+sebagai source untuk tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai
+untuk trafik ke subnet tunnel. Saat berhenti, hanya entri hosts, alamat aktif,
+dan route milik sesi yang dilepas dari OS; `next_index`, tanda terpakai, dan
+`active_address` di state dipertahankan sehingga `run` berikutnya memakai ulang
+alamat yang sama tanpa menaikkan `next_index`. Alamat baru hanya dipilih lewat `rotate` (manual atau
 otomatis). Jika interval > 0, rotasi otomatis berjalan setiap interval dan
 timer dijadwalkan ulang setelah setiap rotasi sukses (otomatis maupun manual).
 Jika interface WireGuard sudah diputus atau alamat/route sudah tidak ada saat
@@ -145,8 +172,9 @@ sudo wgshift reset          # prompt konfirmasi di terminal interaktif
 sudo wgshift reset --yes    # tanpa prompt (wajib di mode non-TTY)
 ```
 
-`reset` menolak bila sesi `run` masih aktif, membersihkan sisa sesi basi lebih
-dulu, lalu mengosongkan `next_index` dan `active_address` sehingga alokasi
+`reset` menolak bila sesi `run` masih aktif, membersihkan sisa sesi basi
+(termasuk entri block hosts miliknya) lebih dulu, lalu mengosongkan `next_index`
+dan `active_address` sehingga alokasi
 berikutnya dimulai dari indeks 0 dan alamat pertama. Di mode non-TTY tanpa
 `--yes`, perintah keluar dengan `error[confirmation_required]` (exit 2).
 Prompt interaktif menerima `y` atau `yes` (tidak peka huruf besar).
@@ -204,7 +232,9 @@ utama yang baru (blok pool sebelumnya, mis. `/60`) dan `--loopback-prefix 64`.
 Perintah route tidak perlu diubah karena tidak memakai `--dev` lagi.
 Alamat aktif kini dipasang di interface WireGuard, bukan loopback; sesi basi
 dari versi lama yang belum mencatat `active_address_dev` tetap dibersihkan dari
-loopback saat rekonsiliasi atau `reset`.
+loopback saat rekonsiliasi atau `reset`. Field `blocked_hosts` di config dan
+`owned_hosts` di `RunSession` bersifat opsional: file lama tanpa field itu
+dimuat sebagai daftar kosong dan file hosts OS tidak disentuh.
 
 ## Format Output dan Kode Keluar
 
@@ -214,6 +244,8 @@ loopback saat rekonsiliasi atau `reset`.
   `error[kode]: pesan` diikuti baris `hint:` opsional yang sejajar dengan kolom
   pesan, lalu satu baris kosong di akhir blok error.
 - Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi.
+- Kode error block hosts: `invalid_host` (exit 2), `host_exists`, `host_not_found`,
+  `host_limit`, dan `host_block_failed` (exit 1).
 - Warna hanya aktif bila stdout TTY, `NO_COLOR` tidak diset, dan `TERM` bukan
   `dumb`; status selalu memiliki label teks.
 

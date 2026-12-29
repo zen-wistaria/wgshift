@@ -11,6 +11,9 @@ import (
 // MaxOwnedRoutes is the maximum number of routes a session may own (E-01/E-04).
 const MaxOwnedRoutes = 64
 
+// MaxOwnedHosts is the maximum number of blocked hosts a session may own (E-04).
+const MaxOwnedHosts = 64
+
 // SessionState is the E-04 RunSession lifecycle state.
 type SessionState string
 
@@ -66,6 +69,7 @@ type RunSession struct {
 	ActiveAddress      *string        `json:"active_address"`
 	ActiveAddressDev   string         `json:"active_address_dev,omitempty"`
 	OwnedRoutes        []OwnedRoute   `json:"owned_routes"`
+	OwnedHosts         []string       `json:"owned_hosts"`
 	LastRotationAt     string         `json:"last_rotation_at,omitempty"`
 	LastRotationReason RotationReason `json:"last_rotation_reason,omitempty"`
 	LastError          string         `json:"last_error,omitempty"`
@@ -85,6 +89,7 @@ func NewRunSession(pid int, now time.Time) RunSession {
 		StartedAt:   FormatTime(now),
 		State:       SessionStarting,
 		OwnedRoutes: []OwnedRoute{},
+		OwnedHosts:  []string{},
 	}
 }
 
@@ -142,6 +147,36 @@ func (s *RunSession) RemoveOwnedRoute(dst, dev string) bool {
 	for i, r := range s.OwnedRoutes {
 		if r.Dst == dst && r.Dev == dev {
 			s.OwnedRoutes = append(s.OwnedRoutes[:i], s.OwnedRoutes[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+// AddOwnedHost records a blocked host in memory for write-ahead persistence.
+// The caller must SaveRunSession before modifying the OS hosts file (FR-012).
+func (s *RunSession) AddOwnedHost(host string) error {
+	if !validHost(host) {
+		return errf(CodeInvalidState, "invalid owned host: %q", host)
+	}
+	for _, existing := range s.OwnedHosts {
+		if existing == host {
+			return errf(CodeInvalidState, "owned host %s is already recorded", host)
+		}
+	}
+	if len(s.OwnedHosts) >= MaxOwnedHosts {
+		return errf(CodeHostLimit, "owned_hosts may contain at most %d hosts", MaxOwnedHosts)
+	}
+	s.OwnedHosts = append(s.OwnedHosts, host)
+	return nil
+}
+
+// RemoveOwnedHost removes host after its OS hosts entry was removed (or its
+// add failed). It reports whether it existed.
+func (s *RunSession) RemoveOwnedHost(host string) bool {
+	for i, existing := range s.OwnedHosts {
+		if existing == host {
+			s.OwnedHosts = append(s.OwnedHosts[:i], s.OwnedHosts[i+1:]...)
 			return true
 		}
 	}
@@ -218,6 +253,19 @@ func (s RunSession) Validate() error {
 		}
 		seen[key] = struct{}{}
 	}
+	if len(s.OwnedHosts) > MaxOwnedHosts {
+		return errf(CodeHostLimit, "owned_hosts may contain at most %d hosts", MaxOwnedHosts)
+	}
+	seenHosts := make(map[string]struct{}, len(s.OwnedHosts))
+	for i, host := range s.OwnedHosts {
+		if !validHost(host) {
+			return errf(CodeInvalidState, "owned_hosts[%d] invalid: %q", i, host)
+		}
+		if _, dup := seenHosts[host]; dup {
+			return errf(CodeInvalidState, "owned_hosts[%d] duplicate: %s", i, host)
+		}
+		seenHosts[host] = struct{}{}
+	}
 	if s.LastRotationAt != "" && !validTimestamp(s.LastRotationAt) {
 		return errf(CodeInvalidState, "last_rotation_at must be RFC 3339 UTC: %q", s.LastRotationAt)
 	}
@@ -245,6 +293,9 @@ func LoadRunSession(path string) (RunSession, error) {
 	if s.OwnedRoutes == nil {
 		s.OwnedRoutes = []OwnedRoute{}
 	}
+	if s.OwnedHosts == nil {
+		s.OwnedHosts = []string{}
+	}
 	return s, nil
 }
 
@@ -255,6 +306,9 @@ func SaveRunSession(path string, s RunSession) error {
 	}
 	if s.OwnedRoutes == nil {
 		s.OwnedRoutes = []OwnedRoute{}
+	}
+	if s.OwnedHosts == nil {
+		s.OwnedHosts = []string{}
 	}
 	return writeJSONAtomic(path, s)
 }

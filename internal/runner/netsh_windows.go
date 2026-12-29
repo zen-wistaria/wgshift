@@ -17,6 +17,7 @@ import (
 // NetshRunner is the Windows netsh Runner (FR-006, NFR-004, NFR-005).
 type NetshRunner struct {
 	exec func(ctx context.Context, args []string) error
+	hostBlocker
 }
 
 // New returns the Windows runner that executes netsh with separate arguments.

@@ -42,7 +42,7 @@ internal/cli/        definisi perintah, flag, render, exit code
 internal/config/     skema config, validasi route, load/save atomik
 internal/pool/       aritmetika prefix IPv6 dan alokasi indeks
 internal/state/      state, session, lock, request/response, rekonsiliasi
-internal/runner/     interface Runner, adapter ip (Linux), adapter netsh (Windows)
+internal/runner/     interface Runner, adapter ip (Linux), adapter netsh (Windows), editor file hosts OS
 internal/daemon/     loop run, timer, rotasi, rollback, cleanup
 docs/product/        PRD, DESIGN, TASKS, tokens-terminal.json
 ```

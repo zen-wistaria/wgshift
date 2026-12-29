@@ -385,7 +385,7 @@ func TestCommandError_T005(t *testing.T) {
 
 	long := strings.Repeat("x", 2000)
 	truncated := commandError("ip", args, base, long)
-	if !strings.Contains(truncated.Error(), "(dipotong)") {
+	if !strings.Contains(truncated.Error(), "(truncated)") {
 		t.Errorf("long stderr was not marked truncated: %q", truncated.Error())
 	}
 	if strings.Contains(truncated.Error(), strings.Repeat("x", maxStderrLen+1)) {
@@ -398,7 +398,7 @@ func TestCommandError_T005(t *testing.T) {
 	if !utf8.ValidString(unicodeErr.Error()) {
 		t.Fatalf("truncation produced invalid UTF-8: %q", unicodeErr.Error())
 	}
-	if !strings.Contains(unicodeErr.Error(), "(dipotong)") {
+	if !strings.Contains(unicodeErr.Error(), "(truncated)") {
 		t.Errorf("unicode stderr was not marked truncated: %q", unicodeErr.Error())
 	}
 }

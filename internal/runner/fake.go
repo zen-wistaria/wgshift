@@ -16,6 +16,8 @@ const (
 	OpDeleteRoute     Op = "delete_route"
 	OpInterfaceExists Op = "interface_exists"
 	OpLoopback        Op = "loopback_interface"
+	OpBlockHost       Op = "block_host"
+	OpUnblockHost     Op = "unblock_host"
 )
 
 // Call is one operation recorded by Fake. Fields not relevant to Op are zero.
@@ -24,6 +26,7 @@ type Call struct {
 	Iface string
 	Addr  netip.Prefix
 	Route Route
+	Host  string
 }
 
 // Fake is an in-memory Runner for daemon tests. It records every call and
@@ -38,6 +41,8 @@ type Fake struct {
 	DeleteRouteErr     error
 	InterfaceExistsErr error
 	LoopbackErr        error
+	BlockHostErr       error
+	UnblockHostErr     error
 
 	// LoopbackName overrides the name returned by LoopbackInterface (default
 	// "lo").
@@ -103,6 +108,14 @@ func (f *Fake) InterfaceExists(name string) (bool, error) {
 		return true, nil
 	}
 	return interfaces[name], nil
+}
+
+func (f *Fake) BlockHost(ctx context.Context, host string) error {
+	return f.record(Call{Op: OpBlockHost, Host: host}, &f.BlockHostErr)
+}
+
+func (f *Fake) UnblockHost(ctx context.Context, host string) error {
+	return f.record(Call{Op: OpUnblockHost, Host: host}, &f.UnblockHostErr)
 }
 
 func (f *Fake) LoopbackInterface() (string, error) {

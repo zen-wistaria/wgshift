@@ -66,6 +66,12 @@ type Runner interface {
 	InterfaceExists(name string) (bool, error)
 	// LoopbackInterface cleans up legacy sessions without active_address_dev (FR-011).
 	LoopbackInterface() (string, error)
+	// BlockHost adds a wgshift-owned 0.0.0.0 entry for host to the OS hosts
+	// file so IPv4 resolution fails while AAAA remains available (FR-012).
+	BlockHost(ctx context.Context, host string) error
+	// UnblockHost removes the wgshift-owned entry for host; an absent entry
+	// counts as clean (FR-012, R-4).
+	UnblockHost(ctx context.Context, host string) error
 }
 
 const maxStderrLen = 512
@@ -309,5 +315,5 @@ func truncateOutput(s string) string {
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return s[:cut] + "... (dipotong)"
+	return s[:cut] + "... (truncated)"
 }

@@ -90,7 +90,8 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		"  pool size         16 subnets\n"+
 		"  interface         wg0\n"+
 		"  interval          10m0s\n"+
-		"  routes            0\n", configPath)
+		"  routes            0\n"+
+		"  blocked hosts     0\n", configPath)
 	want := "Saving config...\n" + wantSummary
 	if res.stdout != want {
 		t.Errorf("config set stdout:\n%q\nwant:\n%q", res.stdout, want)
@@ -164,7 +165,8 @@ func TestConfigCLI_PartialSetAndTimestamps(t *testing.T) {
 		"  pool size         16 subnets\n"+
 		"  interface         wg1\n"+
 		"  interval          0s\n"+
-		"  routes            0\n", config.ConfigPath(dir))
+		"  routes            0\n"+
+		"  blocked hosts     0\n", config.ConfigPath(dir))
 	if !strings.HasSuffix(res.stdout, want) {
 		t.Errorf("partial set stdout = %q, want suffix %q", res.stdout, want)
 	}

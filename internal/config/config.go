@@ -22,6 +22,9 @@ const ConfigVersion = 1
 // MaxRoutes is the maximum number of E-02 routes per config (E-01, FR-002 AC4).
 const MaxRoutes = 64
 
+// MaxBlockedHosts is the maximum number of blocked hosts per config (E-01, FR-012).
+const MaxBlockedHosts = 64
+
 // ConfigFileName is the config file name inside the data directory.
 const ConfigFileName = "config.json"
 
@@ -44,6 +47,7 @@ type Config struct {
 	Interface         string        `json:"interface"`
 	IntervalSeconds   int           `json:"interval_seconds"`
 	Routes            []RouteConfig `json:"routes"`
+	BlockedHosts      []string      `json:"blocked_hosts"`
 	UpdatedAt         string        `json:"updated_at"`
 }
 
@@ -99,6 +103,9 @@ func Load(path string) (Config, error) {
 	if c.Routes == nil {
 		c.Routes = []RouteConfig{}
 	}
+	if c.BlockedHosts == nil {
+		c.BlockedHosts = []string{}
+	}
 	if err := c.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -110,6 +117,9 @@ func Load(path string) (Config, error) {
 func Save(path string, c Config) error {
 	if c.Routes == nil {
 		c.Routes = []RouteConfig{}
+	}
+	if c.BlockedHosts == nil {
+		c.BlockedHosts = []string{}
 	}
 	if err := c.Validate(); err != nil {
 		return err
@@ -139,6 +149,7 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 			Interface:         *in.Interface,
 			IntervalSeconds:   *in.IntervalSeconds,
 			Routes:            []RouteConfig{},
+			BlockedHosts:      []string{},
 			UpdatedAt:         formatTime(now),
 		}
 		if err := existing.Validate(); err != nil {
@@ -265,6 +276,61 @@ func RemoveRoute(configPath, dst string, now time.Time) (Config, error) {
 	cfg.Routes = append(cfg.Routes[:idx], cfg.Routes[idx+1:]...)
 	if cfg.Routes == nil {
 		cfg.Routes = []RouteConfig{}
+	}
+	cfg.UpdatedAt = formatTime(now)
+	if err := Save(configPath, cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// AddBlockedHost validates host, appends it to config.json, and updates
+// updated_at atomically (FR-012). Duplicate hosts return host_exists; a full
+// list returns host_limit.
+func AddBlockedHost(configPath, host string, now time.Time) (Config, error) {
+	if !validHost(host) {
+		return Config{}, errf(CodeInvalidHost, "invalid host: %q", host)
+	}
+	cfg, err := Load(configPath)
+	if err != nil {
+		return Config{}, err
+	}
+	for _, existing := range cfg.BlockedHosts {
+		if existing == host {
+			return Config{}, errf(CodeHostExists, "blocked host %s already exists", host)
+		}
+	}
+	if len(cfg.BlockedHosts) >= MaxBlockedHosts {
+		return Config{}, errf(CodeHostLimit, "maximum %d blocked hosts stored", MaxBlockedHosts)
+	}
+	cfg.BlockedHosts = append(cfg.BlockedHosts, host)
+	cfg.UpdatedAt = formatTime(now)
+	if err := Save(configPath, cfg); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// RemoveBlockedHost removes host from config.json and updates updated_at
+// atomically (FR-012). Missing hosts return host_not_found.
+func RemoveBlockedHost(configPath, host string, now time.Time) (Config, error) {
+	cfg, err := Load(configPath)
+	if err != nil {
+		return Config{}, err
+	}
+	idx := -1
+	for i, existing := range cfg.BlockedHosts {
+		if existing == host {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return Config{}, errf(CodeHostNotFound, "blocked host %s not found", host)
+	}
+	cfg.BlockedHosts = append(cfg.BlockedHosts[:idx], cfg.BlockedHosts[idx+1:]...)
+	if cfg.BlockedHosts == nil {
+		cfg.BlockedHosts = []string{}
 	}
 	cfg.UpdatedAt = formatTime(now)
 	if err := Save(configPath, cfg); err != nil {

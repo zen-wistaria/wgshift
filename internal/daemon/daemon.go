@@ -286,6 +286,24 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 		return err
 	}
 
+	for _, host := range d.cfg.BlockedHosts {
+		if err := d.session.AddOwnedHost(host); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed, Message: err.Error()}, false)
+		}
+		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed,
+				Message: fmt.Sprintf("record blocked host %s: %v", host, err)}, false)
+		}
+		if err := d.blockHost(ctx, host); err != nil {
+			d.session.RemoveOwnedHost(host)
+			primary := &Error{
+				Code:    CodeHostBlockFailed,
+				Message: fmt.Sprintf("block host %s: %v", host, err),
+			}
+			return d.abortStartup(ctx, primary, false)
+		}
+	}
+
 	for _, rc := range d.cfg.Routes {
 		owned := ownedRouteFromConfig(d.cfg.Interface, rc)
 		if err := d.session.AddOwnedRoute(owned); err != nil {
@@ -385,6 +403,8 @@ func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied
 	}
 	routesRemaining, _ := d.rollbackRoutes(rollbackCtx)
 	remaining += routesRemaining
+	hostsRemaining, _ := d.rollbackHosts(rollbackCtx)
+	remaining += hostsRemaining
 	if remaining > 0 {
 		d.markCleanupFailed(remaining)
 		return &Error{
@@ -422,6 +442,22 @@ func (d *Daemon) rollbackRoutes(ctx context.Context) (int, error) {
 	return remaining, firstErr
 }
 
+func (d *Daemon) rollbackHosts(ctx context.Context) (int, error) {
+	remaining := 0
+	var firstErr error
+	for _, host := range append([]string(nil), d.session.OwnedHosts...) {
+		if err := d.unblockHost(ctx, host); err != nil {
+			remaining++
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		d.session.RemoveOwnedHost(host)
+	}
+	return remaining, firstErr
+}
+
 func (d *Daemon) markCleanupFailed(remaining int) {
 	if err := d.session.Transition(state.SessionCleanupFailed); err != nil {
 		// Same-state transition is allowed; other invalid transitions leave
@@ -449,6 +485,7 @@ func (d *Daemon) reconcile(ctx context.Context) error {
 func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) error {
 	removedAddr := "-"
 	removedRoutes := 0
+	removedHosts := 0
 	remaining := 0
 	if sess.ActiveAddress != nil {
 		addrStr := *sess.ActiveAddress
@@ -472,6 +509,14 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 		}
 		sess.RemoveOwnedRoute(r.Dst, r.Dev)
 		removedRoutes++
+	}
+	for _, host := range append([]string(nil), sess.OwnedHosts...) {
+		if err := d.unblockHost(ctx, host); err != nil {
+			remaining++
+			continue
+		}
+		sess.RemoveOwnedHost(host)
+		removedHosts++
 	}
 	if remaining > 0 {
 		if err := sess.Transition(state.SessionCleanupFailed); err == nil {
@@ -498,7 +543,8 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 	}
 	d.event(LevelInfo, EventReconciliationCompleted,
 		Field{"removed_address", removedAddr},
-		Field{"removed_routes", strconv.Itoa(removedRoutes)})
+		Field{"removed_routes", strconv.Itoa(removedRoutes)},
+		Field{"removed_hosts", strconv.Itoa(removedHosts)})
 	return nil
 }
 
@@ -545,6 +591,15 @@ func (d *Daemon) Stop(ctx context.Context) error {
 		d.session.RemoveOwnedRoute(r.Dst, r.Dev)
 		removedRoutes++
 	}
+	removedHosts := 0
+	for _, host := range append([]string(nil), d.session.OwnedHosts...) {
+		if err := d.unblockHost(stopCtx, host); err != nil {
+			remaining++
+			continue
+		}
+		d.session.RemoveOwnedHost(host)
+		removedHosts++
+	}
 
 	if remaining > 0 {
 		d.markCleanupFailed(remaining)
@@ -563,6 +618,7 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	d.event(LevelInfo, EventCleanupCompleted,
 		Field{"removed_address", removedAddr},
 		Field{"removed_routes", strconv.Itoa(removedRoutes)},
+		Field{"removed_hosts", strconv.Itoa(removedHosts)},
 		Field{"remaining_routes", "0"})
 	_ = d.cleanupControl()
 	if err := d.releaseLockLocked(); err != nil {

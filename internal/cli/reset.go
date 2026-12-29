@@ -164,6 +164,11 @@ func cleanupStaleSession(ctx commandContext) int {
 			remaining++
 		}
 	}
+	for _, host := range sess.OwnedHosts {
+		if err := getRunner().UnblockHost(cleanupCtx, host); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			remaining++
+		}
+	}
 	if remaining > 0 {
 		return writeCLIError(ctx.stderr, "cleanup_failed",
 			fmt.Sprintf("stale session cleanup failed; %d items remain", remaining),

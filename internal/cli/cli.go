@@ -24,7 +24,7 @@ Usage:
   wgshift <command> [flags]
 
 Commands:
-  config set|show|route   Manage the persistent profile and routes (API-01..API-05)
+  config set|show|route|block  Manage the persistent profile, routes, and blocked hosts (API-01..API-05, API-11..API-13)
   run                     Run a foreground session (API-06)
   rotate                  Request a manual rotation from the active session (API-07)
   status                  Show read-only status (API-08)

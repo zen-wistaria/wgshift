@@ -397,7 +397,7 @@ func TestNetshRunner_ErrorWrapping_T006(t *testing.T) {
 		t.Errorf("error contains raw newline: %q", msg)
 	}
 	truncated := commandError("netsh", args, base, strings.Repeat("y", 2000))
-	if !strings.Contains(truncated.Error(), "(dipotong)") {
+	if !strings.Contains(truncated.Error(), "(truncated)") {
 		t.Errorf("long stderr was not marked truncated: %q", truncated.Error())
 	}
 }

@@ -1,0 +1,126 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"time"
+
+	"wg-out-change/internal/state"
+)
+
+const defaultControlPollInterval = 250 * time.Millisecond
+
+type controlResult struct {
+	req  state.ControlMessage
+	addr string
+	err  error
+}
+
+// controlClaimPath is the private name used to atomically claim request.json
+// so one request is processed once and a newly written request is not lost.
+func controlClaimPath(dataDir string) string {
+	return state.ControlRequestPath(dataDir) + ".processing"
+}
+
+func (d *Daemon) cleanupControl() error {
+	if err := state.CleanupControl(d.controlReqPath, d.controlRespPath); err != nil {
+		return err
+	}
+	if err := os.Remove(d.controlClaimPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// claimControlRequest moves request.json aside, reads and validates it, and
+// removes the claimed file. Malformed or oversized requests are rejected and
+// deleted (E-05) and reported with found=true and a non-nil error.
+func (d *Daemon) claimControlRequest() (req state.ControlMessage, found bool, err error) {
+	if err := os.Rename(d.controlReqPath, d.controlClaimPath); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return state.ControlMessage{}, false, nil
+		}
+		// Windows may refuse to replace an existing claim left by a crash.
+		if rmErr := os.Remove(d.controlClaimPath); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+			return state.ControlMessage{}, false, err
+		}
+		if err := os.Rename(d.controlReqPath, d.controlClaimPath); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return state.ControlMessage{}, false, nil
+			}
+			return state.ControlMessage{}, false, err
+		}
+	}
+	defer os.Remove(d.controlClaimPath)
+	req, err = state.ReadControlRequest(d.controlClaimPath)
+	if err != nil {
+		return state.ControlMessage{}, true, err
+	}
+	return req, true, nil
+}
+
+func (d *Daemon) pollControl(ctx context.Context, done chan controlResult, busy bool) (chan controlResult, bool) {
+	req, found, err := d.claimControlRequest()
+	if err != nil || !found {
+		return done, busy
+	}
+	if busy {
+		d.writeControlFailure(req, CodeRotateInProgress)
+		return done, busy
+	}
+	_ = os.Remove(d.controlRespPath)
+	ch := make(chan controlResult, 1)
+	go func() {
+		addr, err := d.rotate(ctx, state.RotationManual)
+		ch <- controlResult{req: req, addr: addr, err: err}
+	}()
+	return ch, true
+}
+
+func (d *Daemon) writeControlResult(res controlResult) {
+	if res.err != nil {
+		code := ErrorCode(res.err)
+		if code == "" {
+			code = CodeCleanupFailed
+		}
+		d.writeControlFailure(res.req, code)
+		return
+	}
+	resp, err := state.NewControlResponse(res.req, true, res.addr, "", d.now())
+	if err != nil {
+		return
+	}
+	_ = writeControlResponseRetry(d.controlRespPath, resp)
+}
+
+func (d *Daemon) writeControlFailure(req state.ControlMessage, code string) {
+	resp, err := state.NewControlResponse(req, false, "", code, d.now())
+	if err != nil {
+		return
+	}
+	_ = os.Remove(d.controlRespPath)
+	_ = writeControlResponseRetry(d.controlRespPath, resp)
+}
+
+// writeControlResponseRetry retries transient Windows sharing violations when
+// a polling client or scanner briefly holds the destination/temp file.
+func writeControlResponseRetry(path string, resp state.ControlMessage) error {
+	var err error
+	for i := 0; i < 10; i++ {
+		if err = state.WriteControlResponse(path, resp); err == nil {
+			return nil
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return err
+}
+
+func (d *Daemon) rejectShuttingDown() {
+	req, found, err := d.claimControlRequest()
+	if err != nil || !found {
+		return
+	}
+	d.writeControlFailure(req, CodeShuttingDown)
+}

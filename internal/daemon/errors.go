@@ -10,6 +10,8 @@ const (
 	CodeAddrAddFailed    = "addr_add_failed"
 	CodeCleanupFailed    = "cleanup_failed"
 	CodeNotRunning       = "not_running"
+	CodeRotateInProgress = "rotate_in_progress"
+	CodeShuttingDown     = "shutting_down"
 )
 
 // Error is a domain error carrying a stable error code (PRD §10).

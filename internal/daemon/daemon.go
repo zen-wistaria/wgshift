@@ -38,6 +38,11 @@ type Options struct {
 	Now       func() time.Time
 	PID       int
 	OpTimeout time.Duration
+	// After schedules a one-shot timer; nil uses time.After. Tests inject a
+	// fake clock/timer to drive automatic rotation without sleeping.
+	After func(time.Duration) <-chan time.Time
+	// ControlPollInterval overrides the 250 ms control channel poll interval.
+	ControlPollInterval time.Duration
 }
 
 // Daemon owns one foreground run session.
@@ -52,6 +57,17 @@ type Daemon struct {
 	now         func() time.Time
 	pid         int
 	opTimeout   time.Duration
+	after       func(time.Duration) <-chan time.Time
+
+	controlReqPath   string
+	controlRespPath  string
+	controlClaimPath string
+	controlPoll      time.Duration
+
+	rotationReset     chan struct{}
+	readyAt           time.Time
+	rotationGen       uint64
+	rotationSuccessAt time.Time
 
 	mu        sync.Mutex
 	lock      *state.Lock
@@ -89,17 +105,31 @@ func New(opts Options) (*Daemon, error) {
 	if opTimeout <= 0 {
 		opTimeout = defaultOpTimeout
 	}
+	after := opts.After
+	if after == nil {
+		after = time.After
+	}
+	controlPoll := opts.ControlPollInterval
+	if controlPoll <= 0 {
+		controlPoll = defaultControlPollInterval
+	}
 	d := &Daemon{
-		cfg:         opts.Config,
-		pool:        p,
-		runner:      opts.Runner,
-		statePath:   state.StatePath(opts.DataDir),
-		sessionPath: state.SessionPath(opts.DataDir),
-		lockPath:    state.LockPath(opts.DataDir),
-		emit:        opts.Emit,
-		now:         now,
-		pid:         pid,
-		opTimeout:   opTimeout,
+		cfg:              opts.Config,
+		pool:             p,
+		runner:           opts.Runner,
+		statePath:        state.StatePath(opts.DataDir),
+		sessionPath:      state.SessionPath(opts.DataDir),
+		lockPath:         state.LockPath(opts.DataDir),
+		emit:             opts.Emit,
+		now:              now,
+		pid:              pid,
+		opTimeout:        opTimeout,
+		after:            after,
+		controlReqPath:   state.ControlRequestPath(opts.DataDir),
+		controlRespPath:  state.ControlResponsePath(opts.DataDir),
+		controlClaimPath: controlClaimPath(opts.DataDir),
+		controlPoll:      controlPoll,
+		rotationReset:    make(chan struct{}, 1),
 	}
 	if d.emit == nil {
 		w := opts.Out
@@ -145,6 +175,7 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 			_ = d.releaseLockLocked()
 		}
 	}()
+	_ = d.cleanupControl()
 
 	exists, err := d.runner.InterfaceExists(d.cfg.Interface)
 	if err != nil {
@@ -190,13 +221,6 @@ func (d *Daemon) interfaceError(action string, err error) error {
 		return err
 	}
 	return &Error{Code: CodeInterfaceMissing, Message: fmt.Sprintf("%s: %v", action, err)}
-}
-
-// Serve keeps the session alive until ctx is canceled, then stops cleanly.
-// T-101 will add the rotation timer to this loop; T-102 the control poll.
-func (d *Daemon) Serve(ctx context.Context) error {
-	<-ctx.Done()
-	return d.Stop(ctx)
 }
 
 func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error {
@@ -265,6 +289,13 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error 
 	d.poolState = updated
 	d.active = alloc.Address
 	d.running = true
+	d.rotationGen = 0
+	d.rotationSuccessAt = time.Time{}
+	select {
+	case <-d.rotationReset:
+	default:
+	}
+	d.readyAt = d.now()
 	d.event(LevelInfo, EventSessionReady,
 		Field{"active_address", addrStr},
 		Field{"prefix_len", strconv.Itoa(alloc.Address.Bits())},
@@ -358,6 +389,10 @@ func (d *Daemon) reconcile(ctx context.Context) error {
 		}
 		return err
 	}
+	return d.reconcileSession(ctx, sess)
+}
+
+func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) error {
 	removedAddr := "-"
 	removedRoutes := 0
 	remaining := 0
@@ -420,6 +455,8 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	if !d.running && d.lock == nil {
 		return nil
 	}
+	d.rejectShuttingDown()
+	_ = d.cleanupControl()
 	stopCtx := context.WithoutCancel(ctx)
 	if err := d.session.Transition(state.SessionStopping); err == nil {
 		_ = state.SaveRunSession(d.sessionPath, d.session)
@@ -488,6 +525,7 @@ func (d *Daemon) Stop(ctx context.Context) error {
 		Field{"removed_address", removedAddr},
 		Field{"removed_routes", strconv.Itoa(removedRoutes)},
 		Field{"remaining_routes", "0"})
+	_ = d.cleanupControl()
 	if err := d.releaseLockLocked(); err != nil {
 		d.finishLock()
 		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("lepas lock sesi: %v", err)}

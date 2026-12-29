@@ -267,7 +267,7 @@ func interfaceExists(name string) (bool, error) {
 	}
 	ifaces, err := net.Interfaces()
 	if err != nil {
-		return false, fmt.Errorf("daftar interface: %w", err)
+		return false, fmt.Errorf("list interfaces: %w", err)
 	}
 	for _, iface := range ifaces {
 		if iface.Name == name {
@@ -280,7 +280,7 @@ func interfaceExists(name string) (bool, error) {
 func loopbackInterface() (string, error) {
 	ifaces, err := net.Interfaces()
 	if err != nil {
-		return "", fmt.Errorf("daftar interface: %w", err)
+		return "", fmt.Errorf("list interfaces: %w", err)
 	}
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagLoopback != 0 {

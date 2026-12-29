@@ -316,7 +316,7 @@ func TestReset_StaleRouteOnly(t *testing.T) {
 	savePoolState(t, dir, cfg, 2, "")
 	saveSession(t, dir, newTestSession(t, 5252, "",
 		state.OwnedRoute{Dst: "::/0", Dev: "wg0"}))
-	fake := &runner.Fake{LoopbackErr: errors.New("loopback tidak boleh dipanggil")}
+	fake := &runner.Fake{LoopbackErr: errors.New("loopback must not be called")}
 	res := invokeWithOpts([]string{"reset", "--yes", "--data-dir", dir}, runOptions{
 		isAdmin: func() bool { return true },
 		now:     fixedNow,
@@ -385,15 +385,15 @@ func TestReset_StaleCleanupFailureLeavesPoolAndSession(t *testing.T) {
 	}{
 		{
 			name:  "loopback lookup fails",
-			setup: func(f *runner.Fake) { f.LoopbackErr = errors.New("loopback gagal") },
+			setup: func(f *runner.Fake) { f.LoopbackErr = errors.New("loopback failed") },
 		},
 		{
 			name:  "delete address fails",
-			setup: func(f *runner.Fake) { f.DeleteAddressErr = errors.New("alamat masih dipakai") },
+			setup: func(f *runner.Fake) { f.DeleteAddressErr = errors.New("address still in use") },
 		},
 		{
 			name:  "delete route fails",
-			setup: func(f *runner.Fake) { f.DeleteRouteErr = errors.New("route masih dipakai") },
+			setup: func(f *runner.Fake) { f.DeleteRouteErr = errors.New("route still in use") },
 		},
 	}
 	for _, tt := range tests {

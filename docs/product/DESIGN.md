@@ -211,7 +211,7 @@ DST              DEV   VIA         METRIC  OWNER
 - **FRs:** FR-001, FR-002, FR-006.
 
 ### S-02 Sesi `run` — `run`
-- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0` yang sudah ada di interface WireGuard, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval, dan mencatat semua event.
+- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval, dan mencatat semua event.
 - **Tata letak:**
 ```
 $ sudo wgshift run

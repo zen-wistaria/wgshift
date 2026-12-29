@@ -32,7 +32,8 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	wantOps := []runner.Op{
 		runner.OpInterfaceExists, runner.OpLoopback,
 		runner.OpDeleteAddress, runner.OpDeleteRoute,
-		runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress,
+		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
+		runner.OpAddRoute, runner.OpAddAddress,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
@@ -43,8 +44,8 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
 		t.Fatalf("DeleteRoute stale = %+v", calls[3].Route)
 	}
-	if calls[6].Addr.String() != oldAddr {
-		t.Fatalf("active address after recovery = %v, want previous active %s", calls[6].Addr, oldAddr)
+	if calls[8].Addr.String() != oldAddr {
+		t.Fatalf("active address after recovery = %v, want previous active %s", calls[8].Addr, oldAddr)
 	}
 	if countOp(calls, runner.OpAddAddress) != 1 {
 		t.Fatalf("duplicate address attached: %v", ops(calls))
@@ -82,7 +83,7 @@ func TestRecovery_CrashDuringRotationAlreadyAbsent(t *testing.T) {
 	f.saveStaleSession(oldAddr)
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
 		if op == runner.OpDeleteAddress {
-			return fmt.Errorf("alamat sudah tidak ada: %w", fs.ErrNotExist)
+			return fmt.Errorf("address already absent: %w", fs.ErrNotExist)
 		}
 		return nil
 	}
@@ -111,10 +112,10 @@ func TestRecovery_NoStaleSessionNoNetworkOps(t *testing.T) {
 	f := newFixture(t, cfg)
 	f.fake.Reset()
 	if err := CleanupStale(context.Background(), f.options()); err != nil {
-		t.Fatalf("CleanupStale tanpa sesi: %v", err)
+		t.Fatalf("CleanupStale without a session: %v", err)
 	}
 	if calls := f.fake.Calls(); len(calls) != 0 {
-		t.Fatalf("CleanupStale menjalankan perintah OS tanpa sesi basi: %v", ops(calls))
+		t.Fatalf("CleanupStale ran OS commands without a stale session: %v", ops(calls))
 	}
 	f.assertLockFree()
 
@@ -124,9 +125,15 @@ func TestRecovery_NoStaleSessionNoNetworkOps(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	for _, c := range f2.fake.Calls() {
-		if c.Op == runner.OpDeleteAddress ||
-			(c.Op == runner.OpDeleteRoute && c.Route.Dst.String() != "::/0") {
-			t.Fatalf("rekonsiliasi menjalankan delete tanpa sesi basi: %v", c)
+		if c.Op == runner.OpDeleteAddress {
+			t.Fatalf("reconciliation deleted without a stale session: %v", c)
+		}
+		if c.Op == runner.OpDeleteRoute {
+			switch c.Route.Dst.String() {
+			case "::/0", "::/1", "8000::/1":
+			default:
+				t.Fatalf("reconciliation deleted without a stale session: %v", c)
+			}
 		}
 	}
 	if err := d.Stop(context.Background()); err != nil {
@@ -143,7 +150,7 @@ func TestRecovery_CleanupFailureStopsBeforeApply(t *testing.T) {
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	f.saveState(1, oldAddr)
 	f.saveStaleSession(oldAddr, oldRoute)
-	f.fake.DeleteRouteErr = errors.New("route tidak bisa dihapus")
+	f.fake.DeleteRouteErr = errors.New("route could not be deleted")
 
 	d := f.newDaemon()
 	err := d.Start(context.Background())
@@ -152,7 +159,7 @@ func TestRecovery_CleanupFailureStopsBeforeApply(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	if countOp(calls, runner.OpAddRoute) != 0 || countOp(calls, runner.OpAddAddress) != 0 {
-		t.Fatalf("menambah route/alamat setelah rekonsiliasi gagal: %v", ops(calls))
+		t.Fatalf("added route/address after reconciliation failure: %v", ops(calls))
 	}
 	sess := f.loadSession()
 	if sess.State != state.SessionCleanupFailed || sess.LastError != CodeCleanupFailed {
@@ -180,11 +187,11 @@ func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 	for i := 0; i < cycles; i++ {
 		d := f.newDaemon()
 		if err := d.Start(context.Background()); err != nil {
-			t.Fatalf("siklus %d Start: %v", i, err)
+			t.Fatalf("cycle %d Start: %v", i, err)
 		}
 		ps := f.loadState()
 		if ps.ActiveAddress == nil {
-			t.Fatalf("siklus %d tidak ada active_address", i)
+			t.Fatalf("cycle %d has no active_address", i)
 		}
 		applied = append(applied, *ps.ActiveAddress)
 		// Simulate a forced kill: release the lock without cleanup, leaving
@@ -204,16 +211,16 @@ func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 	// Final run reconciles the last crashed session, then stops cleanly.
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
-		t.Fatalf("Start akhir: %v", err)
+		t.Fatalf("final Start: %v", err)
 	}
 	if err := d.Stop(context.Background()); err != nil {
-		t.Fatalf("Stop akhir: %v", err)
+		t.Fatalf("final Stop: %v", err)
 	}
 	f.assertNoSession()
 	f.assertLockFree()
 	ps := f.loadState()
 	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != applied[0] {
-		t.Fatalf("state akhir = %+v, want next_index 1 with reused active_address", ps)
+		t.Fatalf("final state = %+v, want next_index 1 with reused active_address", ps)
 	}
 
 	// Every crashed session and the final stop removes the applied address.
@@ -253,7 +260,7 @@ func TestRecovery_CleanupStaleExported(t *testing.T) {
 	f.assertLockFree()
 	ps := f.loadState()
 	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != oldAddr {
-		t.Fatalf("CleanupStale mengubah state: %+v", ps)
+		t.Fatalf("CleanupStale changed state: %+v", ps)
 	}
 
 	// Active lock: CleanupStale rejects with run_active and leaves files.
@@ -269,7 +276,7 @@ func TestRecovery_CleanupStaleExported(t *testing.T) {
 	}
 	_ = f2.loadSession()
 	if len(f2.fake.Calls()) != 0 {
-		t.Fatalf("CleanupStale menjalankan perintah OS saat run_active: %v", ops(f2.fake.Calls()))
+		t.Fatalf("CleanupStale ran OS commands while run_active: %v", ops(f2.fake.Calls()))
 	}
 	if err := lock.Release(); err != nil {
 		t.Fatalf("Release: %v", err)
@@ -334,6 +341,6 @@ func TestRecovery_CleanupMissingInterfaceTolerated(t *testing.T) {
 	f.assertLockFree()
 	ps := f.loadState()
 	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != oldAddr {
-		t.Fatalf("CleanupStale mengubah state: %+v", ps)
+		t.Fatalf("CleanupStale changed state: %+v", ps)
 	}
 }

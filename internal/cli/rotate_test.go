@@ -73,7 +73,7 @@ func serveRotate(t *testing.T, dir string, respond func(state.ControlMessage) (s
 			// Missing files and transient Windows sharing violations are retried.
 			lastErr = err
 			if time.Now().After(deadline) {
-				done <- fmt.Errorf("server: request tidak muncul: %w", lastErr)
+				done <- fmt.Errorf("server: request did not appear: %w", lastErr)
 				return
 			}
 			time.Sleep(time.Millisecond)
@@ -86,7 +86,7 @@ func assertControlClean(t *testing.T, dir string) {
 	t.Helper()
 	for _, path := range []string{state.ControlRequestPath(dir), state.ControlResponsePath(dir)} {
 		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s masih ada setelah rotate: %v", path, err)
+			t.Errorf("%s still exists after rotate: %v", path, err)
 		}
 	}
 }

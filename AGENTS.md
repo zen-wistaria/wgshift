@@ -66,7 +66,8 @@ docs/product/        PRD, DESIGN, TASKS, tokens-terminal.json
 - Status tidak pernah hanya warna; selalu ada label teks (`OK`, `WARN`, `ERR`, `INFO` atau nama status PRD).
 - Setiap permukaan CLI (S-01 sampai S-05) menangani state kosong, progres, error, tanpa izin, dan domain yang tercantum di PRD §11.
 - Prompt interaktif hanya untuk `reset`; default `N`; mode non-TTY tanpa `--yes` menghasilkan `confirmation_required` exit 2.
-- Istilah mengikuti glosarium PRD §22; teks penjelas Bahasa Indonesia, nama event/status/kode error Inggris.
+- Istilah mengikuti glosarium PRD §22; nama event/status/kode error Inggris.
+- Semua kode, komentar kode, nama test, dan pesan test di Go memakai Bahasa Inggris; Bahasa Indonesia hanya untuk dokumen (`docs/`, README).
 
 ## Agent Tooling
 

@@ -139,7 +139,7 @@ func (h *serveHarness) waitEvent(name string) {
 				return
 			}
 		case <-deadline:
-			h.t.Fatalf("event %s tidak muncul; events=%v", name, h.f.eventNames())
+			h.t.Fatalf("event %s did not appear; events=%v", name, h.f.eventNames())
 		}
 	}
 }
@@ -154,7 +154,7 @@ func (h *serveHarness) waitAfter(want time.Duration) {
 				return
 			}
 		case <-deadline:
-			h.t.Fatalf("timer After(%v) tidak dijadwalkan", want)
+			h.t.Fatalf("timer After(%v) not scheduled", want)
 		}
 	}
 }
@@ -170,7 +170,7 @@ func (h *serveHarness) stop() {
 		}
 	case <-time.After(3 * time.Second):
 		h.stopped = true
-		h.t.Fatal("Serve tidak berhenti setelah cancel")
+		h.t.Fatal("Serve did not stop after cancel")
 	}
 }
 

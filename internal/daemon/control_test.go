@@ -93,10 +93,10 @@ func TestControl_FR008_RotateRepeated(t *testing.T) {
 	}
 	h.stop()
 	if _, err := os.Stat(reqPath); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("request tertinggal: %v", err)
+		t.Fatalf("request left behind: %v", err)
 	}
 	if _, err := os.Stat(respPath); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("response tertinggal: %v", err)
+		t.Fatalf("response left behind: %v", err)
 	}
 	f.assertNoSession()
 	f.assertLockFree()
@@ -198,23 +198,23 @@ func TestControl_FR008_RotateInProgressRejected(t *testing.T) {
 	select {
 	case <-entered:
 	case <-time.After(3 * time.Second):
-		t.Fatal("rotasi pertama tidak memulai DeleteAddress")
+		t.Fatal("first rotation did not start DeleteAddress")
 	}
 
 	req2 := writeTestRequest(t, f, h.fc.Now())
 	resp2 := waitTestResponse(t, f.dir, req2.ID)
 	if resp2.OK == nil || *resp2.OK || resp2.ErrorCode != CodeRotateInProgress {
-		t.Fatalf("response kedua = %+v, want rotate_in_progress", resp2)
+		t.Fatalf("second response = %+v, want rotate_in_progress", resp2)
 	}
 	_ = state.CleanupControl(state.ControlRequestPath(f.dir), state.ControlResponsePath(f.dir))
 
 	close(release)
 	resp1 := waitTestResponse(t, f.dir, req1.ID)
 	if resp1.OK == nil || !*resp1.OK || resp1.ErrorCode != "" {
-		t.Fatalf("response pertama = %+v, want sukses", resp1)
+		t.Fatalf("first response = %+v, want success", resp1)
 	}
 	if resp1.ActiveAddress != "2001:db8:abcd:1201::1/64" {
-		t.Fatalf("response pertama active = %q", resp1.ActiveAddress)
+		t.Fatalf("first response active = %q", resp1.ActiveAddress)
 	}
 	if ps := f.loadState(); ps.NextIndex != 2 {
 		t.Fatalf("next_index = %d, want 2", ps.NextIndex)
@@ -249,7 +249,7 @@ func TestControl_FR008_ShuttingDownAndCleanup(t *testing.T) {
 	h.stop()
 	for _, path := range []string{reqPath, respPath, controlClaimPath(f.dir)} {
 		if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("%s tertinggal setelah stop: %v", path, err)
+			t.Fatalf("%s left behind after stop: %v", path, err)
 		}
 	}
 	f.assertNoSession()

@@ -357,7 +357,7 @@ func TestNetshRunner_ErrorWrapping_T006(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loopbackInterface: %v", err)
 	}
-	sentinel := errors.New("netsh gagal")
+	sentinel := errors.New("netsh failed")
 	r := NetshRunner{exec: func(context.Context, []string) error { return sentinel }}
 	ctx := context.Background()
 	addr := netip.MustParsePrefix("2001:db8:abcd:1200::1/64")

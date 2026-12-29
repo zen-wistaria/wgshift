@@ -13,13 +13,13 @@ import (
 
 func TestIntegrationIPRunner_T005(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("integration iproute2 hanya untuk linux")
+		t.Skip("iproute2 integration is linux only")
 	}
 	if os.Geteuid() != 0 {
-		t.Skip("integration iproute2 membutuhkan root")
+		t.Skip("iproute2 integration requires root")
 	}
 	if _, err := exec.LookPath("ip"); err != nil {
-		t.Skipf("iproute2 tidak tersedia: %v", err)
+		t.Skipf("iproute2 not available: %v", err)
 	}
 	if err := CheckPrivilege(); err != nil {
 		t.Fatalf("CheckPrivilege() as root = %v", err)
@@ -35,7 +35,7 @@ func TestIntegrationIPRunner_T005(t *testing.T) {
 		t.Fatalf("InterfaceExists(%q) = %v, %v; want true, nil", lo, ok, err)
 	}
 
-	t.Run("alamat /64 dan /62", func(t *testing.T) {
+	t.Run("addresses /64 and /62", func(t *testing.T) {
 		cases := []struct {
 			name string
 			cidr string
@@ -48,11 +48,11 @@ func TestIntegrationIPRunner_T005(t *testing.T) {
 				addr := netip.MustParsePrefix(tc.cidr)
 				_ = r.DeleteAddress(ctx, lo, addr)
 				if err := r.AddAddress(ctx, lo, addr); err != nil {
-					t.Fatalf("tambah alamat %s: %v", addr, err)
+					t.Fatalf("add address %s: %v", addr, err)
 				}
 				t.Cleanup(func() { _ = r.DeleteAddress(context.Background(), lo, addr) })
 				if err := r.DeleteAddress(ctx, lo, addr); err != nil {
-					t.Fatalf("hapus alamat %s: %v", addr, err)
+					t.Fatalf("delete address %s: %v", addr, err)
 				}
 			})
 		}
@@ -75,7 +75,7 @@ func TestIntegrationIPRunner_T005(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = r.DeleteRoute(context.Background(), route) })
 				if err := r.DeleteRoute(ctx, route); err != nil {
-					t.Fatalf("hapus route %s: %v", route.Dst, err)
+					t.Fatalf("delete route %s: %v", route.Dst, err)
 				}
 			})
 		}

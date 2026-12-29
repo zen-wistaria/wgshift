@@ -237,7 +237,7 @@ func TestTable_T002_NFR008(t *testing.T) {
 	})
 
 	t.Run("wrap at 80 columns without truncation", func(t *testing.T) {
-		owner := "route milik sesi run yang sedang aktif pada antarmuka wireguard utama"
+		owner := "route owned by the active run session on the primary wireguard interface"
 		cols := []TableColumn{
 			{Header: "dst"},
 			{Header: "dev"},
@@ -349,7 +349,7 @@ func TestResetPrompt_T002_FR010(t *testing.T) {
 		{"", false},
 		{"   ", false},
 		{"ya", false},
-		{"tidak", false},
+		{"no", false},
 		{"1", false},
 		{"y n", false},
 	}

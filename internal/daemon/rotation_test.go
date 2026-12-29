@@ -21,7 +21,7 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 	h.waitAfter(5 * time.Second)
 
 	if ps := f.loadState(); ps.NextIndex != 1 {
-		t.Fatalf("next_index awal = %d, want 1", ps.NextIndex)
+		t.Fatalf("initial next_index = %d, want 1", ps.NextIndex)
 	}
 	h.fc.Advance(5 * time.Second)
 	h.waitEvent(EventRotationSucceeded)
@@ -30,7 +30,7 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 	if ev.fields["reason"] != "auto" || ev.fields["next_index"] != "2" ||
 		ev.fields["old_address"] != "2001:db8:abcd:1200::1/64" ||
 		ev.fields["new_address"] != "2001:db8:abcd:1201::1/64" {
-		t.Fatalf("rotation pertama = %+v", ev)
+		t.Fatalf("first rotation = %+v", ev)
 	}
 
 	h.fc.Advance(5 * time.Second)
@@ -42,7 +42,7 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 		t.Fatalf("Address(2): %v", err)
 	}
 	if ps.NextIndex != 3 || ps.ActiveAddress == nil || *ps.ActiveAddress != want2.String() {
-		t.Fatalf("state setelah 2 rotasi = %+v, want index 2 (%s)", ps, want2)
+		t.Fatalf("state after 2 rotations = %+v, want index 2 (%s)", ps, want2)
 	}
 	if n := len(f.eventsWithName(EventRotationSucceeded)); n != 2 {
 		t.Fatalf("rotation_succeeded count = %d, want 2", n)
@@ -53,7 +53,7 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 	select {
 	case ev := <-h.events:
 		if ev == EventRotationSucceeded {
-			t.Fatal("rotasi ketiga terjadi sebelum interval berikutnya")
+			t.Fatal("third rotation happened before the next interval")
 		}
 	default:
 	}
@@ -80,7 +80,7 @@ func TestRun_AutoRotate_ZeroIntervalDisabled(t *testing.T) {
 	}
 	h.fc.Advance(15 * time.Second)
 	if evs := f.eventsWithName(EventRotationSucceeded); len(evs) != 0 {
-		t.Fatalf("rotasi otomatis terjadi saat interval 0: %v", evs)
+		t.Fatalf("automatic rotation happened with interval 0: %v", evs)
 	}
 	if err := h.d.Rotate(context.Background(), state.RotationManual); err != nil {
 		t.Fatalf("Rotate manual: %v", err)
@@ -113,7 +113,7 @@ func TestRun_AutoRotate_ManualSuccessResetsTimer(t *testing.T) {
 
 	// t=10s: old timer fires into the abandoned channel, no auto rotation.
 	h.fc.Advance(6 * time.Second)
-	waitFor(t, "tidak ada rotasi otomatis di t=10s", func() bool {
+	waitFor(t, "no automatic rotation at t=10s", func() bool {
 		return len(f.eventsWithName(EventRotationSucceeded)) == 1
 	})
 	if ps := f.loadState(); ps.NextIndex != 2 {
@@ -122,7 +122,7 @@ func TestRun_AutoRotate_ManualSuccessResetsTimer(t *testing.T) {
 	select {
 	case ev := <-h.events:
 		if ev == EventRotationSucceeded {
-			t.Fatal("rotasi otomatis terjadi di t=10s, seharusnya t=14s")
+			t.Fatal("automatic rotation happened at t=10s, want t=14s")
 		}
 	default:
 	}
@@ -151,7 +151,7 @@ func TestRun_AutoRotate_PoolExhaustedKeepsRunning(t *testing.T) {
 
 	ps := f.loadState()
 	if ps.NextIndex != f.p.Size() || ps.ActiveAddress == nil {
-		t.Fatalf("state awal = %+v", ps)
+		t.Fatalf("initial state = %+v", ps)
 	}
 	active := *ps.ActiveAddress
 
@@ -167,7 +167,7 @@ func TestRun_AutoRotate_PoolExhaustedKeepsRunning(t *testing.T) {
 	}
 	sess := f.loadSession()
 	if sess.State != state.SessionRunning || sess.ActiveAddress == nil || *sess.ActiveAddress != active {
-		t.Fatalf("session setelah gagal = %+v", sess)
+		t.Fatalf("session after failure = %+v", sess)
 	}
 
 	h.fc.Advance(5 * time.Second)
@@ -181,6 +181,6 @@ func TestRun_AutoRotate_PoolExhaustedKeepsRunning(t *testing.T) {
 	f.assertLockFree()
 	ps = f.loadState()
 	if ps.NextIndex != 16 || ps.ActiveAddress == nil || *ps.ActiveAddress != active {
-		t.Fatalf("state setelah stop = %+v, want active address preserved", ps)
+		t.Fatalf("state after stop = %+v, want active address preserved", ps)
 	}
 }

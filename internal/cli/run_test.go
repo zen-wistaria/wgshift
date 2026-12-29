@@ -270,7 +270,7 @@ func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 func TestRun_DaemonErrorMapped(t *testing.T) {
 	dir := t.TempDir()
 	saveConfig(t, dir, baseConfig(config.RouteConfig{Dst: "::/0"}))
-	fake := &runner.Fake{AddRouteErr: errors.New("route sudah ada")}
+	fake := &runner.Fake{AddRouteErr: errors.New("route already exists")}
 	res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
 		isAdmin: func() bool { return true },
 		now:     fixedNow,

@@ -96,9 +96,10 @@ harus sudah ada dan punya interface sebelum route bisa ditambahkan. Mengubah
 `--interface` otomatis membuat `config route list`, `status`, dan `run`
 berikutnya memakai interface baru untuk semua route.
 
-Saat `run` dimulai, `wgshift` menghapus route default `::/0` yang sudah ada di
-interface WireGuard (mis. yang dipasang WireGuard untuk `AllowedIPs ::/0`)
-agar hanya route yang terdaftar di config yang memakai tunnel. Untuk
+Saat `run` dimulai, `wgshift` menghapus route default yang sudah ada di
+interface WireGuard: `::/0`, serta `::/1` dan `8000::/1` yang dipasang
+WireGuard Windows untuk `AllowedIPs ::/0`, agar hanya route yang terdaftar di
+config yang memakai tunnel. Untuk
 meneruskan semua trafik IPv6 lewat tunnel, tambahkan `::/0` ke config seperti
 contoh di atas; route itu ditambahkan dan menjadi milik sesi (dilepas saat
 stop). Tanpa `::/0` di config, route default tidak dipasang lagi dan hanya

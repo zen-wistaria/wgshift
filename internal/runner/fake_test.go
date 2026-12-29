@@ -71,7 +71,7 @@ func TestFakeRunner_ConfiguredErrors_T005(t *testing.T) {
 	ctx := context.Background()
 	addr := netip.MustParsePrefix("2001:db8::1/64")
 	route := Route{Dst: netip.MustParsePrefix("2001:db8::/64"), Dev: "wg0"}
-	sentinel := errors.New("gagal")
+	sentinel := errors.New("failed")
 
 	tests := []struct {
 		name string
@@ -157,7 +157,7 @@ func TestFakeRunner_ErrFuncPerCall_T005(t *testing.T) {
 	ctx := context.Background()
 	r1 := Route{Dst: netip.MustParsePrefix("2001:db8:1::/64"), Dev: "wg0"}
 	r2 := Route{Dst: netip.MustParsePrefix("2001:db8:2::/64"), Dev: "wg0"}
-	sentinel := errors.New("route kedua gagal")
+	sentinel := errors.New("second route failed")
 
 	f := &Fake{}
 	f.ErrFunc = func(op Op, n int) error {

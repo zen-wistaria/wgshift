@@ -11,23 +11,23 @@ import (
 
 func TestIntegrationNetshRunner_T006(t *testing.T) {
 	if err := CheckPrivilege(); err != nil {
-		t.Skipf("integration netsh membutuhkan hak administrator: %v", err)
+		t.Skipf("netsh integration requires administrator privileges: %v", err)
 	}
 	if _, err := exec.LookPath("netsh"); err != nil {
-		t.Skipf("netsh tidak tersedia: %v", err)
+		t.Skipf("netsh not available: %v", err)
 	}
 
 	r := New()
 	ctx := context.Background()
 	lo, err := r.LoopbackInterface()
 	if err != nil {
-		t.Skipf("interface loopback tidak ditemukan: %v", err)
+		t.Skipf("loopback interface not found: %v", err)
 	}
 	if ok, err := r.InterfaceExists(lo); err != nil || !ok {
 		t.Skipf("InterfaceExists(%q) = %v, %v", lo, ok, err)
 	}
 
-	t.Run("alamat /64 dan /62", func(t *testing.T) {
+	t.Run("addresses /64 and /62", func(t *testing.T) {
 		cases := []struct {
 			name string
 			cidr string
@@ -43,10 +43,10 @@ func TestIntegrationNetshRunner_T006(t *testing.T) {
 				})
 				_ = r.DeleteAddress(ctx, lo, addr)
 				if err := r.AddAddress(ctx, lo, addr); err != nil {
-					t.Fatalf("tambah alamat %s: %v", addr, err)
+					t.Fatalf("add address %s: %v", addr, err)
 				}
 				if err := r.DeleteAddress(ctx, lo, addr); err != nil {
-					t.Fatalf("hapus alamat %s: %v", addr, err)
+					t.Fatalf("delete address %s: %v", addr, err)
 				}
 			})
 		}
@@ -71,7 +71,7 @@ func TestIntegrationNetshRunner_T006(t *testing.T) {
 					t.Fatalf("tambah route %s: %v", route.Dst, err)
 				}
 				if err := r.DeleteRoute(ctx, route); err != nil {
-					t.Fatalf("hapus route %s: %v", route.Dst, err)
+					t.Fatalf("delete route %s: %v", route.Dst, err)
 				}
 			})
 		}

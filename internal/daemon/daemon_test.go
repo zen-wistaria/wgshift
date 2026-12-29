@@ -201,7 +201,7 @@ func (f *fixture) loadState() state.PoolState {
 func (f *fixture) assertNoSession() {
 	f.t.Helper()
 	if _, err := os.Stat(f.sessionPath()); !errors.Is(err, fs.ErrNotExist) {
-		f.t.Fatalf("session file masih ada: %v", err)
+		f.t.Fatalf("session file still exists: %v", err)
 	}
 }
 
@@ -209,7 +209,7 @@ func (f *fixture) assertLockFree() {
 	f.t.Helper()
 	held, err := state.NewLock(state.LockPath(f.dir)).Held()
 	if err != nil || held {
-		f.t.Fatalf("lock masih dipegang: held=%v err=%v", held, err)
+		f.t.Fatalf("lock still held: held=%v err=%v", held, err)
 	}
 }
 
@@ -217,7 +217,7 @@ func (f *fixture) assertLockHeld() {
 	f.t.Helper()
 	held, err := state.NewLock(state.LockPath(f.dir)).Held()
 	if err != nil || !held {
-		f.t.Fatalf("lock tidak dipegang: held=%v err=%v", held, err)
+		f.t.Fatalf("lock not held: held=%v err=%v", held, err)
 	}
 }
 
@@ -280,18 +280,24 @@ func TestRun_StartAndApply(t *testing.T) {
 	f.assertLockHeld()
 
 	calls := f.fake.Calls()
-	wantOps := []runner.Op{runner.OpInterfaceExists, runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress}
+	wantOps := []runner.Op{
+		runner.OpInterfaceExists,
+		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
+		runner.OpAddRoute, runner.OpAddAddress,
+	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
-	if calls[1].Route != runnerRoute("::/0", "wg0", "", 0) {
-		t.Fatalf("default DeleteRoute = %+v", calls[1].Route)
+	for i, dst := range []string{"::/0", "::/1", "8000::/1"} {
+		if calls[1+i].Route != runnerRoute(dst, "wg0", "", 0) {
+			t.Fatalf("default DeleteRoute[%s] = %+v", dst, calls[1+i].Route)
+		}
 	}
-	if calls[2].Route != wantRoute {
-		t.Fatalf("AddRoute = %+v, want %+v", calls[2].Route, wantRoute)
+	if calls[4].Route != wantRoute {
+		t.Fatalf("AddRoute = %+v, want %+v", calls[4].Route, wantRoute)
 	}
-	if calls[3].Iface != "wg0" || calls[3].Addr.String() != "2001:db8:abcd:1200::1/64" {
-		t.Fatalf("AddAddress = iface %q addr %s", calls[3].Iface, calls[3].Addr)
+	if calls[5].Iface != "wg0" || calls[5].Addr.String() != "2001:db8:abcd:1200::1/64" {
+		t.Fatalf("AddAddress = iface %q addr %s", calls[5].Iface, calls[5].Addr)
 	}
 	if !seenStarting || !seenPlanned {
 		t.Fatalf("session write-ahead before AddRoute = state starting %v, planned addr %v", seenStarting, seenPlanned)
@@ -472,7 +478,7 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 	f := newFixture(t, testConfig(r1, r2))
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
 		if op == runner.OpAddRoute && n == 2 {
-			return errors.New("route sudah ada")
+			return errors.New("route already exists")
 		}
 		return nil
 	}
@@ -483,7 +489,8 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists, runner.OpDeleteRoute,
+		runner.OpInterfaceExists,
+		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddRoute,
 		runner.OpDeleteRoute,
 	}
@@ -491,8 +498,8 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
 	wantR1 := runnerRoute("::/0", "wg0", "fe80::1", 100)
-	if calls[4].Route != wantR1 {
-		t.Fatalf("DeleteRoute = %+v, want %+v", calls[4].Route, wantR1)
+	if calls[6].Route != wantR1 {
+		t.Fatalf("DeleteRoute = %+v, want %+v", calls[6].Route, wantR1)
 	}
 	if countOp(calls, runner.OpAddAddress) != 0 || countOp(calls, runner.OpDeleteAddress) != 0 {
 		t.Fatalf("address operations on route failure: %v", ops(calls))
@@ -510,7 +517,7 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 // FR-003 AC4: address attach failure rolls back routes and leaves next_index unchanged.
 func TestRun_AddrAddFailedRollback(t *testing.T) {
 	f := newFixture(t, testConfig(testRoute("::/0"), testRoute("2001:db8:ffff::/48")))
-	f.fake.AddAddressErr = errors.New("alamat ditolak")
+	f.fake.AddAddressErr = errors.New("address rejected")
 	d := f.newDaemon()
 	err := d.Start(context.Background())
 	if got := ErrorCode(err); got != CodeAddrAddFailed {
@@ -518,7 +525,8 @@ func TestRun_AddrAddFailedRollback(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists, runner.OpDeleteRoute,
+		runner.OpInterfaceExists,
+		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddRoute, runner.OpAddAddress,
 		runner.OpDeleteRoute, runner.OpDeleteRoute,
 	}
@@ -627,7 +635,7 @@ func TestRun_ContextCancel(t *testing.T) {
 		t.Fatalf("state after cancel = %+v, want active address preserved", ps)
 	}
 	calls := f.fake.Calls()
-	if countOp(calls, runner.OpDeleteAddress) != 1 || countOp(calls, runner.OpDeleteRoute) != 2 {
+	if countOp(calls, runner.OpDeleteAddress) != 1 || countOp(calls, runner.OpDeleteRoute) != 4 {
 		t.Fatalf("cleanup calls = %v", ops(calls))
 	}
 	if _, ok := f.findEvent(EventCleanupCompleted); !ok {
@@ -647,7 +655,7 @@ func TestRun_CleanupFailure(t *testing.T) {
 	f.fake.Reset()
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
 		if op == runner.OpDeleteRoute && n == 2 {
-			return errors.New("route gagal dihapus")
+			return errors.New("route delete failed")
 		}
 		return nil
 	}
@@ -694,7 +702,7 @@ func TestRun_CleanupFailureAddressKept(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.fake.Reset()
-	f.fake.DeleteAddressErr = errors.New("alamat tidak bisa dilepas")
+	f.fake.DeleteAddressErr = errors.New("address could not be removed")
 	err := d.Stop(context.Background())
 	if got := ErrorCode(err); got != CodeCleanupFailed {
 		t.Fatalf("Stop err code = %q, want %q (err=%v)", got, CodeCleanupFailed, err)
@@ -722,8 +730,8 @@ func TestRun_CleanupAlreadyAbsentTolerated(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	f.fake.Reset()
-	f.fake.DeleteAddressErr = fmt.Errorf("sudah tidak ada: %w", fs.ErrNotExist)
-	f.fake.DeleteRouteErr = fmt.Errorf("sudah tidak ada: %w", fs.ErrNotExist)
+	f.fake.DeleteAddressErr = fmt.Errorf("already absent: %w", fs.ErrNotExist)
+	f.fake.DeleteRouteErr = fmt.Errorf("already absent: %w", fs.ErrNotExist)
 	if err := d.Stop(context.Background()); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
@@ -756,7 +764,8 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 	wantOps := []runner.Op{
 		runner.OpInterfaceExists, runner.OpLoopback,
 		runner.OpDeleteAddress, runner.OpDeleteRoute,
-		runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress,
+		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
+		runner.OpAddRoute, runner.OpAddAddress,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
@@ -767,8 +776,8 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
 		t.Fatalf("stale DeleteRoute = %+v", calls[3].Route)
 	}
-	if calls[6].Addr.String() != oldAddr {
-		t.Fatalf("reattached address = %v, want reused active address %s", calls[6].Addr, oldAddr)
+	if calls[8].Addr.String() != oldAddr {
+		t.Fatalf("reattached address = %v, want reused active address %s", calls[8].Addr, oldAddr)
 	}
 	names := f.eventNames()
 	if fmt.Sprint(names) != fmt.Sprint([]string{EventSessionStarted, EventReconciliationCompleted, EventSessionReady}) {
@@ -799,7 +808,7 @@ func TestRun_ReconciliationFailure(t *testing.T) {
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	f.saveState(1, oldAddr)
 	f.saveStaleSession(oldAddr, oldRoute)
-	f.fake.DeleteRouteErr = errors.New("route tidak bisa dihapus")
+	f.fake.DeleteRouteErr = errors.New("route could not be deleted")
 
 	d := f.newDaemon()
 	err := d.Start(context.Background())
@@ -939,7 +948,7 @@ func TestRotate_AttachFailureRestoresOld(t *testing.T) {
 	f.fake.Reset()
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
 		if op == runner.OpAddAddress && n == 1 {
-			return errors.New("pasang alamat baru ditolak")
+			return errors.New("new address rejected")
 		}
 		return nil
 	}
@@ -1063,17 +1072,20 @@ func TestRun_DefaultRouteAllowlist(t *testing.T) {
 		}
 		calls := f.fake.Calls()
 		wantOps := []runner.Op{
-			runner.OpInterfaceExists, runner.OpDeleteRoute,
+			runner.OpInterfaceExists,
+			runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 			runner.OpAddRoute, runner.OpAddAddress,
 		}
 		if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 			t.Fatalf("ops = %v, want %v", got, wantOps)
 		}
-		if calls[1].Route != runnerRoute("::/0", "wg0", "", 0) {
-			t.Fatalf("default DeleteRoute = %+v", calls[1].Route)
+		for i, dst := range []string{"::/0", "::/1", "8000::/1"} {
+			if calls[1+i].Route != runnerRoute(dst, "wg0", "", 0) {
+				t.Fatalf("default DeleteRoute[%s] = %+v", dst, calls[1+i].Route)
+			}
 		}
-		if calls[2].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
-			t.Fatalf("AddRoute = %+v", calls[2].Route)
+		if calls[4].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
+			t.Fatalf("AddRoute = %+v", calls[4].Route)
 		}
 		sess := f.loadSession()
 		if len(sess.OwnedRoutes) != 1 || sess.OwnedRoutes[0].Dst != "2001:db8:ffff::/48" {

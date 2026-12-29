@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.5 |
+| Versi | 0.6 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -12,7 +12,7 @@
 
 ## 1. Ringkasan
 
-- **Apa:** CLI Go untuk memakai prefix IPv6 yang di-route WireGuard sebagai pool alamat, memasang satu alamat aktif di loopback, dan merotasinya secara terjadwal atau manual.
+- **Apa:** CLI Go untuk memakai prefix IPv6 yang di-route WireGuard sebagai pool alamat, memasang satu alamat aktif di interface WireGuard (`E-01.interface`), dan merotasinya secara terjadwal atau manual.
 - **Untuk siapa:** Operator mesin Windows/Linux yang sudah tersambung ke WireGuard dan menerima route IPv6 (contoh `/60`).
 - **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route milik aplikasi tertinggal setelah penghentian normal (M-3).
@@ -23,7 +23,7 @@
 | | |
 |---|---|
 | Siapa yang mengalami | Operator yang mengelola koneksi keluar IPv6 di mesin Windows/Linux dengan prefix routed dari server WireGuard |
-| Cara saat ini | Menjalankan perintah `ip` atau `netsh` manual untuk memasang alamat di loopback, menambah route, dan mencatat alamat terpakai di catatan terpisah |
+| Cara saat ini | Menjalankan perintah `ip` atau `netsh` manual untuk memasang alamat di interface WireGuard, menambah route, dan mencatat alamat terpakai di catatan terpisah |
 | Biaya masalah | Estimasi 3–5 menit per rotasi manual dan risiko alamat terpakai ulang tanpa disadari (estimasi, A-1) |
 | Bukti | Brief pemilik proyek 2026-12-29; belum ada pengukuran lapangan atau wawancara tambahan |
 | Kenapa sekarang | Prefix routed (mis. `/60` berisi 16 subnet `/64`) menyediakan banyak subnet, tetapi memilih, memasang, dan menandai pemakaian secara manual tidak dapat diulang dengan konsisten di Windows dan Linux |
@@ -40,7 +40,7 @@
 ### Tujuan
 | ID | Tujuan |
 |---|---|
-| G-1 | Satu alamat IPv6 dari prefix routed terpasang di loopback dan dipakai untuk koneksi keluar tanpa langkah manual per rotasi |
+| G-1 | Satu alamat IPv6 dari prefix routed terpasang di interface WireGuard (`E-01.interface`) dan dipakai untuk koneksi keluar tanpa langkah manual per rotasi |
 | G-2 | Setiap subnet pool dipakai paling banyak sekali di antara dua `reset`, dan pemakaiannya bertahan lintas restart |
 | G-3 | Route yang dikonfigurasi ditambahkan saat `run` dan dilepas kembali saat `run` berhenti, tanpa mengganggu route lain |
 | G-4 | Perilaku yang sama dapat dipakai di Windows dan Linux dengan kode error dan exit code yang konsisten |
@@ -49,7 +49,7 @@
 | ID | Tidak dikerjakan | Alasan / target fase |
 |---|---|---|
 | NG-1 | Membuat, memutus, atau mengonfigurasi tunnel WireGuard | Tunnel sudah tersambung sebelum CLI dijalankan (A-2); di luar tanggung jawab alat |
-| NG-2 | Proxy, TUN, SOCKS, atau binding socket per aplikasi | Fase 1 mengandalkan source address selection OS; dievaluasi ulang bila Q-2 menunjukkan perlu |
+| NG-2 | Proxy, TUN, SOCKS, atau binding socket per aplikasi | Fase 1 mengandalkan source address selection OS dengan alamat aktif terpasang di interface WireGuard; dievaluasi ulang bila Q-2 menunjukkan perlu |
 | NG-3 | Rotasi berbasis byte, health check, atau kualitas koneksi | Fase 1 hanya interval dan pemicu manual |
 | NG-4 | Multi-profil, multi-prefix bersamaan, atau API multi-pengguna | Satu mesin, satu profil, satu operator; evaluasi Fase 2 |
 | NG-5 | Instalasi sebagai systemd service atau Windows Service, GUI, dan dukungan macOS/BSD | Fase 2; Fase 1 berupa proses foreground yang dijalankan operator |
@@ -66,7 +66,7 @@
 
 | Fase | Tujuan fase | FR yang termasuk | Kriteria selesai |
 |---|---|---|---|
-| Fase 0 — Walking skeleton | Membuktikan operasi loopback/route di Windows dan Linux lalu menjalankan alur inti `config` → `run` → stop | FR-001, FR-002, FR-003, FR-004, FR-005, FR-006 | Spike Windows/Linux lulus untuk `/62` dan `/64`; `run` menambah route + alamat pertama di mesin uji dengan WireGuard nyata; Ctrl+C membersihkan keduanya; CI unit lulus di Windows dan Linux |
+| Fase 0 — Walking skeleton | Membuktikan operasi alamat/route di Windows dan Linux lalu menjalankan alur inti `config` → `run` → stop | FR-001, FR-002, FR-003, FR-004, FR-005, FR-006 | Spike Windows/Linux lulus untuk `/62` dan `/64`; `run` menambah route + alamat pertama di mesin uji dengan WireGuard nyata; Ctrl+C membersihkan keduanya; CI unit lulus di Windows dan Linux |
 | Fase 1 — MVP | Melengkapi rotasi otomatis/manual, status, reset, dan pemulihan sesi basi | FR-007, FR-008, FR-009, FR-010, FR-011 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset` dan rekonsiliasi teruji; metrik M-1 sampai M-3 terpenuhi |
 
 MoSCoW: Must 10 · Should 1 · Could 0 · Won't (rilis ini) 6.
@@ -146,7 +146,7 @@ Ketika operator menambah, melihat, atau menghapus route pada profil, sistem haru
 - Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig · Catatan: identitas route adalah `dst`; `via` dan `metric` opsional; `metric` 1–9999; dev tidak disimpan di E-02 dan selalu mengikuti `E-01.interface`; nama interface divalidasi terhadap daftar interface OS saat `run`.
 
 **FR-003 — Alokasi alamat IPv6 dan penandaan terpakai** · Must · Fase 0
-Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool berindeks terendah yang belum ditandai terpakai, membentuk alamat `subnet::1` dengan prefix length loopback, dan menandai subnet terpakai hanya setelah alamat berhasil terpasang di loopback.
+Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool berindeks terendah yang belum ditandai terpakai, membentuk alamat `subnet::1` dengan prefix length loopback, dan menandai subnet terpakai hanya setelah alamat berhasil terpasang di interface WireGuard (`E-01.interface`).
 - AC1 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/64`, ketika dua alokasi berturut-turut berhasil, maka alamatnya `2001:db8:abcd:1200::1/64` lalu `2001:db8:abcd:1201::1/64`, dan `next_index` menjadi 2.
 - AC2 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/62`, ketika dua alokasi berturut-turut berhasil, maka alamat terpasang `2001:db8:abcd:1200::1/62` lalu `2001:db8:abcd:1204::1/62`.
 - AC3 Diberikan `next_index` sama dengan ukuran pool (16 untuk `/60` ke `/64`), ketika alokasi diminta, maka sistem mengembalikan `error[pool_exhausted]` dan tidak mengubah alamat aktif maupun `next_index`.
@@ -154,16 +154,16 @@ Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool ber
 - Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah kursor maju; karena tidak ada operasi lepas-satu-alamat, subnet terpakai selalu `0..next_index-1`. Alamat lama dilepas sebelum alamat baru dipasang; bila pemasangan baru gagal, alamat lama dipasang kembali. Saat `run` dimulai dan `PoolState.active_address` sudah ada, alamat itu dipakai ulang tanpa menaikkan `next_index`; hanya `rotate` (manual atau otomatis) yang mengalokasikan indeks berikutnya.
 
 **FR-004 — Sesi `run`: penerapan route dan alamat** · Must · Fase 0
-Ketika operator menjalankan `wgshift run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di loopback, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
-- AC1 Diberikan config valid dengan 1 route dan state awal kosong, ketika `run` dijalankan, maka route tersebut ada di tabel route OS, alamat `2001:db8:abcd:1200::1/64` ada di loopback, `RunSession` berstatus `running`, dan `status` menampilkan `1/16` terpakai.
-- AC2 Diberikan route kedua gagal ditambahkan, ketika `run` dijalankan, maka route pertama yang sudah ditambahkan dihapus kembali, alamat loopback tidak berubah, `next_index` tidak bertambah, dan proses keluar dengan exit code 1 serta `error[route_add_failed]`.
+Ketika operator menjalankan `wgshift run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di interface WireGuard, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
+- AC1 Diberikan config valid dengan 1 route dan state awal kosong, ketika `run` dijalankan, maka route tersebut ada di tabel route OS, alamat `2001:db8:abcd:1200::1/64` ada di interface `wg0`, `RunSession` berstatus `running`, dan `status` menampilkan `1/16` terpakai.
+- AC2 Diberikan route kedua gagal ditambahkan, ketika `run` dijalankan, maka route pertama yang sudah ditambahkan dihapus kembali, alamat di interface WireGuard tidak berubah, `next_index` tidak bertambah, dan proses keluar dengan exit code 1 serta `error[route_add_failed]`.
 - AC3 Diberikan sesi `run` lain masih aktif, ketika `run` dijalankan lagi, maka sistem menolak dengan `error[run_active]` sebelum mengubah route atau alamat.
 - AC4 Diberikan config belum ada, ketika `run` dijalankan, maka sistem keluar dengan `error[config_missing]` dan menampilkan contoh `config set`; tidak ada perubahan pada OS.
-- AC5 Diberikan `PoolState` berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64` setelah stop bersih, ketika `run` dijalankan lagi, maka alamat yang sama dipasang kembali di loopback, `next_index` tetap 1, dan `rotate` berikutnya memakai `2001:db8:abcd:1201::1/64`.
+- AC5 Diberikan `PoolState` berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64` setelah stop bersih, ketika `run` dijalankan lagi, maka alamat yang sama dipasang kembali di interface WireGuard, `next_index` tetap 1, dan `rotate` berikutnya memakai `2001:db8:abcd:1201::1/64`.
 - Layar: S-02 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState, E-04 RunSession · Catatan: setiap route yang akan ditambahkan dicatat lebih dulu di `RunSession` (write-ahead) agar dapat di-rollback atau direkonsiliasi. Route yang sudah ada sebelumnya menyebabkan penambahan gagal dan seluruh sesi di-rollback.
 
 **FR-005 — Penghentian bersih dan pelepasan sumber daya** · Must · Fase 0
-Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer, melepas alamat aktif dari loopback, menghapus hanya route yang ditambahkan sesi, melepas lock, dan mempertahankan tanda pool terpakai beserta `active_address` agar dapat dipakai ulang.
+Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer, melepas alamat aktif dari interface WireGuard, menghapus hanya route yang ditambahkan sesi, melepas lock, dan mempertahankan tanda pool terpakai beserta `active_address` agar dapat dipakai ulang.
 - AC1 Diberikan sesi aktif dengan 1 alamat dan 1 route milik sesi, ketika SIGTERM diterima, maka alamat dan route tidak ada lagi di OS, `RunSession` dihapus, `next_index` dan `active_address` di `PoolState` tetap, dan proses keluar dengan exit code 0 dalam ≤ 5 detik. `run` berikutnya memasang kembali `active_address` tanpa menaikkan `next_index`.
 - AC2 Diberikan penghapusan salah satu route gagal, ketika sesi berhenti, maka alamat tetap dilepas, route yang gagal dicatat di `RunSession` dengan status `cleanup_failed`, proses keluar dengan exit code 1 dan `error[cleanup_failed]`.
 - AC3 Diberikan permintaan `rotate` masuk saat sesi sedang berhenti, ketika `rotate` dijalankan, maka permintaan ditolak dengan `error[not_running]` atau `error[shutting_down]` dan tidak ada rotasi.
@@ -250,7 +250,7 @@ Semua file berada di direktori data sistem: Linux `/var/lib/wgshift` untuk confi
 |---|---|---|---|---|---|
 | version | integer | ya | `1` | tidak | versi skema |
 | prefix | string | ya | CIDR IPv6 kanonik, unicast; prefix routed sekaligus blok pool, panjang `prefix_len` | tidak | contoh `2001:db8:abcd:1200::/60` |
-| loopback_prefix_len | integer | ya | `prefix_len < nilai ≤ 128`; `nilai - prefix_len ≤ 32` | tidak | contoh `64` atau `62`; ukuran pool `2^(loopback_prefix_len - prefix_len)` |
+| loopback_prefix_len | integer | ya | `prefix_len < nilai ≤ 128`; `nilai - prefix_len ≤ 32` | tidak | contoh `64` atau `62`; ukuran pool `2^(loopback_prefix_len - prefix_len)`; nama field dipertahankan untuk kompatibilitas |
 | interface | string | ya | 1–255 karakter, tanpa karakter kontrol; harus ada di OS saat `run` | tidak | nama interface WireGuard, mis. `wg0`; berlaku untuk semua E-02 |
 | interval_seconds | integer | ya | `0` atau `≥ 1` | tidak | `0` = rotasi otomatis nonaktif |
 | routes | array E-02 | ya | 0–64 elemen; unik per `dst` | tidak | |
@@ -284,7 +284,8 @@ Aturan: jika `config_fingerprint` tidak cocok dengan config saat ini dan `next_i
 | pid | integer | ya | PID proses `run` | tidak | |
 | started_at | string | ya | RFC 3339 UTC | tidak | |
 | state | enum | ya | `starting`, `running`, `stopping`, `cleanup_failed` | tidak | |
-| active_address | string | tidak | CIDR IPv6, atau null | tidak | alamat yang dipasang atau akan dipasang |
+| active_address | string | tidak | CIDR IPv6, atau null | tidak | alamat yang dipasang atau akan dipasang di interface `E-01.interface` |
+| active_address_dev | string | tidak | 1–255 karakter, nama interface valid; kosong = sesi lama di loopback | tidak | interface tempat alamat aktif dipasang; ditulis sebelum perintah tambah dijalankan dan dipakai untuk cleanup |
 | owned_routes | array route runtime | ya | 0–64 route yang ditambahkan sesi (field E-02 + `dev`) | tidak | `dev` = `E-01.interface` saat route ditambahkan; ditulis sebelum perintah tambah dijalankan dan dipakai untuk cleanup |
 | last_rotation_at | string | tidak | RFC 3339 UTC | tidak | |
 | last_rotation_reason | enum | tidak | `startup`, `auto`, `manual` | tidak | |
@@ -328,7 +329,7 @@ Integrasi:
 | Sistem | Tujuan | Arah | Metode | Penanganan kegagalan |
 |---|---|---|---|---|
 | Interface WireGuard | Interface tujuan route dan sumber prefix routed | keluar | Nama interface ada di daftar interface OS; tidak ada kontrol tunnel | Preflight gagal dengan `error[interface_missing]` sebelum perubahan apa pun |
-| Stack jaringan OS | Tambah/lepas alamat loopback dan route | keluar | Linux: `ip -6 addr` dan `ip -6 route` (iproute2); Windows: `netsh interface ipv6` dengan `store=active` | Perintah dijalankan tanpa shell; kegagalan memicu rollback; output diverifikasi dengan exit code perintah, bukan parsing teks terlokalisasi |
+| Stack jaringan OS | Tambah/lepas alamat aktif di `E-01.interface` dan route | keluar | Linux: `ip -6 addr` dan `ip -6 route` (iproute2); Windows: `netsh interface ipv6` dengan `store=active` | Perintah dijalankan tanpa shell; kegagalan memicu rollback; output diverifikasi dengan exit code perintah, bukan parsing teks terlokalisasi |
 | Direktori data | Config, state, lock, request/response | lokal | File JSON atomik dan advisory file lock | File sementara dibersihkan saat start berikutnya; lock bebas + `RunSession` sisa memicu rekonsiliasi |
 
 ## 11. Inventaris Layar & Permukaan CLI
@@ -387,7 +388,7 @@ flowchart LR
   CLI --> State[(state.json)]
   CLI --> Ctrl[(run.lock + control/)]
   CLI --> Adapter[Adapter OS: ip / netsh]
-  Adapter --> Lo[Loopback: alamat aktif]
+  Adapter --> IF[Interface WireGuard: alamat aktif]
   Adapter --> RT[Route milik sesi]
   Run[Proses run] --> Ctrl
   Run --> Adapter
@@ -460,7 +461,7 @@ Log: `log/slog` teks ke stdout untuk `run` (satu baris per event, timestamp UTC 
 | Level | Cakupan | Tool | Gate |
 |---|---|---|---|
 | Unit | Aritmetika prefix dan indeks, validasi config/route, state/fingerprint, penjadwalan timer dengan fake clock, parsing request/response, pemetaan error ke exit code | `go test ./...` | CI wajib, Windows dan Linux |
-| Integration | Adapter OS nyata: tambah/lepas alamat loopback `/62` dan `/64`, tambah/lepas route, rollback, crash-injection, rekonsiliasi, kanal kontrol `rotate` | `go test -tags=integration ./...` dengan hak admin/root | CI wajib di `windows-latest` dan `ubuntu-latest` |
+| Integration | Adapter OS nyata: tambah/lepas alamat `/62` dan `/64` di interface WireGuard, tambah/lepas route, rollback, crash-injection, rekonsiliasi, kanal kontrol `rotate` | `go test -tags=integration ./...` dengan hak admin/root | CI wajib di `windows-latest` dan `ubuntu-latest` |
 | End-to-end manual | WireGuard nyata di Windows 10/11 dan Linux: `run` memasang alamat dan route, koneksi keluar `curl -6` memakai alamat aktif, `rotate` mengganti alamat, stop membersihkan | Checklist pilot | Gate Fase 0 dan pilot Fase 1 |
 | Adversarial | Nama interface, gateway, prefix, metric, dan file request berisi input tidak valid atau berbahaya | Unit test + tinjauan kode | Sebelum rilis |
 
@@ -469,7 +470,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 ## 17. Rilis, Migrasi & Operasi
 
 - **Rilis:** Fase 0 dibangun dan diuji di Windows + Linux sampai gate spike lulus; Fase 1 diuji di mesin operator selama 7 hari sebelum dianggap stabil. Tidak ada feature flag; binary baru menggantikan binary lama.
-- **Migrasi data:** skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file. Perubahan skema 0.4 menghapus `pool_prefix_len`/`--pool-prefix`: config lama tidak dimigrasikan otomatis; operator harus menghentikan `run`, menjalankan `reset --yes` untuk menyelaraskan state/fingerprint, lalu `config set` ulang dengan `--prefix` sebagai blok pool utama (mis. `/60`) dan `--loopback-prefix` (mis. `64`). Perubahan skema 0.5 menghapus field `dev` pada route dan flag `--dev`: field lama diabaikan saat load dan hilang saat config ditulis ulang; operasi route cukup memakai `--dst`.
+- **Migrasi data:** skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file. Perubahan skema 0.4 menghapus `pool_prefix_len`/`--pool-prefix`: config lama tidak dimigrasikan otomatis; operator harus menghentikan `run`, menjalankan `reset --yes` untuk menyelaraskan state/fingerprint, lalu `config set` ulang dengan `--prefix` sebagai blok pool utama (mis. `/60`) dan `--loopback-prefix` (mis. `64`). Perubahan skema 0.5 menghapus field `dev` pada route dan flag `--dev`: field lama diabaikan saat load dan hilang saat config ditulis ulang; operasi route cukup memakai `--dst`. Perubahan skema 0.6 memindahkan alamat aktif dari loopback ke `E-01.interface` dan menambah field `active_address_dev` di `RunSession`; sesi basi tanpa field itu tetap dibersihkan dari loopback.
 - **Pelatihan / onboarding:** README berisi urutan `config set` → `config route add` → `run` → `rotate` → `reset`, contoh untuk Windows (`wg0` diganti nama interface WireGuard sebenarnya) dan Linux, serta cara menjalankan sebagai admin/root.
 - **Dukungan:** operator adalah pemilik mesin; tidak ada on-call. Log stdout dan kode error menjadi bahan diagnosis.
 - **Rollback:** hentikan `run` (Ctrl+C) agar alamat dan route dilepas; hapus binary dan direktori data bila ingin bersih total. Konfigurasi WireGuard tidak disentuh aplikasi.
@@ -479,9 +480,9 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 
 | ID | Risiko | Likelihood | Impact | Mitigasi | Owner |
 |---|---|---|---|---|---|
-| R-1 | Windows menolak alamat global IPv6 dengan prefix `/62` di Loopback Pseudo-Interface, atau alamat tidak dipakai untuk koneksi keluar | M | H | Spike Fase 0 di Windows 10/11 dengan WireGuard nyata untuk `/62` dan `/64` sebelum FR-003/FR-004 dibangun; Q-1 harus terjawab sebelum Fase 1 | Operator + Eng |
-| R-2 | Source address selection memilih alamat global/ULA di interface WireGuard, atau server melakukan NAT66, sehingga exit IP tidak sama dengan alamat loopback aktif | M | H | Uji egress nyata dengan `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 (Q-2, Q-5); prasyarat server me-route prefix pool kembali ke klien tanpa NAT66 dan interface WireGuard hanya link-local; bila gagal, evaluasi policy routing atau NG-2 untuk Fase 2 | Operator + Eng |
-| R-3 | Perbedaan sintaks atau nama interface `netsh` antar versi/bahasa Windows | M | M | Gunakan `netsh interface ipv6` dengan argumen terpisah dan `store=active`; deteksi loopback lewat flag `net.Interfaces()`, bukan nama; integration test di Windows runner dan mesin uji | Eng |
+| R-1 | Windows atau Linux menolak alamat global IPv6 dengan prefix `/62` di interface WireGuard, atau alamat tidak dipakai untuk koneksi keluar | M | H | Spike Fase 0 di Windows 10/11 dan Linux dengan WireGuard nyata untuk `/62` dan `/64` sebelum FR-003/FR-004 dibangun; Q-1 harus terjawab sebelum Fase 1 | Operator + Eng |
+| R-2 | Source address selection memilih alamat ULA tunnel (mis. `fdab::3`) alih-alih alamat prefix aktif, atau server melakukan NAT66, sehingga exit IP tidak sama dengan alamat aktif | M | H | Alamat aktif dipasang di interface WireGuard yang sama dengan route keluar sehingga source selection OS memilih alamat dari prefix untuk tujuan global; verifikasi dengan `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 (Q-2, Q-5); prasyarat server me-route prefix pool kembali ke klien, mengizinkan prefix di `AllowedIPs` peer klien, dan tidak NAT66; bila gagal, evaluasi policy routing atau NG-2 untuk Fase 2 | Operator + Eng |
+| R-3 | Perbedaan sintaks atau nama interface `netsh` antar versi/bahasa Windows | M | M | Gunakan `netsh interface ipv6` dengan argumen terpisah dan `store=active`; deteksi interface loopback untuk pembersihan sesi lama lewat flag `net.Interfaces()`, bukan nama; integration test di Windows runner dan mesin uji | Eng |
 | R-4 | Penghapusan route salah sasaran saat stop atau rollback | L | H | Hanya route yang tercatat di `owned_routes` yang dihapus; tulis catatan sebelum menambah route; bila route sudah tidak ada, anggap bersih; route lain tidak disentuh | Eng |
 | R-5 | Proses mati mendadak meninggalkan alamat/route atau state tidak sinkron | M | M | `RunSession` write-ahead, lock advisory, rekonsiliasi saat `run`/`reset`, penulisan atomik, tes crash-injection 100 iterasi | Eng |
 | R-6 | Perubahan prefix saat pool sudah terisi menyebabkan pemakaian ulang atau state salah | L | M | `config_fingerprint` dan penolakan perubahan field alamat saat `next_index > 0` (`pool_in_use`), plus `state_mismatch` saat load | Eng |
@@ -493,19 +494,19 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 |---|---|---|---|
 | A-1 | Rotasi manual saat ini membutuhkan 3–5 menit dan dicatat terpisah | Ukur waktu 3 rotasi manual oleh operator | Awal Fase 0 |
 | A-2 | Tunnel WireGuard sudah tersambung dan server sudah me-route prefix utama (mis. `/60`, sekaligus blok pool) kembali ke mesin klien sebelum CLI dijalankan | Konfirmasi operator dan cek tabel route sebelum `run` | Awal Fase 0 |
-| A-3 | Interface WireGuard tidak punya alamat global/ULA yang bersaing dengan alamat loopback untuk source selection, dan server meneruskan prefix pool tanpa NAT66 ke alamat lain | Uji `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 dengan WireGuard nyata; lihat Q-2 dan Q-5 | Gate Fase 0 |
+| A-3 | Alamat aktif dipasang di interface WireGuard sehingga source selection OS memilih alamat dari prefix untuk tujuan global, sementara alamat tunnel (mis. `fdab::3`) tetap dipakai untuk tujuan di subnet tunnel; server meneruskan prefix pool tanpa NAT66 ke alamat lain | Uji `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 dengan WireGuard nyata; lihat Q-2 dan Q-5 | Gate Fase 0 |
 | A-4 | Target resmi: Windows 10/11 22H2+ (amd64) dan Linux dengan iproute2 (amd64/arm64) | Konfirmasi operator; CI matrix dan pilot di mesin nyata | Sebelum Fase 1 |
 | A-5 | Satu operator admin, satu profil, satu sesi `run` per mesin | Tinjauan kebutuhan dan penggunaan pilot | Sebelum Fase 1 |
 | A-6 | Prefix routed/blok pool dari penyedia tetap selama sesi; bila berubah, operator menghentikan `run`, `reset`, lalu memperbarui config | Prosedur di README dan uji perubahan prefix | Sebelum Fase 1 |
-| A-7 | Program yang membuka koneksi keluar memakai source address selection OS tanpa binding manual ke alamat loopback | Uji koneksi nyata di Fase 0; bila tidak, buka kembali NG-2 | Gate Fase 0 |
+| A-7 | Program yang membuka koneksi keluar memakai source address selection OS tanpa binding manual, dan alamat aktif di interface WireGuard dipilih untuk tujuan global | Uji koneksi nyata di Fase 0; bila tidak, buka kembali NG-2 | Gate Fase 0 |
 
 ## 20. Pertanyaan Terbuka
 
 | ID | Pertanyaan | Owner | Dibutuhkan | Blocks |
 |---|---|---|---|---|
-| Q-1 | Apakah Windows 10/11 menerima alamat global IPv6 `/62` dan `/64` di Loopback Pseudo-Interface dan memakai alamat itu untuk koneksi keluar? Jika `/62` ditolak, apa fallback yang dipilih operator? | Operator + Eng | Sebelum Fase 1 (gate Fase 0) | FR-003, FR-004 |
-| Q-2 | Alamat apa saja yang ada di interface WireGuard target (hanya link-local, atau ada ULA/global), dan apakah source selection OS memilih alamat loopback tanpa policy routing tambahan? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007 |
-| Q-5 | Apakah server WireGuard sudah me-route prefix pool kembali ke klien dan meneruskan paket tanpa NAT66 sehingga exit IP sama dengan alamat aktif hasil rotasi? Bagaimana hasil `ping -6 -S <alamat-aktif>` dan layanan echo IPv6? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007, G-1 |
+| Q-1 | Apakah Windows 10/11 dan Linux menerima alamat global IPv6 `/62` dan `/64` di interface WireGuard dan memakai alamat itu untuk koneksi keluar? Jika `/62` ditolak, apa fallback yang dipilih operator? | Operator + Eng | Sebelum Fase 1 (gate Fase 0) | FR-003, FR-004 |
+| Q-2 | Alamat apa saja yang ada di interface WireGuard target (hanya link-local, atau ada ULA/global), dan apakah dengan memasang alamat aktif di interface WireGuard source selection OS memilih alamat dari prefix (bukan alamat ULA tunnel) untuk tujuan global tanpa policy routing tambahan? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007 |
+| Q-5 | Apakah server WireGuard sudah me-route prefix pool kembali ke klien, mengizinkan prefix tersebut di `AllowedIPs` peer klien, dan meneruskan paket tanpa NAT66 sehingga exit IP sama dengan alamat aktif hasil rotasi? Bagaimana hasil `ping -6 -S <alamat-aktif>` dan layanan echo IPv6? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007, G-1 |
 | Q-3 | Apakah dukungan resmi cukup Windows 10/11 22H2+ dan Linux dengan iproute2 (amd64/arm64), atau ada versi/distro lain yang wajib diuji? | Operator | Awal Fase 1 | NFR-006 |
 | Q-4 | Apakah Fase 2 memerlukan `run` sebagai service (systemd/Windows Service) atau cukup dijalankan manual dari terminal? | Operator | Awal Fase 2 | NG-5 |
 
@@ -530,9 +531,9 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Istilah | Makna (dipakai konsisten di UI dan kode) |
 |---|---|
 | Prefix routed | Prefix IPv6 unicast yang di-route server WireGuard ke mesin klien; disimpan sebagai field `prefix` dan sekaligus menjadi blok pool utama, mis. `2001:db8:abcd:1200::/60` |
-| Prefix length loopback | Panjang prefix yang dipasang pada alamat di loopback (`loopback_prefix_len`, mis. `/64` atau `/62`); harus lebih panjang dari prefix dan selisihnya ≤ 32 |
+| Prefix length loopback | Panjang prefix alamat aktif yang dipasang di interface WireGuard (field `loopback_prefix_len`, mis. `/64` atau `/62`); harus lebih panjang dari prefix dan selisihnya ≤ 32; nama field/flag dipertahankan untuk kompatibilitas |
 | Subnet pool | Satu blok `/loopback_prefix_len` di dalam `prefix`, diidentifikasi indeks `0..pool_size-1`; ukuran pool `2^(loopback_prefix_len - prefix_len)` (mis. `/60` ke `/64` = 16 subnet) |
-| Alamat aktif | Alamat `subnet::1/loopback_prefix_len` yang sedang terpasang di loopback |
+| Alamat aktif | Alamat `subnet::1/loopback_prefix_len` yang sedang terpasang di interface WireGuard (`E-01.interface`) |
 | `next_index` | Jumlah subnet pool yang sudah terpakai; kursor untuk alokasi berikutnya; `0` setelah `reset`; tidak naik saat `run` memakai ulang `active_address` |
 | Sesi `run` | Satu proses `wgshift run` yang memegang lock, memiliki route yang ditambahkan, dan alamat aktif |
 | Route milik sesi | Route yang berhasil ditambahkan oleh sesi `run` dan dicatat di `owned_routes`; hanya route ini yang dilepas saat stop |
@@ -549,6 +550,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.3 | Ganti nama produk dan modul menjadi `wgshift`, path data mengikuti nama baru, dan `wgshift` tanpa argumen menampilkan bantuan | Agen |
 | 2026-12-29 | 0.4 | Sederhanakan config menjadi `prefix` (blok pool, mis. `/60`) + `loopback_prefix_len` (mis. `/64`); alamat aktif dipakai ulang setelah stop sampai `rotate`/`reset`; rotasi berurutan per subnet loopback; output CLI berbahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok error; tambah prasyarat verifikasi egress/NAT66 | Agen |
 | 2026-12-29 | 0.5 | Route memakai interface tunggal dari config (`config route add/remove` tanpa `--dev`); route tidak menyimpan dev dan otomatis mengikuti perubahan `--interface`; route add mensyaratkan config/interface sudah ada | Agen |
+| 2026-12-29 | 0.6 | Alamat aktif dipasang di interface WireGuard (`E-01.interface`), bukan loopback, agar source address selection OS memilih alamat prefix untuk koneksi keluar; `RunSession` mencatat `active_address_dev` dan sesi lama tanpa field itu tetap dibersihkan dari loopback | Agen |
 
 
 

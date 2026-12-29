@@ -39,12 +39,5 @@ func CleanupStale(ctx context.Context, opts Options) (retErr error) {
 		}
 		return err
 	}
-	if sess.ActiveAddress != nil {
-		loopback, err := d.runner.LoopbackInterface()
-		if err != nil {
-			return d.interfaceError("find loopback interface", err)
-		}
-		d.loopback = loopback
-	}
 	return d.reconcileSession(ctx, sess)
 }

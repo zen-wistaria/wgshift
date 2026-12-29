@@ -233,9 +233,18 @@ func TestSession_FR004_WriteAhead(t *testing.T) {
 	if s.ActiveAddress == nil || *s.ActiveAddress != "2001:db8:abcd:1200::1/64" {
 		t.Fatalf("invalid SetActiveAddress clobbered value: %v", s.ActiveAddress)
 	}
+	if err := s.SetActiveAddressOn("2001:db8:abcd:1200::1/64", "wg0"); err != nil {
+		t.Fatalf("SetActiveAddressOn: %v", err)
+	}
+	if s.ActiveAddressDev != "wg0" {
+		t.Fatalf("ActiveAddressDev = %q, want wg0", s.ActiveAddressDev)
+	}
+	if err := s.SetActiveAddressOn("2001:db8:abcd:1200::1/64", "bad\tiface"); ErrorCode(err) != CodeInvalidState {
+		t.Fatalf("invalid SetActiveAddressOn dev err = %v, want %q", err, CodeInvalidState)
+	}
 	s.ClearActiveAddress()
-	if s.ActiveAddress != nil {
-		t.Fatalf("ClearActiveAddress left %v", s.ActiveAddress)
+	if s.ActiveAddress != nil || s.ActiveAddressDev != "" {
+		t.Fatalf("ClearActiveAddress left %v dev %q", s.ActiveAddress, s.ActiveAddressDev)
 	}
 
 	// The pre-recorded route and address persist before OS apply.

@@ -64,6 +64,7 @@ type RunSession struct {
 	StartedAt          string         `json:"started_at"`
 	State              SessionState   `json:"state"`
 	ActiveAddress      *string        `json:"active_address"`
+	ActiveAddressDev   string         `json:"active_address_dev,omitempty"`
 	OwnedRoutes        []OwnedRoute   `json:"owned_routes"`
 	LastRotationAt     string         `json:"last_rotation_at,omitempty"`
 	LastRotationReason RotationReason `json:"last_rotation_reason,omitempty"`
@@ -148,6 +149,8 @@ func (s *RunSession) RemoveOwnedRoute(dst, dev string) bool {
 }
 
 // SetActiveAddress records the address being applied or already applied.
+// Existing callers leave ActiveAddressDev empty; reconciliation treats that as
+// a legacy loopback session (FR-011).
 func (s *RunSession) SetActiveAddress(cidr string) error {
 	if !validActiveAddress(cidr) {
 		return errf(CodeInvalidState, "invalid active_address: %q", cidr)
@@ -157,9 +160,25 @@ func (s *RunSession) SetActiveAddress(cidr string) error {
 	return nil
 }
 
+// SetActiveAddressOn records the address and the interface it is applied to
+// (FR-004).
+func (s *RunSession) SetActiveAddressOn(cidr, dev string) error {
+	if !validActiveAddress(cidr) {
+		return errf(CodeInvalidState, "invalid active_address: %q", cidr)
+	}
+	if !validInterfaceName(dev) {
+		return errf(CodeInvalidState, "invalid active_address_dev: %q", dev)
+	}
+	addr := cidr
+	s.ActiveAddress = &addr
+	s.ActiveAddressDev = dev
+	return nil
+}
+
 // ClearActiveAddress clears the recorded active address.
 func (s *RunSession) ClearActiveAddress() {
 	s.ActiveAddress = nil
+	s.ActiveAddressDev = ""
 }
 
 // Validate checks all E-04 fields and owned route rules.
@@ -175,6 +194,14 @@ func (s RunSession) Validate() error {
 	}
 	if s.ActiveAddress != nil && !validActiveAddress(*s.ActiveAddress) {
 		return errf(CodeInvalidState, "invalid active_address: %q", *s.ActiveAddress)
+	}
+	if s.ActiveAddressDev != "" {
+		if s.ActiveAddress == nil {
+			return errf(CodeInvalidState, "active_address_dev present without active_address")
+		}
+		if !validInterfaceName(s.ActiveAddressDev) {
+			return errf(CodeInvalidState, "invalid active_address_dev: %q", s.ActiveAddressDev)
+		}
 	}
 	if len(s.OwnedRoutes) > MaxOwnedRoutes {
 		return errf(CodeRouteLimit, "owned_routes may contain at most %d routes", MaxOwnedRoutes)

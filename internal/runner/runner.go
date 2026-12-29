@@ -1,6 +1,6 @@
 // Package runner wraps the OS network operations required by run, rotation,
-// and cleanup: loopback IPv6 addresses and routes via iproute2 (Linux) or netsh
-// (Windows) (FR-006, NFR-004, NFR-005).
+// and cleanup: IPv6 addresses on the configured interface and routes via
+// iproute2 (Linux) or netsh (Windows) (FR-006, NFR-004, NFR-005).
 //
 // Commands are built as argument slices and executed with
 // exec.CommandContext without a shell. Inputs are validated with net/netip and
@@ -62,6 +62,7 @@ type Runner interface {
 	AddRoute(ctx context.Context, route Route) error
 	DeleteRoute(ctx context.Context, route Route) error
 	InterfaceExists(name string) (bool, error)
+	// LoopbackInterface cleans up legacy sessions without active_address_dev (FR-011).
 	LoopbackInterface() (string, error)
 }
 

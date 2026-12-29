@@ -51,16 +51,17 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	newAddr := alloc.Address
 	newStr := newAddr.String()
 	prevSession := cloneRunSession(d.session)
+	dev := d.addressInterface()
 
 	// FR-003 note: the old address is removed before the new one is attached.
-	if err := d.deleteAddress(ctx, d.loopback, oldAddr); err != nil {
+	if err := d.deleteAddress(ctx, dev, oldAddr); err != nil {
 		primary := &Error{
 			Code:    CodeCleanupFailed,
 			Message: fmt.Sprintf("detach old address %s: %v", oldStr, err),
 		}
 		return "", failed(CodeCleanupFailed, primary)
 	}
-	if err := d.session.SetActiveAddress(newStr); err != nil {
+	if err := d.session.SetActiveAddressOn(newStr, dev); err != nil {
 		primary := &Error{Code: CodeCleanupFailed, Message: err.Error()}
 		d.rollbackRotation(ctx, nil, oldAddr, prevSession, primary)
 		return "", failed(CodeCleanupFailed, primary)
@@ -73,10 +74,10 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 		d.rollbackRotation(ctx, nil, oldAddr, prevSession, primary)
 		return "", failed(CodeCleanupFailed, primary)
 	}
-	if err := d.addAddress(ctx, d.loopback, newAddr); err != nil {
+	if err := d.addAddress(ctx, dev, newAddr); err != nil {
 		primary := &Error{
 			Code:    CodeAddrAddFailed,
-			Message: fmt.Sprintf("attach new address %s on %s: %v", newStr, d.loopback, err),
+			Message: fmt.Sprintf("attach new address %s on %s: %v", newStr, dev, err),
 		}
 		d.rollbackRotation(ctx, nil, oldAddr, prevSession, primary)
 		return "", failed(CodeAddrAddFailed, primary)
@@ -128,13 +129,14 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 // errors are appended to primary so the operator sees both failures.
 func (d *Daemon) rollbackRotation(ctx context.Context, newAddr *netip.Prefix, oldAddr netip.Prefix, prev state.RunSession, primary *Error) error {
 	rollbackCtx := context.WithoutCancel(ctx)
+	dev := d.addressInterface()
 	var errs []string
 	if newAddr != nil {
-		if err := d.deleteAddress(rollbackCtx, d.loopback, *newAddr); err != nil {
+		if err := d.deleteAddress(rollbackCtx, dev, *newAddr); err != nil {
 			errs = append(errs, fmt.Sprintf("detach new address %s: %v", *newAddr, err))
 		}
 	}
-	if err := d.addAddress(rollbackCtx, d.loopback, oldAddr); err != nil {
+	if err := d.addAddress(rollbackCtx, dev, oldAddr); err != nil {
 		errs = append(errs, fmt.Sprintf("reattach old address %s: %v", oldAddr, err))
 	}
 	d.session = cloneRunSession(prev)

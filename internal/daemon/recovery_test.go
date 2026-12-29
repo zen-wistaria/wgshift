@@ -274,3 +274,41 @@ func TestRecovery_CleanupStaleExported(t *testing.T) {
 		t.Fatalf("Release: %v", err)
 	}
 }
+
+// FR-004/FR-011: stale cleanup deletes the address from the interface recorded
+// in the session, even after config interface changes.
+func TestRecovery_CleanupUsesRecordedAddressDev(t *testing.T) {
+	cfg := testConfig(testRoute("::/0"))
+	cfg.Interface = "wg1"
+	f := newFixture(t, cfg)
+	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
+	sess := state.NewRunSession(999, testNow)
+	if err := sess.SetActiveAddressOn(oldAddr, "wg0"); err != nil {
+		t.Fatalf("SetActiveAddressOn: %v", err)
+	}
+	if err := sess.AddOwnedRoute(oldRoute); err != nil {
+		t.Fatalf("AddOwnedRoute: %v", err)
+	}
+	if err := sess.Transition(state.SessionRunning); err != nil {
+		t.Fatalf("Transition: %v", err)
+	}
+	if err := state.SaveRunSession(f.sessionPath(), sess); err != nil {
+		t.Fatalf("SaveRunSession: %v", err)
+	}
+	if err := CleanupStale(context.Background(), f.options()); err != nil {
+		t.Fatalf("CleanupStale: %v", err)
+	}
+	calls := f.fake.Calls()
+	wantOps := []runner.Op{runner.OpDeleteAddress, runner.OpDeleteRoute}
+	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
+		t.Fatalf("ops = %v, want %v", got, wantOps)
+	}
+	if calls[0].Iface != "wg0" || calls[0].Addr.String() != oldAddr {
+		t.Fatalf("DeleteAddress = %+v, want wg0 %s", calls[0], oldAddr)
+	}
+	if calls[1].Route.Dev != "wg0" {
+		t.Fatalf("DeleteRoute dev = %q, want wg0", calls[1].Route.Dev)
+	}
+	f.assertNoSession()
+}

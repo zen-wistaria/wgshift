@@ -71,7 +71,6 @@ type Daemon struct {
 
 	mu        sync.Mutex
 	lock      *state.Lock
-	loopback  string
 	poolState state.PoolState
 	session   state.RunSession
 	active    netip.Prefix
@@ -187,11 +186,6 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 			Message: fmt.Sprintf("interface %s not found", d.cfg.Interface),
 		}
 	}
-	loopback, err := d.runner.LoopbackInterface()
-	if err != nil {
-		return d.interfaceError("find loopback interface", err)
-	}
-	d.loopback = loopback
 
 	ps, err := state.LoadPoolStateFor(d.statePath, d.pool)
 	if err != nil {
@@ -247,10 +241,31 @@ func (d *Daemon) interfaceError(action string, err error) error {
 	return &Error{Code: CodeInterfaceMissing, Message: fmt.Sprintf("%s: %v", action, err)}
 }
 
+// addressInterface returns the interface that carries the active address.
+// New sessions attach it to Config.Interface; legacy sessions without
+// active_address_dev attached it to loopback (FR-004, FR-011).
+func (d *Daemon) addressInterface() string {
+	if d.session.ActiveAddressDev != "" {
+		return d.session.ActiveAddressDev
+	}
+	return d.cfg.Interface
+}
+
+func (d *Daemon) sessionAddressDev(sess state.RunSession) (string, error) {
+	if sess.ActiveAddressDev != "" {
+		return sess.ActiveAddressDev, nil
+	}
+	loopback, err := d.runner.LoopbackInterface()
+	if err != nil {
+		return "", d.interfaceError("find loopback interface", err)
+	}
+	return loopback, nil
+}
+
 func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse bool) error {
 	session := state.NewRunSession(d.pid, d.now())
 	addrStr := alloc.Address.String()
-	if err := session.SetActiveAddress(addrStr); err != nil {
+	if err := session.SetActiveAddressOn(addrStr, d.cfg.Interface); err != nil {
 		return err
 	}
 	d.session = session
@@ -283,10 +298,10 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 		}
 	}
 
-	if err := d.addAddress(ctx, d.loopback, alloc.Address); err != nil {
+	if err := d.addAddress(ctx, d.cfg.Interface, alloc.Address); err != nil {
 		primary := &Error{
 			Code:    CodeAddrAddFailed,
-			Message: fmt.Sprintf("attach address %s on %s: %v", addrStr, d.loopback, err),
+			Message: fmt.Sprintf("attach address %s on %s: %v", addrStr, d.cfg.Interface, err),
 		}
 		return d.abortStartup(ctx, primary, false)
 	}
@@ -346,7 +361,7 @@ func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied
 	if addressApplied && d.session.ActiveAddress != nil {
 		addrStr := *d.session.ActiveAddress
 		p, err := netip.ParsePrefix(addrStr)
-		if err != nil || d.deleteAddress(rollbackCtx, d.loopback, p) != nil {
+		if err != nil || d.deleteAddress(rollbackCtx, d.addressInterface(), p) != nil {
 			remaining++
 		} else {
 			d.session.ClearActiveAddress()
@@ -425,7 +440,8 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 	if sess.ActiveAddress != nil {
 		addrStr := *sess.ActiveAddress
 		p, err := netip.ParsePrefix(addrStr)
-		if err != nil || d.deleteAddress(ctx, d.loopback, p) != nil {
+		dev, devErr := d.sessionAddressDev(sess)
+		if err != nil || devErr != nil || d.deleteAddress(ctx, dev, p) != nil {
 			remaining++
 		} else {
 			removedAddr = addrStr
@@ -496,7 +512,7 @@ func (d *Daemon) Stop(ctx context.Context) error {
 		p, err := netip.ParsePrefix(addrStr)
 		if err != nil {
 			remaining++
-		} else if err := d.deleteAddress(stopCtx, d.loopback, p); err != nil {
+		} else if err := d.deleteAddress(stopCtx, d.addressInterface(), p); err != nil {
 			remaining++
 		} else {
 			removedAddr = addrStr

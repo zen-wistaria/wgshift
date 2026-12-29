@@ -1,8 +1,9 @@
 # wgshift
 
 CLI native Windows/Linux untuk merotasi alamat IPv6 dari prefix yang di-route
-lewat WireGuard ke interface loopback. Prefix utama (mis. `/60`) dibagi menjadi
-subnet `/loopback-prefix` (mis. 16 subnet `/64`); setiap rotasi memakai subnet
+lewat WireGuard dan memasang alamat aktif di interface WireGuard. Prefix utama
+(mis. `/60`) dibagi menjadi subnet `/loopback-prefix` (mis. 16 subnet `/64`);
+setiap rotasi memakai subnet
 berikutnya secara berurutan, tanda terpakai disimpan persisten, dan route yang
 ditambahkan sesi `run` dilepas kembali saat sesi berhenti. Alamat aktif dipakai
 ulang saat `run` dijalankan lagi setelah stop, sampai operator menjalankan
@@ -16,10 +17,11 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 - Windows 10/11 22H2+ (amd64) atau Linux dengan iproute2 (amd64/arm64).
 - Tunnel WireGuard sudah tersambung dan server me-route prefix utama (mis.
   `/60`) kembali ke mesin klien.
-- Untuk egress IPv6 yang benar-benar memakai alamat aktif, server harus
-  meneruskan prefix tersebut tanpa NAT66 ke alamat lain, dan mesin klien harus
-  memilih alamat loopback aktif sebagai source address (lihat bagian Verifikasi
-  Egress di bawah).
+- Untuk egress IPv6 yang memakai alamat aktif, server harus me-route prefix
+  utama kembali ke klien, mengizinkannya di `AllowedIPs` peer klien, dan tidak
+  melakukan NAT66. `wgshift` memasang alamat aktif di interface WireGuard
+  sehingga source address selection OS memilih alamat dari prefix untuk tujuan
+  global (lihat bagian Verifikasi Egress di bawah).
 - Hak administrator (Windows) atau root (Linux) untuk perintah yang
   menyentuh config, state, atau jaringan. `version`, `help`, dan `status`
   (bila file data dapat dibaca) tetap bisa dijalankan tanpa hak tersebut.
@@ -53,10 +55,11 @@ GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
 ## Urutan Pemakaian
 
 Contoh memakai prefix utama `2001:db8:abcd:1200::/60` (16 subnet `/64`),
-loopback `/64`, dan interface WireGuard `wg0`. Pilih prefix utama sebagai blok
-yang di-route server ke mesin dan cukup besar untuk dibagi ke panjang prefix
-loopback. Ganti `wg0` dengan nama interface WireGuard yang sebenarnya (`ip link`
-di Linux atau `netsh interface show interface` di Windows).
+`--loopback-prefix 64` (panjang prefix alamat aktif), dan interface WireGuard
+`wg0`. Pilih prefix utama sebagai blok yang di-route server ke mesin dan cukup
+besar untuk dibagi ke panjang prefix alamat. Ganti `wg0` dengan nama interface
+WireGuard yang sebenarnya (`ip link` di Linux atau `netsh interface show
+interface` di Windows).
 
 Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 (kecuali `version`, `help`, dan `status` bila file terbaca).
@@ -93,9 +96,8 @@ harus sudah ada dan punya interface sebelum route bisa ditambahkan. Mengubah
 `--interface` otomatis membuat `config route list`, `status`, dan `run`
 berikutnya memakai interface baru untuk semua route.
 
-Catatan: dukungan alamat `/62` di Loopback Pseudo-Interface Windows masih
-menunggu hasil spike Q-1 di PRD; `/64` adalah default yang disarankan sampai
-spike dicatat.
+Catatan: dukungan alamat `/62` di interface WireGuard masih menunggu hasil
+spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
 
 ### Menjalankan sesi dan rotasi
 
@@ -112,7 +114,10 @@ sudo wgshift rotate
 ```
 
 `run` memasang route dari config lebih dulu, lalu alamat `subnet::1/<loopback>`
-pada loopback. Saat berhenti, hanya alamat aktif dan route milik sesi yang
+pada interface WireGuard (`--interface`). Karena alamat aktif berada di
+interface yang sama dengan route keluar, OS memilihnya sebagai source untuk
+tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai untuk trafik ke
+subnet tunnel. Saat berhenti, hanya alamat aktif dan route milik sesi yang
 dilepas dari OS; `next_index`, tanda terpakai, dan `active_address` di state
 dipertahankan sehingga `run` berikutnya memakai ulang alamat yang sama tanpa
 menaikkan `next_index`. Alamat baru hanya dipilih lewat `rotate` (manual atau
@@ -138,15 +143,16 @@ Prompt interaktif menerima `y` atau `yes` (tidak peka huruf besar).
 Agar alamat keluar (exit IP) sama dengan alamat aktif hasil rotasi, pastikan dua
 sisi berikut sudah benar sebelum sesi dijalankan:
 
-- **Sisi server WireGuard:** prefix utama (mis. `/60`) di-route kembali ke
-  alamat WireGuard klien, forwarding IPv6 aktif, dan tidak ada NAT66 yang
-  mengganti source address ke alamat lain. Tanyakan ke pengelola server bila
-  prefix belum di-route balik atau trafik di-NAT.
-- **Sisi klien:** alamat loopback aktif harus dipilih sebagai source address
-  untuk koneksi keluar. Interface WireGuard sebaiknya hanya memiliki alamat
-  link-local agar tidak memenangkan source address selection; bila perlu,
-  gunakan policy routing atau pemeriksaan source di luar `wgshift` (Fase 1 tidak
-  mengatur policy routing).
+- **Sisi server WireGuard:** prefix utama (mis. `/60` atau `/56`) di-route
+  kembali ke alamat WireGuard klien, prefix tersebut diizinkan di `AllowedIPs`
+  peer klien, forwarding IPv6 aktif, dan tidak ada NAT66 yang mengganti source
+  address ke alamat lain. Tanyakan ke pengelola server bila prefix belum
+  di-route balik, belum masuk `AllowedIPs`, atau trafik di-NAT.
+- **Sisi klien:** `wgshift` memasang alamat aktif di interface WireGuard
+  (`--interface`), bukan di loopback. Untuk tujuan global, source address
+  selection OS memilih alamat global dari prefix dan mengalahkan alamat ULA
+  tunnel (mis. `fdab::3`). Tidak perlu policy routing tambahan selama alamat
+  aktif terpasang di interface yang sama dengan route keluar.
 
 Uji setelah `run` atau `rotate`:
 
@@ -157,8 +163,21 @@ ping -6 -S 2001:db8:abcd:1201::1 2001:4860:4860::8888
 Ganti alamat setelah `-S` dengan alamat aktif dari `wgshift status` atau output
 `rotate`, lalu bandingkan alamat keluar dengan layanan echo IPv6. Di Windows,
 jalankan pemeriksaan yang sama dari PowerShell/cmd sebagai Administrator.
-Jika server melakukan NAT66 atau klien memilih alamat interface WireGuard,
-keluar akan memakai alamat lain meski alamat loopback sudah terpasang.
+Periksa juga alamat dan route di OS bila hasilnya tidak sesuai:
+
+```bash
+ip -6 addr show dev wg0
+ip -6 route get 2001:4860:4860::8888
+```
+
+```powershell
+netsh interface ipv6 show address "wg0"
+netsh interface ipv6 show route
+```
+
+Jika server melakukan NAT66 atau klien memilih alamat interface WireGuard lain
+(mis. ULA tunnel), keluar akan memakai alamat lain meski alamat prefix sudah
+terpasang.
 
 ### Migrasi dari Skema Lama
 
@@ -170,6 +189,9 @@ ditulis ulang. Bila `config.json` masih berisi skema pool lama: hentikan `run`,
 jalankan `wgshift reset --yes`, lalu jalankan ulang `config set` dengan prefix
 utama yang baru (blok pool sebelumnya, mis. `/60`) dan `--loopback-prefix 64`.
 Perintah route tidak perlu diubah karena tidak memakai `--dev` lagi.
+Alamat aktif kini dipasang di interface WireGuard, bukan loopback; sesi basi
+dari versi lama yang belum mencatat `active_address_dev` tetap dibersihkan dari
+loopback saat rekonsiliasi atau `reset`.
 
 ## Format Output dan Kode Keluar
 
@@ -188,7 +210,7 @@ Perintah route tidak perlu diubah karena tidak memakai `--dev` lagi.
 gofmt -l .
 go vet ./...
 go test ./...
-go test -tags=integration ./...   # butuh admin/root; mengubah loopback/route OS
+go test -tags=integration ./...   # butuh admin/root; mengubah alamat/route OS
 ```
 
 Integration test runner Linux/Windows berjalan di CI (`ubuntu-latest` dan

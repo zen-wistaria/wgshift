@@ -139,11 +139,19 @@ func cleanupStaleSession(ctx commandContext) int {
 			remaining++
 		} else {
 			rr := getRunner()
-			loopback, err := rr.LoopbackInterface()
-			if err != nil {
-				remaining++
-			} else if err := rr.DeleteAddress(cleanupCtx, loopback, addr); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				remaining++
+			dev := sess.ActiveAddressDev
+			if dev == "" {
+				// Legacy session: address was attached to loopback.
+				dev, err = rr.LoopbackInterface()
+				if err != nil {
+					remaining++
+					dev = ""
+				}
+			}
+			if dev != "" {
+				if err := rr.DeleteAddress(cleanupCtx, dev, addr); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					remaining++
+				}
 			}
 		}
 	}

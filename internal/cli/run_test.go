@@ -1,0 +1,308 @@
+package cli
+
+// T-007 / FR-003..FR-006 / FR-011: `run` CLI wiring tests.
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"wg-out-change/internal/config"
+	"wg-out-change/internal/pool"
+	"wg-out-change/internal/runner"
+	"wg-out-change/internal/state"
+)
+
+func canceledSignalContext() func(context.Context, ...os.Signal) (context.Context, context.CancelFunc) {
+	return func(context.Context, ...os.Signal) (context.Context, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ctx, func() {}
+	}
+}
+
+func TestRun_NonAdminDeniedBeforeState(t *testing.T) {
+	dir := t.TempDir()
+	res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+		isAdmin: func() bool { return false },
+		now:     fixedNow,
+		newRunner: func() runner.Runner {
+			t.Fatal("runner must not be created for non-admin")
+			return nil
+		},
+	})
+	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
+		!strings.Contains(res.stderr, "saran:") {
+		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+	}
+	if res.stdout != "" {
+		t.Errorf("stdout = %q, want empty", res.stdout)
+	}
+	assertTreeUnchanged(t, dir, map[string]string{})
+}
+
+func TestRun_PreflightErrors(t *testing.T) {
+	t.Run("usage error", func(t *testing.T) {
+		dir := t.TempDir()
+		res := invokeWithOpts([]string{"run", "extra", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true },
+			now:     fixedNow,
+			newRunner: func() runner.Runner {
+				t.Fatal("runner must not be created on usage error")
+				return nil
+			},
+		})
+		if res.code != 2 || !strings.Contains(res.stderr, "error[invalid_config]:") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+	})
+
+	t.Run("config missing", func(t *testing.T) {
+		dir := t.TempDir()
+		res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true },
+			now:     fixedNow,
+			newRunner: func() runner.Runner {
+				t.Fatal("runner must not be created without config")
+				return nil
+			},
+		})
+		if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
+			!strings.Contains(res.stderr, "config set") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+		assertTreeUnchanged(t, dir, map[string]string{})
+	})
+
+	t.Run("state mismatch", func(t *testing.T) {
+		dir := t.TempDir()
+		cfg := baseConfig()
+		saveConfig(t, dir, cfg)
+		other, err := pool.New("2001:db8:abcd:1200::/56", 64, 64)
+		if err != nil {
+			t.Fatalf("pool.New other: %v", err)
+		}
+		ps := state.NewPoolState(other.Fingerprint(), cliTime)
+		ps.NextIndex = 1
+		if err := state.SavePoolState(state.StatePath(dir), ps); err != nil {
+			t.Fatalf("SavePoolState: %v", err)
+		}
+		before := snapshotTree(t, dir)
+		res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true },
+			now:     fixedNow,
+			newRunner: func() runner.Runner {
+				t.Fatal("runner must not be created on state mismatch")
+				return nil
+			},
+		})
+		if res.code != 1 || !strings.Contains(res.stderr, "error[state_mismatch]:") ||
+			!strings.Contains(res.stderr, "saran:") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+		assertTreeUnchanged(t, dir, before)
+	})
+
+	t.Run("invalid state", func(t *testing.T) {
+		dir := t.TempDir()
+		saveConfig(t, dir, baseConfig())
+		if err := os.WriteFile(state.StatePath(dir), []byte("{"), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true },
+			now:     fixedNow,
+			newRunner: func() runner.Runner {
+				t.Fatal("runner must not be created on invalid state")
+				return nil
+			},
+		})
+		if res.code != 1 || !strings.Contains(res.stderr, "error[invalid_state]:") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+	})
+}
+
+func TestRun_InterfaceMissingAndPrivilege(t *testing.T) {
+	t.Run("interface missing", func(t *testing.T) {
+		dir := t.TempDir()
+		saveConfig(t, dir, baseConfig())
+		fake := &runner.Fake{Interfaces: map[string]bool{"wg0": false}}
+		res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true },
+			now:     fixedNow,
+			newRunner: func() runner.Runner {
+				return fake
+			},
+			checkPrivilege: func() error {
+				return nil
+			},
+		})
+		if res.code != 1 || !strings.Contains(res.stderr, "error[interface_missing]:") ||
+			!strings.Contains(res.stderr, "saran:") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+		if res.stdout != "" {
+			t.Errorf("stdout = %q, want empty", res.stdout)
+		}
+		for _, path := range []string{state.SessionPath(dir), state.StatePath(dir), state.LockPath(dir)} {
+			if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s exists after interface_missing: %v", filepath.Base(path), err)
+			}
+		}
+		calls := fake.Calls()
+		if len(calls) != 1 || calls[0].Op != runner.OpInterfaceExists || calls[0].Iface != "wg0" {
+			t.Errorf("runner calls = %+v, want single InterfaceExists(wg0)", calls)
+		}
+	})
+
+	t.Run("runner privilege denied", func(t *testing.T) {
+		dir := t.TempDir()
+		saveConfig(t, dir, baseConfig())
+		fake := &runner.Fake{}
+		res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true },
+			now:     fixedNow,
+			newRunner: func() runner.Runner {
+				return fake
+			},
+			checkPrivilege: func() error {
+				return &runner.Error{Code: runner.CodePermissionDenied, Message: "butuh hak administrator"}
+			},
+		})
+		if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") {
+			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+		}
+		if _, err := os.Stat(state.LockPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("lock created before privilege check: %v", err)
+		}
+		if calls := fake.Calls(); len(calls) != 0 {
+			t.Errorf("runner calls = %+v, want none before privilege check", calls)
+		}
+	})
+}
+
+func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
+	dir := t.TempDir()
+	cfg := baseConfig(config.RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::1", Metric: 100})
+	saveConfig(t, dir, cfg)
+	fake := &runner.Fake{}
+	privilegeChecked := false
+	res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+		isAdmin: func() bool { return true },
+		now:     fixedNow,
+		newRunner: func() runner.Runner {
+			return fake
+		},
+		checkPrivilege: func() error {
+			privilegeChecked = true
+			return nil
+		},
+		signalContext: canceledSignalContext(),
+	})
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+	}
+	if !privilegeChecked {
+		t.Error("checkPrivilege was not called")
+	}
+	if strings.ContainsRune(res.stdout, '\x1b') {
+		t.Errorf("stdout contains ANSI escape: %q", res.stdout)
+	}
+	for _, want := range []string{
+		"time=2026-12-29T10:15:30Z level=INFO event=session_started",
+		"prefix=2001:db8:abcd:1200::/56",
+		"event=session_ready",
+		"active_address=2001:db8:abcd:1200::1/64",
+		"used_count=1",
+		"pool_size=16",
+		"event=cleanup_completed",
+		"removed_address=2001:db8:abcd:1200::1/64",
+	} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("stdout missing %q:\n%s", want, res.stdout)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(res.stdout), "\n") {
+		if !strings.HasPrefix(line, "time=") || !strings.Contains(line, " level=") || !strings.Contains(line, " event=") {
+			t.Errorf("event line not in DESIGN §9 format: %q", line)
+		}
+	}
+	ps, err := state.LoadPoolState(state.StatePath(dir))
+	if err != nil {
+		t.Fatalf("LoadPoolState: %v", err)
+	}
+	if ps.NextIndex != 1 {
+		t.Errorf("next_index = %d, want 1 (preserved after clean stop)", ps.NextIndex)
+	}
+	if ps.ActiveAddress != nil {
+		t.Errorf("active_address = %q, want nil after clean stop", *ps.ActiveAddress)
+	}
+	if _, err := os.Stat(state.SessionPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("session file exists after clean stop: %v", err)
+	}
+	held, err := state.NewLock(state.LockPath(dir)).Held()
+	if err != nil || held {
+		t.Errorf("lock held after clean stop = (%v, %v), want (false, nil)", held, err)
+	}
+	var ops []runner.Op
+	for _, call := range fake.Calls() {
+		ops = append(ops, call.Op)
+	}
+	for _, want := range []runner.Op{runner.OpAddRoute, runner.OpAddAddress, runner.OpDeleteAddress, runner.OpDeleteRoute} {
+		found := false
+		for _, op := range ops {
+			if op == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("fake ops missing %s: %v", want, ops)
+		}
+	}
+}
+
+func TestRun_DaemonErrorMapped(t *testing.T) {
+	dir := t.TempDir()
+	saveConfig(t, dir, baseConfig(config.RouteConfig{Dst: "::/0", Dev: "wg0"}))
+	fake := &runner.Fake{AddRouteErr: errors.New("route sudah ada")}
+	res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+		isAdmin: func() bool { return true },
+		now:     fixedNow,
+		newRunner: func() runner.Runner {
+			return fake
+		},
+		checkPrivilege: func() error { return nil },
+		signalContext:  canceledSignalContext(),
+	})
+	if res.code != 1 || !strings.Contains(res.stderr, "error[route_add_failed]:") ||
+		!strings.Contains(res.stderr, "saran:") {
+		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "event=session_started") {
+		t.Errorf("stdout missing session_started event: %q", res.stdout)
+	}
+	if _, err := os.Stat(state.SessionPath(dir)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("session file left behind after failed startup: %v", err)
+	}
+}
+
+func TestRun_ConfigMissingDoesNotCreateDataDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
+		isAdmin: func() bool { return true },
+		now:     fixedNow,
+	})
+	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
+		!strings.Contains(res.stderr, "saran:") {
+		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("data dir created before config load: %v", err)
+	}
+}

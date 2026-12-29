@@ -371,10 +371,10 @@ func TestRotateOutput_T002_FR008(t *testing.T) {
 		if buf.Len() != 0 {
 			t.Errorf("non-TTY wait line = %q, want empty", buf.String())
 		}
-		if err := WriteRotateResult(&buf, "2001:db8:abcd:1210::1/64", 2, 16); err != nil {
+		if err := WriteRotateResult(&buf, "2001:db8:abcd:1210::1/64", 2, 16, 2); err != nil {
 			t.Fatalf("WriteRotateResult error: %v", err)
 		}
-		want := "Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16)\n"
+		want := "Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)\n"
 		if got := buf.String(); got != want {
 			t.Errorf("rotate result = %q, want %q", got, want)
 		}

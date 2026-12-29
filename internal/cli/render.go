@@ -359,8 +359,8 @@ func WriteRotateWait(w io.Writer, style Style) error {
 	return err
 }
 
-// WriteRotateResult writes the rotate success line.
-func WriteRotateResult(w io.Writer, address string, used, total int) error {
-	_, err := fmt.Fprintf(w, "Rotasi selesai: %s (terpakai %d/%d)\n", address, used, total)
+// WriteRotateResult writes the rotate success line (DESIGN.md §10 S-03).
+func WriteRotateResult(w io.Writer, address string, used, total int, nextIndex uint64) error {
+	_, err := fmt.Fprintf(w, "Rotasi selesai: %s (terpakai %d/%d, next_index=%d)\n", address, used, total, nextIndex)
 	return err
 }

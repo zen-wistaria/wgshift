@@ -1,0 +1,159 @@
+package cli
+
+// T-103 / FR-006 / FR-009 / API-08: read-only `status` command (DESIGN.md §10 S-04).
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"strconv"
+
+	"wg-out-change/internal/config"
+	"wg-out-change/internal/pool"
+	"wg-out-change/internal/state"
+)
+
+func statusCommand(args []string, ctx commandContext) int {
+	flags := flag.NewFlagSet("status", flag.ContinueOnError)
+	if err := parseFlags(flags, args); err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
+			`perintah "status" tidak menerima argumen`)
+	}
+	cfg, err := config.Load(ctx.configPath())
+	if err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	if err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	ps, err := state.LoadPoolStateFor(ctx.statePath(), p)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			ps = state.NewPoolState(p.Fingerprint(), ctx.now())
+		} else {
+			return renderReadError(ctx.stderr, err, "state")
+		}
+	}
+	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
+	if err != nil {
+		return renderReadError(ctx.stderr, err, "lock sesi")
+	}
+	var session *state.RunSession
+	sess, err := state.LoadRunSession(state.SessionPath(ctx.dataDir))
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			return renderReadError(ctx.stderr, err, "session")
+		}
+	} else {
+		session = &sess
+	}
+
+	statusName := "stopped"
+	pid := ""
+	active := ""
+	recovery := "none"
+	// Route owner: a live or stale session owns its recorded routes ("sesi");
+	// once stopped, no session owns anything, so configured routes are "config".
+	var routes [][]string
+	switch {
+	case held:
+		statusName = "running"
+		if session != nil {
+			pid = strconv.Itoa(session.PID)
+			active = derefAddress(session.ActiveAddress)
+			routes = ownedRouteRows(session.OwnedRoutes, "sesi")
+		} else {
+			routes = configRouteRows(cfg.Routes)
+		}
+		if active == "" {
+			active = derefAddress(ps.ActiveAddress)
+		}
+	case session != nil:
+		statusName = "recovery_needed"
+		recovery = "needed"
+		pid = strconv.Itoa(session.PID)
+		active = derefAddress(session.ActiveAddress)
+		if active == "" {
+			active = derefAddress(ps.ActiveAddress)
+		}
+		routes = ownedRouteRows(session.OwnedRoutes, "sesi")
+	default:
+		routes = configRouteRows(cfg.Routes)
+	}
+
+	configRows := []SummaryRow{
+		{Label: "prefix", Value: cfg.Prefix},
+		{Label: "pool", Value: fmt.Sprintf("/%d (%d subnet)", cfg.PoolPrefixLen, p.Size())},
+		{Label: "loopback prefix", Value: fmt.Sprintf("/%d", cfg.LoopbackPrefixLen)},
+		{Label: "interface", Value: cfg.Interface},
+		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
+	}
+	sessionRows := []SummaryRow{
+		{Label: "state", Value: statusName},
+		{Label: "pid", Value: pid},
+		{Label: "active", Value: active},
+		{Label: "pool used", Value: fmt.Sprintf("%d/%d", ps.NextIndex, p.Size())},
+		{Label: "recovery", Value: recovery},
+	}
+	if err := writeStatus(ctx.stdout, configRows, sessionRows, routes); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func derefAddress(addr *string) string {
+	if addr == nil {
+		return ""
+	}
+	return *addr
+}
+
+func ownedRouteRows(routes []state.OwnedRoute, owner string) [][]string {
+	rows := make([][]string, 0, len(routes))
+	for _, r := range routes {
+		metric := ""
+		if r.Metric > 0 {
+			metric = strconv.Itoa(r.Metric)
+		}
+		rows = append(rows, []string{r.Dst, r.Dev, r.Via, metric, owner})
+	}
+	return rows
+}
+
+func configRouteRows(routes []config.RouteConfig) [][]string {
+	owned := make([]state.OwnedRoute, 0, len(routes))
+	for _, r := range routes {
+		owned = append(owned, state.OwnedRoute{Dst: r.Dst, Dev: r.Dev, Via: r.Via, Metric: r.Metric})
+	}
+	return ownedRouteRows(owned, "config")
+}
+
+var statusRouteColumns = []TableColumn{
+	{Header: "dst"},
+	{Header: "dev"},
+	{Header: "via"},
+	{Header: "metric", Right: true},
+	{Header: "owner"},
+}
+
+func writeStatus(w io.Writer, configRows, sessionRows []SummaryRow, routes [][]string) error {
+	if _, err := fmt.Fprintln(w, "Config"); err != nil {
+		return err
+	}
+	if err := WriteSummary(w, configRows); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(w, "\nSession"); err != nil {
+		return err
+	}
+	if err := WriteSummary(w, sessionRows); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(w, "\nRoutes"); err != nil {
+		return err
+	}
+	return WriteTable(w, statusRouteColumns, routes, 0)
+}

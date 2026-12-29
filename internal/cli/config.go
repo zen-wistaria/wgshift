@@ -308,7 +308,7 @@ func permissionDenied(stderr io.Writer) int {
 func writeCLIError(stderr io.Writer, code, message, hint string) int {
 	_ = WriteError(stderr, DetectStyle(stderr), code, message, hint)
 	switch code {
-	case config.CodeInvalidConfig, config.CodeInvalidRoute, "unknown_command":
+	case config.CodeInvalidConfig, config.CodeInvalidRoute, "unknown_command", "confirmation_required":
 		return 2
 	default:
 		return 1
@@ -353,6 +353,32 @@ func configErrorHint(code string) string {
 		return `contoh: wg-out-change config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`
 	case config.CodeInvalidConfig:
 		return `contoh: wg-out-change config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m`
+	case "state_mismatch":
+		return `jalankan "wg-out-change reset" untuk menyelaraskan state pool dengan config`
+	case "invalid_state":
+		return `periksa file state/session di direktori data, lalu jalankan "wg-out-change reset" bila perlu`
+	case "run_active":
+		return `hentikan sesi run (Ctrl+C atau SIGTERM) lalu jalankan ulang perintah ini`
+	case "not_running":
+		return `jalankan "wg-out-change run" lebih dulu`
+	case "shutting_down":
+		return `tunggu sesi run selesai berhenti lalu coba lagi`
+	case "rotate_in_progress":
+		return `tunggu permintaan rotate sebelumnya selesai lalu coba lagi`
+	case "pool_exhausted":
+		return `hentikan run lalu jalankan "wg-out-change reset"`
+	case "confirmation_required":
+		return `jalankan "wg-out-change reset --yes" untuk melanjutkan tanpa prompt`
+	case "interface_missing":
+		return `periksa nama interface dengan "wg-out-change config set --interface <nama>"`
+	case "route_add_failed":
+		return `periksa route yang sudah ada di tabel route OS lalu coba lagi`
+	case "addr_add_failed":
+		return `periksa alamat loopback di OS lalu coba lagi`
+	case "cleanup_failed":
+		return `periksa alamat/route yang tersisa di OS lalu jalankan ulang perintah ini`
+	case "timeout":
+		return `periksa sesi run lalu coba lagi`
 	default:
 		return ""
 	}

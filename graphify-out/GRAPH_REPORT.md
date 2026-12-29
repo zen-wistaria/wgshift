@@ -1,17 +1,17 @@
 # Graph Report - wg-out-change  (2026-12-30)
 
 ## Corpus Check
-- 95 files · ~86,098 words
+- 95 files · ~86,243 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .syso 1)
 
 ## Summary
-- 980 nodes · 4186 edges · 40 communities (27 shown, 13 thin omitted)
-- Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 875 edges (avg confidence: 0.85)
+- 980 nodes · 4183 edges · 40 communities (27 shown, 13 thin omitted)
+- Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 874 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c50426dc`
+- Built from commit: `633beb6d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -65,8 +65,8 @@
 5. `testRoute()` - 44 edges
 6. `ConfigPath()` - 34 edges
 7. `saveConfig()` - 33 edges
-8. `writeCLIError()` - 31 edges
-9. `baseConfig()` - 31 edges
+8. `baseConfig()` - 31 edges
+9. `writeCLIError()` - 31 edges
 10. `fixture` - 30 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -121,7 +121,7 @@ Nodes (3): TestFakeRunner_BlockHost_FR012(), New(), New()
 
 ### Community 11 - "daemon_test.go"
 Cohesion: 0.10
-Nodes (19): main(), openCodeStats, openCodeTokens, tokenResult, configureDetached(), configureDetached(), Run(), TestDispatchVersionAndHelp() (+11 more)
+Nodes (18): main(), openCodeStats, openCodeTokens, tokenResult, configureDetached(), configureDetached(), Run(), openCodeTokenUsage() (+10 more)
 
 ### Community 12 - "newFixture"
 Cohesion: 0.09
@@ -129,7 +129,7 @@ Nodes (76): tokenStub, controlClaimPath(), TestControl_FR015_StopRequest(), Test
 
 ### Community 13 - "testing.T"
 Cohesion: 0.06
-Nodes (97): TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor() (+89 more)
+Nodes (98): TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor() (+90 more)
 
 ### Community 14 - "cli/config.go"
 Cohesion: 0.06

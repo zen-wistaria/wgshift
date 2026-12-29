@@ -12,10 +12,10 @@ import (
 	"io/fs"
 	"net/netip"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/pool"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 const codeConfirmationRequired = "confirmation_required"
@@ -29,7 +29,7 @@ func resetCommand(args []string, ctx commandContext) int {
 	flags.BoolVar(&yes, "yes", false, "")
 	if err := parseFlags(flags, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`gunakan "wg-out-change reset [--yes]"`)
+			`gunakan "wgshift reset [--yes]"`)
 	}
 	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
 	if err != nil {

@@ -7,8 +7,8 @@ import (
 	"io/fs"
 	"testing"
 
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 // FR-011 AC2: crash after the new address was attached and recorded in the

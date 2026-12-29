@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"wg-out-change/internal/state"
+	"wgshift/internal/state"
 )
 
 // ConfigVersion is the E-01 Config schema version.
@@ -64,7 +64,7 @@ func ConfigPath(dataDir string) string {
 }
 
 // DefaultDataDir returns the platform data directory (PRD §9): Linux
-// /var/lib/wg-out-change, Windows %ProgramData%\wg-out-change.
+// /var/lib/wgshift, Windows %ProgramData%\wgshift.
 func DefaultDataDir() string {
 	return defaultDataDirFor(runtime.GOOS, os.Getenv)
 }
@@ -75,9 +75,9 @@ func defaultDataDirFor(goos string, getenv func(string) string) string {
 		if root == "" {
 			root = `C:\ProgramData`
 		}
-		return filepath.Join(root, "wg-out-change")
+		return filepath.Join(root, "wgshift")
 	}
-	return "/var/lib/wg-out-change"
+	return "/var/lib/wgshift"
 }
 
 // Load reads and validates config.json. Missing files return

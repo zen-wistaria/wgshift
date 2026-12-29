@@ -63,7 +63,7 @@ jobs:
         run: |
           for target in windows/amd64 linux/amd64 linux/arm64; do
             GOOS="${target%/*}" GOARCH="${target#*/}" \
-              go build -o "$RUNNER_TEMP/wg-out-change-${target%/*}-${target#*/}" ./cmd/wg-out-change
+              go build -o "$RUNNER_TEMP/wgshift-${target%/*}-${target#*/}" ./cmd/wgshift
           done
       - name: Vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

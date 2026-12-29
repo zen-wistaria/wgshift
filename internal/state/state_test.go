@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/pool"
+	"wgshift/internal/pool"
 )
 
 var testNow = time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)

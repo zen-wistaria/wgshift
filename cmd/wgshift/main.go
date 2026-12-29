@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"wg-out-change/internal/cli"
+	"wgshift/internal/cli"
 )
 
 func main() {

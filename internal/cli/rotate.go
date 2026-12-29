@@ -10,10 +10,10 @@ import (
 	"os"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/daemon"
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/daemon"
+	"wgshift/internal/pool"
+	"wgshift/internal/state"
 )
 
 const codeTimeout = "timeout"

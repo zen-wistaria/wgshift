@@ -1,17 +1,17 @@
 # Graph Report - wg-out-change  (2026-12-29)
 
 ## Corpus Check
-- 69 files · ~63,370 words
+- 69 files · ~63,412 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 793 nodes · 3409 edges · 25 communities (15 shown, 10 thin omitted)
-- Extraction: 78% EXTRACTED · 22% INFERRED · 0% AMBIGUOUS · INFERRED: 734 edges (avg confidence: 0.85)
+- 793 nodes · 3225 edges · 29 communities (19 shown, 10 thin omitted)
+- Extraction: 80% EXTRACTED · 20% INFERRED · 0% AMBIGUOUS · INFERRED: 657 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3d2e0610`
+- Built from commit: `e6a4c74b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -35,12 +35,16 @@
 - config/config_test.go
 - steps
 - wg-out-change
+- config/errors.go
+- time.Time
 - Error
 - Error
-- Error
-- Error
-- Error
-- wg-out-change
+- FormatTime
+- RunSession
+- state/control.go
+- Lock
+- writeFileAtomic
+- wgshift
 
 ## God Nodes (most connected - your core abstractions)
 1. `Daemon` - 42 edges
@@ -58,7 +62,7 @@
 - `Path data (Linux /var/lib, Windows ProgramData, flag --data-dir)` --semantically_similar_to--> `Direktori data (/var/lib, %ProgramData%, --data-dir)`  [INFERRED] [semantically similar]
   AGENTS.md → docs/product/PRD.md
 - `main()` --calls--> `Run()`  [EXTRACTED]
-  cmd/wg-out-change/main.go → internal/cli/cli.go
+  cmd/wgshift/main.go → internal/cli/cli.go
 - `Aturan Output CLI (gaya terminal, warna token, status berlabel)` --conceptually_related_to--> `Aturan mode warna (TTY, NO_COLOR, TERM bukan dumb)`  [INFERRED]
   AGENTS.md → docs/product/DESIGN.md
 - `Aturan Output CLI (gaya terminal, warna token, status berlabel)` --conceptually_related_to--> `Prompt konfirmasi reset [y/N]`  [INFERRED]
@@ -74,7 +78,7 @@
 - **Alur setup config, run, dan rotasi sesi** — docs_product_prd_fr_001, docs_product_prd_fr_002, docs_product_prd_fr_004, docs_product_prd_fr_007, docs_product_prd_fr_008 [EXTRACTED 1.00]
 - **Sistem gaya output terminal, blok error, dan QA visual** — docs_product_design_style_terminal, docs_product_design_color_rules, docs_product_design_error_block, agents_cli_output_rules, docs_product_design_cli_visual_qa [INFERRED 0.85]
 
-## Communities (25 total, 10 thin omitted)
+## Communities (29 total, 10 thin omitted)
 
 ### Community 0 - "Agent Guide & Conventions"
 Cohesion: 0.12
@@ -101,32 +105,32 @@ Cohesion: 0.29
 Nodes (7): API-08 status, FR-009 Status sesi dan pool, FR-011 Rekonsiliasi sesi basi, NFR-003 Pemulihan sesi basi, R-5 Proses mati mendadak meninggalkan state tidak sinkron, Rekonsiliasi sesi basi, S-04 Status
 
 ### Community 10 - "Daemon"
-Cohesion: 0.05
-Nodes (60): controlResult, Daemon, routeFromOwned(), readRotateResponse(), assertControlClean(), rotateErrorResponse(), rotateOKResponse(), serveRotate() (+52 more)
+Cohesion: 0.16
+Nodes (8): Daemon, persistedError(), alreadyAbsent(), cloneRunSession(), runnerRouteFromOwned(), DeleteRunSession(), SaveRunSession(), TestSession_Delete()
 
 ### Community 11 - "daemon_test.go"
-Cohesion: 0.17
+Cohesion: 0.16
 Nodes (9): checkEuid(), CheckPrivilege(), TestIPRunner_RejectsUnsafeInputBeforeExec_T005(), TestPrivilege_NonAdminDenied(), checkElevated(), CheckPrivilege(), TestPrivilegeWindows_T006(), ErrorCode() (+1 more)
 
 ### Community 12 - "newFixture"
-Cohesion: 0.06
-Nodes (69): EmitFunc, fakeClock, fakeTimer, Field, fixture, Level, Options, recordedEvent (+61 more)
+Cohesion: 0.12
+Nodes (54): RouteConfig, Options, controlClaimPath(), TestControl_FR008_MalformedOversizedRejected(), TestControl_FR008_PoolExhaustedResponse(), TestControl_FR008_RotateInProgressRejected(), TestControl_FR008_RotateRepeated(), TestControl_FR008_ShuttingDownAndCleanup() (+46 more)
 
 ### Community 13 - "testing.T"
-Cohesion: 0.08
-Nodes (75): acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor(), saveConfig(), savePoolState() (+67 more)
+Cohesion: 0.09
+Nodes (76): acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor(), saveConfig(), savePoolState() (+68 more)
 
 ### Community 14 - "cli/config.go"
-Cohesion: 0.07
-Nodes (72): commandContext, EventField, Level, runOptions, Style, SummaryRow, TableColumn, Token (+64 more)
+Cohesion: 0.06
+Nodes (74): commandContext, EventField, Level, runOptions, Style, SummaryRow, TableColumn, Token (+66 more)
 
 ### Community 15 - "context.Context"
-Cohesion: 0.07
-Nodes (45): ctxSpyRunner, alreadyAbsent(), TestFakeRunner_ConcurrentCalls_T005(), TestFakeRunner_ConfiguredErrors_T005(), TestFakeRunner_ErrFuncPerCall_T005(), TestFakeRunner_InterfacesAndLoopbackOverride_T005(), TestFakeRunner_RecordsAndErrors_T005(), New() (+37 more)
+Cohesion: 0.06
+Nodes (44): ctxSpyRunner, errf(), TestFakeRunner_ConcurrentCalls_T005(), TestFakeRunner_ConfiguredErrors_T005(), TestFakeRunner_ErrFuncPerCall_T005(), TestFakeRunner_InterfacesAndLoopbackOverride_T005(), TestFakeRunner_RecordsAndErrors_T005(), New() (+36 more)
 
 ### Community 16 - "config/config_test.go"
 Cohesion: 0.09
-Nodes (67): cliRun, Config, RouteConfig, SetInput, baseSetArgs(), mustConfig(), runCLI(), snapshotFile() (+59 more)
+Nodes (63): cliRun, Config, SetInput, baseSetArgs(), mustConfig(), runCLI(), snapshotFile(), TestCLI_DataDirAnywhere() (+55 more)
 
 ### Community 17 - "steps"
 Cohesion: 0.09
@@ -136,24 +140,40 @@ Nodes (29): runs-on, steps, runs-on, steps, strategy, jobs, build, integration (
 Cohesion: 0.18
 Nodes (10): Build, Format Output dan Kode Keluar, Linux, Menjalankan sesi dan rotasi, Pengujian, Prasyarat, Status dan reset, Urutan Pemakaian (+2 more)
 
+### Community 20 - "time.Time"
+Cohesion: 0.09
+Nodes (15): EmitFunc, fakeClock, fakeTimer, Field, fixture, Level, recordedEvent, serveHarness (+7 more)
+
+### Community 23 - "FormatTime"
+Cohesion: 0.22
+Nodes (10): TestControl_E05_Validation(), ErrorCode(), NewRunSession(), testSession(), TestSession_E04_RoundTrip(), TestSession_E04_Transitions(), TestSession_E04_Validation(), TestSession_FR004_WriteAhead() (+2 more)
+
+### Community 24 - "RunSession"
+Cohesion: 0.13
+Nodes (17): routeFromOwned(), ownedRouteFromConfig(), readJSONFile(), validateControlCommon(), validControlID(), errf(), LoadRunSession(), validRotationReason() (+9 more)
+
+### Community 25 - "state/control.go"
+Cohesion: 0.22
+Nodes (20): controlResult, readRotateResponse(), rotateErrorResponse(), rotateOKResponse(), serveRotate(), writeControlResponseRetry(), MatchControlID(), NewControlID() (+12 more)
+
 ## Knowledge Gaps
-- **45 isolated node(s):** `wg-out-change`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)`, `Struktur Proyek (cmd, internal/cli, config, pool, state, runner, daemon)`, `Pinned Stack (Go 1.27.5, netip, JSON, os/exec, flock, x/sys)` (+40 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 95 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **45 isolated node(s):** `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)`, `Struktur Proyek (cmd, internal/cli, config, pool, state, runner, daemon)`, `Pinned Stack (Go 1.27.5, netip, JSON, os/exec, flock, x/sys)` (+40 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 101 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Daemon` connect `Daemon` to `daemon_test.go`, `newFixture`, `testing.T`, `context.Context`, `config/config_test.go`?**
-  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Why does `Daemon` connect `Daemon` to `daemon_test.go`, `newFixture`, `testing.T`, `context.Context`, `config/config_test.go`, `time.Time`, `RunSession`, `state/control.go`, `Lock`?**
+  _High betweenness centrality (0.043) - this node is a cross-community bridge._
 - **Are the 15 inferred relationships involving `newFixture()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
   _`newFixture()` has 15 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `wg-out-change`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)` to the rest of the system?**
+- **What connects `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Agent Guide & Conventions` be split into smaller, more focused modules?**
   _Cohesion score 0.12 - nodes in this community are weakly interconnected._
-- **Why does `fixture` connect `newFixture` to `daemon_test.go`, `testing.T`, `cli/config.go`, `context.Context`, `config/config_test.go`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
+- **Why does `fixture` connect `time.Time` to `daemon_test.go`, `newFixture`, `testing.T`, `cli/config.go`, `context.Context`, `config/config_test.go`?**
+  _High betweenness centrality (0.035) - this node is a cross-community bridge._
 - **Are the 34 inferred relationships involving `invokeWithOpts()` (e.g. with `runWith()` and `TestReset_CorruptStateOrSession()`) actually correct?**
   _`invokeWithOpts()` has 34 INFERRED edges - model-reasoned connections that need verification._
 - **Should `State, Data & Control Channel` be split into smaller, more focused modules?**

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/state"
+	"wgshift/internal/pool"
+	"wgshift/internal/state"
 )
 
 // Rotate performs one safe rotation for the active session (FR-003, FR-007,

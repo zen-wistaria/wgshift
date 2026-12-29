@@ -1,4 +1,4 @@
-# wg-out-change — Design System & Spesifikasi Output CLI
+# wgshift — Design System & Spesifikasi Output CLI
 
 | Field | Nilai |
 |---|---|
@@ -7,7 +7,7 @@
 | Modes | Gelap utama, terang didukung, plus mode polos tanpa warna |
 | Density | compact |
 | Platform & output | CLI native Go (Windows/Linux); tanpa Flutter, iOS, Android, atau Expo; output teks stdout/stderr dengan ANSI opsional |
-| Linked PRD | [PRD.md](PRD.md) v0.2 |
+| Linked PRD | [PRD.md](PRD.md) v0.3 |
 
 ## 1. Tesis Desain
 
@@ -87,7 +87,7 @@ Aturan:
 Bentuk aplikasi adalah pemanggilan perintah, bukan layar penuh. Pohon navigasi:
 
 ```
-wg-out-change
+wgshift
 +-- config set | show | route add | remove | list
 +-- run
 +-- rotate
@@ -101,8 +101,8 @@ Navigasi keyboard: `Ctrl+C` menghentikan `run`; `y`/`n` hanya pada prompt `reset
 Kerangka output `run` dan `status`:
 
 ```
-$ wg-out-change status
-wg-out-change status
+$ wgshift status
+wgshift status
 
 Config
   prefix            2001:db8:abcd:1200::/56
@@ -143,7 +143,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 
 ### Blok Bantuan & Penggunaan
 - Anatomi: satu baris ringkasan, bagian `Pemakaian:`, daftar flag, 1–3 contoh, bagian `Kode keluar:`.
-- States: normal; flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]`, exit 2).
+- States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/56`, bukan penanda sudut; tidak ada warna di blok bantuan.
 
 ### Baris Event `run`
@@ -159,7 +159,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 
 ### Blok Error
 - Anatomi: baris pertama `error[kode]: pesan` di stderr; baris kedua opsional `saran: langkah perbaikan`; exit code 0/1/2.
-- Contoh: `error[pool_exhausted]: semua 16 subnet pool sudah terpakai` lalu `saran: hentikan run lalu jalankan "wg-out-change reset"`.
+- Contoh: `error[pool_exhausted]: semua 16 subnet pool sudah terpakai` lalu `saran: hentikan run lalu jalankan "wgshift reset"`.
 - States: validasi (exit 2), operasional (exit 1), izin (exit 1), timeout (exit 1), konflik (`run_active`, `rotate_in_progress`; exit 1).
 - Aturan: tanpa stack trace; kode error selalu sama dengan PRD §10; warna destructive hanya pada awalan `error`, bukan seluruh paragraf.
 
@@ -183,8 +183,8 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 - **Tujuan / aksi utama:** operator mengisi profil dan route persisten; `config show` menampilkan nilai tersimpan.
 - **Tata letak:**
 ```
-$ wg-out-change config show
-Config: /var/lib/wg-out-change/config.json
+$ wgshift config show
+Config: /var/lib/wgshift/config.json
 
   prefix            2001:db8:abcd:1200::/56
   pool prefix       /60
@@ -193,7 +193,7 @@ Config: /var/lib/wg-out-change/config.json
   interval          10m0s
   routes            1
 
-$ wg-out-change config route list
+$ wgshift config route list
 DST              DEV   VIA         METRIC  OWNER
 ::/0             wg0   fe80::1     100     config
 ```
@@ -208,7 +208,7 @@ DST              DEV   VIA         METRIC  OWNER
 - **Tujuan / aksi utama:** menjalankan sesi foreground yang memasang route dan alamat, merotasi sesuai interval, dan mencatat semua event.
 - **Tata letak:**
 ```
-$ sudo wg-out-change run
+$ sudo wgshift run
 time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/56
 time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200::1/64 prefix_len=64 used=1/16
 time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1210::1/64 next_index=2 duration_ms=388
@@ -226,7 +226,7 @@ time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=200
 - **Tujuan / aksi utama:** meminta satu rotasi ke sesi `run` aktif dan menampilkan hasil akhir.
 - **Tata letak:**
 ```
-$ wg-out-change rotate
+$ wgshift rotate
 INFO menunggu respons rotate (maks 10 dtk)
 Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)
 ```
@@ -241,7 +241,7 @@ Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)
 - **Tujuan / aksi utama:** melihat ringkasan read-only config, sesi, pool, dan route.
 - **Tata letak:**
 ```
-$ wg-out-change status
+$ wgshift status
 Config
   prefix            2001:db8:abcd:1200::/56
   pool              /60 (16 subnet)
@@ -271,7 +271,7 @@ Routes
 - **Tujuan / aksi utama:** mengosongkan tanda pool setelah konfirmasi dan pembersihan sisa sesi basi.
 - **Tata letak:**
 ```
-$ wg-out-change reset
+$ wgshift reset
 Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N] y
 Pool direset: 0/16 terpakai, next_index=0
 ```
@@ -287,7 +287,7 @@ Pool direset: 0/16 terpakai, next_index=0
 - Suara: ringkas, faktual, operator-ke-operator. Sapa pengguna dengan "Anda" hanya di pesan yang butuh sapaan; instruksi ditulis imperatif.
 - Perintah dan flag: verb-first (`config set`, `config route add`, `reset --yes`).
 - Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: pesan` dan `saran: langkah`. Contoh: `error[run_active]: sesi run masih aktif (pid 4821)` lalu `saran: hentikan dengan Ctrl+C, lalu jalankan ulang perintah ini`.
-- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin. Contoh untuk route kosong: `Belum ada route. Tambahkan: wg-out-change config route add --dst ::/0 --dev wg0`.
+- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin. Contoh untuk route kosong: `Belum ada route. Tambahkan: wgshift config route add --dst ::/0 --dev wg0`.
 - Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
 - Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); kalimat penjelas memakai Bahasa Indonesia.
 - Tidak ada tanda seru, emoji, atau bahasa pemasaran.
@@ -313,7 +313,7 @@ Pool direset: 0/16 terpakai, next_index=0
 - **Pratinjau:** tidak ada `style-preview.html`; pratinjau adalah menjalankan perintah CLI di terminal nyata.
 - **CLI visual QA** (setelah kode tampilan berubah):
   - [ ] Jalankan semua perintah di Windows Terminal, `cmd`, PowerShell, dan terminal Linux pada lebar 80 dan 120 kolom; tidak ada alamat IPv6 terpotong atau tabel rusak.
-  - [ ] Jalankan dengan `NO_COLOR=1` dan pipa (`wg-out-change status | cat`); 0 byte escape ANSI di output.
+  - [ ] Jalankan dengan `NO_COLOR=1` dan pipa (`wgshift status | cat`); 0 byte escape ANSI di output.
   - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, saran, dan exit code sesuai.
   - [ ] Periksa event `run` dapat dibaca sebagai pasangan `key=value` dan cocok dengan nama event PRD §15.
   - [ ] Periksa kontras warna di tema terminal terang dan gelap terhadap laporan §3.

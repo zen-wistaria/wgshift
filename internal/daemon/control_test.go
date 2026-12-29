@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/pool"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 func writeTestRequest(t *testing.T, f *fixture, at time.Time) state.ControlMessage {

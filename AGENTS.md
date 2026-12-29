@@ -1,4 +1,4 @@
-# AGENTS.md — wg-out-change
+# AGENTS.md — wgshift
 
 Sumber kebenaran: `docs/product/PRD.md` (apa), `docs/product/DESIGN.md` (tampilan output CLI), `docs/product/TASKS.md` (apa berikutnya). Jika kode dan dokumen berbeda, berhenti dan tanya; jangan diam-diam memilih salah satu.
 
@@ -20,15 +20,15 @@ Jangan menambah dependensi tanpa alasan di deskripsi PR. Utamakan fitur stdlib s
 ## Perintah
 
 ```bash
-go build -o bin/wg-out-change ./cmd/wg-out-change        # Linux
-go build -o bin/wg-out-change.exe ./cmd/wg-out-change    # Windows (PowerShell: bin\wg-out-change.exe)
+go build -o bin/wgshift ./cmd/wgshift        # Linux
+go build -o bin/wgshift.exe ./cmd/wgshift    # Windows (PowerShell: bin\wgshift.exe)
 gofmt -l .                                               # harus kosong
 go vet ./...
 go test ./...
 go test -tags=integration ./...                          # butuh root/admin; mengubah loopback/route OS
-GOOS=linux GOARCH=amd64 go build ./cmd/wg-out-change
-GOOS=linux GOARCH=arm64 go build ./cmd/wg-out-change
-GOOS=windows GOARCH=amd64 go build ./cmd/wg-out-change
+GOOS=linux GOARCH=amd64 go build ./cmd/wgshift
+GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
+GOOS=windows GOARCH=amd64 go build ./cmd/wgshift
 govulncheck ./...
 ```
 
@@ -37,7 +37,7 @@ Task belum selesai sampai `gofmt`, `go vet`, dan test yang relevan lulus.
 ## Struktur Proyek
 
 ```
-cmd/wg-out-change/   composition root dan dispatch perintah
+cmd/wgshift/   composition root dan dispatch perintah
 internal/cli/        definisi perintah, flag, render, exit code
 internal/config/     skema config, validasi route, load/save atomik
 internal/pool/       aritmetika prefix IPv6 dan alokasi indeks
@@ -54,7 +54,7 @@ docs/product/        PRD, DESIGN, TASKS, tokens-terminal.json
 - Perintah OS hanya lewat `exec.CommandContext` dengan argumen terpisah; tidak ada shell, tidak ada parsing output `ip`/`netsh` yang terlokalisasi; verifikasi keberhasilan dari exit code.
 - Tulis file state dengan temp + `fsync` + rename; tulis niat route/alamat ke `RunSession` sebelum perintah OS dijalankan; cleanup hanya menyentuh item di `owned_routes`.
 - Semua waktu UTC RFC 3339; state dan config memakai field `version`.
-- Path data: Linux `/var/lib/wg-out-change`; Windows `%ProgramData%\wg-out-change`; flag global `--data-dir` untuk pengujian. Direktori data admin-only.
+- Path data: Linux `/var/lib/wgshift`; Windows `%ProgramData%\wgshift`; flag global `--data-dir` untuk pengujian. Direktori data admin-only.
 - Error CLI: `error[kode]: pesan` di stderr + baris `saran:` opsional; exit code 0 sukses, 1 operasional, 2 penggunaan/validasi. stdout hanya data/event.
 - ID requirement (`FR-`, `E-`, `API-`, `NFR-`, `T-`) ditulis di komentar kode dan nama test agar dapat ditelusuri Graphify.
 - Urutan commit disarankan: Conventional Commits, satu task per PR.

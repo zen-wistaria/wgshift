@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"wg-out-change/internal/pool"
+	"wgshift/internal/pool"
 )
 
 // StateVersion is the E-03 PoolState schema version.
@@ -33,7 +33,7 @@ func NewPoolState(fingerprint string, now time.Time) PoolState {
 func (s PoolState) Validate() error {
 	if s.Version != StateVersion {
 		return errf(CodeInvalidState,
-			"versi state tidak didukung: %d; perbarui wg-out-change", s.Version)
+			"versi state tidak didukung: %d; perbarui wgshift", s.Version)
 	}
 	if !isSHA256Hex(s.ConfigFingerprint) {
 		return errf(CodeInvalidState,

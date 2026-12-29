@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/pool"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 var testNow = time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)

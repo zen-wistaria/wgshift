@@ -1,8 +1,8 @@
-# wg-out-change — Product Requirements Document
+# wgshift — Product Requirements Document
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.1 (draf) |
+| Versi | 0.3 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -128,7 +128,7 @@ flowchart LR
 ### Modul: Konfigurasi
 
 **FR-001 — Profil konfigurasi persisten** · Must · Fase 0
-Ketika operator menjalankan `wg-out-change config set` dengan prefix routed, panjang prefix pool, panjang prefix loopback, interface WireGuard, dan interval yang valid, sistem harus menyimpan profil secara atomik dan menampilkan ringkasannya.
+Ketika operator menjalankan `wgshift config set` dengan prefix routed, panjang prefix pool, panjang prefix loopback, interface WireGuard, dan interval yang valid, sistem harus menyimpan profil secara atomik dan menampilkan ringkasannya.
 - AC1 Diberikan belum ada config, ketika operator menjalankan `config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m`, maka `config.json` tersimpan dan `config show` menampilkan nilai yang sama.
 - AC2 Diberikan `--pool-prefix 56` untuk prefix routed `/56`, ketika `config set` dijalankan, maka sistem menolak dengan `error[invalid_config]`, exit code 2, dan config lama tidak berubah.
 - AC3 Diberikan `next_index` bernilai 3 di `state.json`, ketika operator mengubah `--prefix`, `--pool-prefix`, atau `--loopback-prefix`, maka sistem menolak dengan `error[pool_in_use]` dan meminta `reset` lebih dulu; mengubah `--interval` tetap diizinkan.
@@ -152,7 +152,7 @@ Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool ber
 - Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah kursor maju; karena tidak ada operasi lepas-satu-alamat, subnet terpakai selalu `0..next_index-1`. Alamat lama dilepas sebelum alamat baru dipasang; bila pemasangan baru gagal, alamat lama dipasang kembali.
 
 **FR-004 — Sesi `run`: penerapan route dan alamat** · Must · Fase 0
-Ketika operator menjalankan `wg-out-change run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di loopback, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
+Ketika operator menjalankan `wgshift run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di loopback, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
 - AC1 Diberikan config valid dengan 1 route, ketika `run` dijalankan, maka route tersebut ada di tabel route OS, alamat `2001:db8:abcd:1200::1/64` ada di loopback, `RunSession` berstatus `running`, dan `status` menampilkan 1/16 terpakai.
 - AC2 Diberikan route kedua gagal ditambahkan, ketika `run` dijalankan, maka route pertama yang sudah ditambahkan dihapus kembali, alamat loopback tidak berubah, `next_index` tidak bertambah, dan proses keluar dengan exit code 1 serta `error[route_add_failed]`.
 - AC3 Diberikan sesi `run` lain masih aktif, ketika `run` dijalankan lagi, maka sistem menolak dengan `error[run_active]` sebelum mengubah route atau alamat.
@@ -185,7 +185,7 @@ Ketika sesi `run` aktif dan interval lebih dari 0, sistem harus memicu rotasi ot
 - Layar: S-02 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession · Catatan: timer memakai `time.Timer` yang di-reset setelah rotasi sukses; kegagalan tidak mengubah jadwal. Pengujian memakai clock/timer yang dapat diinjeksi, bukan `time.Sleep` panjang.
 
 **FR-008 — Rotasi manual lewat perintah `rotate`** · Must · Fase 1
-Ketika operator menjalankan `wg-out-change rotate` saat sesi `run` aktif, sistem harus mengirim permintaan rotasi ke sesi aktif, menunggu hasil maksimum 10 detik, lalu menampilkan alamat baru atau error.
+Ketika operator menjalankan `wgshift rotate` saat sesi `run` aktif, sistem harus mengirim permintaan rotasi ke sesi aktif, menunggu hasil maksimum 10 detik, lalu menampilkan alamat baru atau error.
 - AC1 Diberikan sesi `run` aktif dengan pool tersisa, ketika `rotate` dijalankan, maka dalam ≤ 3 detik (p95) alamat baru terpasang, alamat lama dilepas, `next_index` bertambah 1, dan output menampilkan alamat baru.
 - AC2 Diberikan tidak ada sesi `run` aktif, ketika `rotate` dijalankan, maka sistem keluar dengan `error[not_running]` dan tidak mengubah `next_index`.
 - AC3 Diberikan pool habis, ketika `rotate` dijalankan, maka alamat aktif tetap, `next_index` tidak berubah, dan sistem keluar dengan `error[pool_exhausted]`.
@@ -193,7 +193,7 @@ Ketika operator menjalankan `wg-out-change rotate` saat sesi `run` aktif, sistem
 - Layar: S-03, S-02 · Entitas: E-03 PoolState, E-04 RunSession, E-05 ControlMessage · Catatan: kanal kontrol berupa file `control/request.json` dan `control/response.json` di direktori data; sesi `run` mem-poll setiap 250 ms.
 
 **FR-009 — Status sesi dan pool** · Should · Fase 1
-Sistem harus menyediakan perintah `wg-out-change status` yang menampilkan konfigurasi ringkas, status sesi, alamat aktif, jumlah subnet terpakai dari total, interval, daftar route, dan status rekonsiliasi tanpa mengubah state.
+Sistem harus menyediakan perintah `wgshift status` yang menampilkan konfigurasi ringkas, status sesi, alamat aktif, jumlah subnet terpakai dari total, interval, daftar route, dan status rekonsiliasi tanpa mengubah state.
 - AC1 Diberikan sesi `run` aktif dengan 2 subnet terpakai dari 16, ketika `status` dijalankan, maka output menampilkan status `running`, PID, alamat aktif, `2/16`, interval, dan route milik sesi.
 - AC2 Diberikan sesi berhenti bersih setelah 2 rotasi, ketika `status` dijalankan, maka output menampilkan status `stopped`, alamat aktif `-`, dan `2/16`.
 - AC3 Diberikan `RunSession` basi ditemukan saat lock bebas, ketika `status` dijalankan, maka output menampilkan `recovery_needed` beserta alamat/route sisa dan exit code 0.
@@ -201,7 +201,7 @@ Sistem harus menyediakan perintah `wg-out-change status` yang menampilkan konfig
 - Layar: S-04 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession
 
 **FR-010 — Reset pool terpakai** · Must · Fase 1
-Ketika operator menjalankan `wg-out-change reset` dan sesi `run` tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route milik sesi basi, lalu mengosongkan tanda terpakai sehingga alokasi berikutnya mulai dari indeks 0.
+Ketika operator menjalankan `wgshift reset` dan sesi `run` tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route milik sesi basi, lalu mengosongkan tanda terpakai sehingga alokasi berikutnya mulai dari indeks 0.
 - AC1 Diberikan sesi `run` masih aktif, ketika `reset --yes` dijalankan, maka sistem menolak dengan `error[run_active]`, exit code 1, dan pool tidak berubah.
 - AC2 Diberikan terminal interaktif dan 3 subnet terpakai, ketika `reset` dijalankan lalu operator menjawab `n`, maka pool tetap 3/16; ketika dijalankan lagi tanpa `--yes` di mode non-interaktif, maka proses keluar dengan `error[confirmation_required]` dan exit code 2.
 - AC3 Diberikan 3 subnet terpakai dan sesi berhenti bersih, ketika `reset --yes` dijalankan, maka `next_index` menjadi 0; `run` berikutnya memasang `2001:db8:abcd:1200::1/64` dan `status` menampilkan `1/16`.
@@ -240,7 +240,7 @@ erDiagram
   RUN_SESSION ||--o{ CONTROL_MESSAGE : memproses
 ```
 
-Semua file berada di direktori data sistem: Linux `/var/lib/wg-out-change` untuk config dan state; Windows `%ProgramData%\wg-out-change` untuk keduanya. Flag global `--data-dir` mengganti lokasi akar untuk pengujian. Semua waktu disimpan UTC dalam format RFC 3339.
+Semua file berada di direktori data sistem: Linux `/var/lib/wgshift` untuk config dan state; Windows `%ProgramData%\wgshift` untuk keduanya. Flag global `--data-dir` mengganti lokasi akar untuk pengujian. Semua waktu disimpan UTC dalam format RFC 3339.
 
 ### E-01 Config
 | Field | Type | Required | Constraints / default | PII | Notes |
@@ -319,7 +319,7 @@ Style: CLI lokal, bukan HTTP. Output data ke stdout; error ke stderr dengan form
 | API-07 | `rotate` | Meminta rotasi manual ke sesi aktif | P-1 | tidak ada | alamat baru, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `timeout` | FR-006, FR-008 |
 | API-08 | `status` | Menampilkan status read-only | P-1, P-2 bila terbaca | tidak ada | ringkasan sesi, pool, route, exit 0 | `config_missing`, `permission_denied` | FR-006, FR-009 |
 | API-09 | `reset` | Mengosongkan tanda terpakai | P-1 | `--yes` opsional; konfirmasi interaktif bila tidak ada | ringkasan pool setelah reset, exit 0 | `permission_denied`, `run_active`, `confirmation_required`, `cleanup_failed` | FR-006, FR-010, FR-011 |
-| API-10 | `version`, `help` | Versi dan bantuan | P-1, P-2 | tidak ada | teks bantuan, exit 0 | tidak ada | — |
+| API-10 | `version`, `help` | Versi dan bantuan; tanpa argumen sama dengan `help` (exit 0) | P-1, P-2 | tidak ada | teks bantuan, exit 0 | tidak ada | — |
 
 Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`, `timeout`, `unknown_command`.
 
@@ -381,7 +381,7 @@ Tidak berlaku untuk proyek ini: database, ORM, autentikasi pengguna, background 
 
 ```mermaid
 flowchart LR
-  Op[Operator] --> CLI[wg-out-change CLI]
+  Op[Operator] --> CLI[wgshift CLI]
   CLI --> Cfg[(config.json)]
   CLI --> State[(state.json)]
   CLI --> Ctrl[(run.lock + control/)]
@@ -396,7 +396,7 @@ flowchart LR
 
 Repository layout:
 ```
-cmd/wg-out-change/        # composition root dan dispatch perintah
+cmd/wgshift/        # composition root dan dispatch perintah
 internal/cli/             # definisi perintah, flag, output, exit code
 internal/config/          # skema config, validasi route, load/save atomik
 internal/pool/            # aritmetika prefix IPv6 dan alokasi indeks
@@ -533,7 +533,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Subnet pool | Satu blok `/pool_prefix_len` di dalam prefix routed, diidentifikasi indeks `0..pool_size-1` |
 | Alamat aktif | Alamat `subnet::1/loopback_prefix_len` yang sedang terpasang di loopback |
 | `next_index` | Jumlah subnet pool yang sudah terpakai; kursor untuk alokasi berikutnya; `0` setelah `reset` |
-| Sesi `run` | Satu proses `wg-out-change run` yang memegang lock, memiliki route yang ditambahkan, dan alamat aktif |
+| Sesi `run` | Satu proses `wgshift run` yang memegang lock, memiliki route yang ditambahkan, dan alamat aktif |
 | Route milik sesi | Route yang berhasil ditambahkan oleh sesi `run` dan dicatat di `owned_routes`; hanya route ini yang dilepas saat stop |
 | Rotasi | Mengganti alamat aktif dengan alamat dari subnet berikutnya yang belum terpakai |
 | Reset | Membersihkan sisa sesi basi lalu mengosongkan `next_index` sehingga alokasi kembali ke indeks 0 |
@@ -545,6 +545,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 |---|---|---|---|
 | 2026-12-29 | 0.1 | Draf awal dari brief operator dan keputusan wawancara | Agen (prd-studio) |
 | 2026-12-29 | 0.2 | Melengkapi daftar kode error dengan `pool_in_use`, `interface_missing`, dan `unknown_command` yang sudah dirujuk di PRD/DESIGN | Agen |
+| 2026-12-29 | 0.3 | Ganti nama produk dan modul menjadi `wgshift`, path data mengikuti nama baru, dan `wgshift` tanpa argumen menampilkan bantuan | Agen |
 
 
 

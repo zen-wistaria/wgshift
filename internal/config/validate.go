@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"wg-out-change/internal/pool"
+	"wgshift/internal/pool"
 )
 
 // Validate checks the E-01 Config schema and all nested E-02 routes.

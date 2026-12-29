@@ -91,12 +91,12 @@ func TestEventLine_T002_NFR007(t *testing.T) {
 func TestErrorBlock_T002_NFR008(t *testing.T) {
 	t.Run("plain with hint", func(t *testing.T) {
 		var buf bytes.Buffer
-		err := WriteError(&buf, Style{}, "pool_exhausted", "semua 16 subnet pool sudah terpakai", `hentikan run lalu jalankan "wg-out-change reset"`)
+		err := WriteError(&buf, Style{}, "pool_exhausted", "semua 16 subnet pool sudah terpakai", `hentikan run lalu jalankan "wgshift reset"`)
 		if err != nil {
 			t.Fatalf("WriteError error: %v", err)
 		}
 		want := "error[pool_exhausted]: semua 16 subnet pool sudah terpakai\n" +
-			"saran: hentikan run lalu jalankan \"wg-out-change reset\"\n"
+			"saran: hentikan run lalu jalankan \"wgshift reset\"\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}

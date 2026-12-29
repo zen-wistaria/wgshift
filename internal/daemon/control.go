@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"wg-out-change/internal/state"
+	"wgshift/internal/state"
 )
 
 const defaultControlPollInterval = 250 * time.Millisecond

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/state"
+	"wgshift/internal/pool"
+	"wgshift/internal/state"
 )
 
 func fixedTime() time.Time {
@@ -683,7 +683,7 @@ func TestWriteJSONAtomic_MarshalError(t *testing.T) {
 func TestDefaultDataDir(t *testing.T) {
 	t.Run("linux", func(t *testing.T) {
 		got := defaultDataDirFor("linux", func(string) string { return "/ignored" })
-		if got != "/var/lib/wg-out-change" {
+		if got != "/var/lib/wgshift" {
 			t.Errorf("got %q", got)
 		}
 	})
@@ -694,14 +694,14 @@ func TestDefaultDataDir(t *testing.T) {
 			}
 			return ""
 		})
-		want := filepath.Join("D:/ProgramData", "wg-out-change")
+		want := filepath.Join("D:/ProgramData", "wgshift")
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	})
 	t.Run("windows fallback", func(t *testing.T) {
 		got := defaultDataDirFor("windows", func(string) string { return "" })
-		want := filepath.Join(`C:\ProgramData`, "wg-out-change")
+		want := filepath.Join(`C:\ProgramData`, "wgshift")
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}

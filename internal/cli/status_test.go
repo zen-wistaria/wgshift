@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/pool"
+	"wgshift/internal/state"
 )
 
 func summaryLine(label, value string) string {

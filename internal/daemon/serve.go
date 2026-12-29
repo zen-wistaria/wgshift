@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"wg-out-change/internal/state"
+	"wgshift/internal/state"
 )
 
 // Serve keeps the session alive until ctx is canceled, handling automatic

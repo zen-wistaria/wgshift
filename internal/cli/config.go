@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/state"
 )
 
 type commandContext struct {
@@ -30,7 +30,7 @@ func (c commandContext) now() time.Time     { return c.opts.now().UTC() }
 func runConfig(args []string, ctx commandContext) int {
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "subperintah config wajib diisi",
-			`jalankan "wg-out-change help" untuk daftar perintah`)
+			`jalankan "wgshift help" untuk daftar perintah`)
 	}
 	switch args[0] {
 	case "set":
@@ -48,14 +48,14 @@ func runConfig(args []string, ctx commandContext) int {
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
 			fmt.Sprintf("subperintah config tidak dikenal %q", args[0]),
-			`jalankan "wg-out-change help" untuk daftar perintah`)
+			`jalankan "wgshift help" untuk daftar perintah`)
 	}
 }
 
 func runConfigRoute(args []string, ctx commandContext) int {
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "subperintah config route wajib diisi",
-			`gunakan "wg-out-change config route add|remove|list"`)
+			`gunakan "wgshift config route add|remove|list"`)
 	}
 	switch args[0] {
 	case "add":
@@ -76,7 +76,7 @@ func runConfigRoute(args []string, ctx commandContext) int {
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
 			fmt.Sprintf("subperintah route tidak dikenal %q", args[0]),
-			`gunakan "wg-out-change config route add|remove|list"`)
+			`gunakan "wgshift config route add|remove|list"`)
 	}
 }
 
@@ -250,13 +250,13 @@ func runRouteRemove(args []string, ctx commandContext) int {
 	fs.StringVar(&dev, "dev", "", "")
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute, err.Error(),
-			`contoh: wg-out-change config route remove --dst ::/0 --dev wg0`)
+			`contoh: wgshift config route remove --dst ::/0 --dev wg0`)
 	}
 	seen := visited(fs)
 	if !seen["dst"] || !seen["dev"] {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
 			"flag --dst dan --dev wajib diisi",
-			`contoh: wg-out-change config route remove --dst ::/0 --dev wg0`)
+			`contoh: wgshift config route remove --dst ::/0 --dev wg0`)
 	}
 	if _, err := config.RemoveRoute(ctx.configPath(), dst, dev, ctx.now()); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
@@ -338,39 +338,39 @@ func errorCode(err error) string {
 func configErrorHint(code string) string {
 	switch code {
 	case config.CodeConfigMissing:
-		return `jalankan "wg-out-change config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m"`
+		return `jalankan "wgshift config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m"`
 	case config.CodePoolInUse:
-		return `jalankan "wg-out-change reset" lebih dulu untuk mengosongkan tanda pool`
+		return `jalankan "wgshift reset" lebih dulu untuk mengosongkan tanda pool`
 	case config.CodeRouteExists:
-		return `periksa daftar route dengan "wg-out-change config route list"`
+		return `periksa daftar route dengan "wgshift config route list"`
 	case config.CodeRouteNotFound:
-		return `periksa daftar route dengan "wg-out-change config route list"`
+		return `periksa daftar route dengan "wgshift config route list"`
 	case config.CodeRouteLimit:
-		return `hapus route yang tidak dipakai dengan "wg-out-change config route remove"`
+		return `hapus route yang tidak dipakai dengan "wgshift config route remove"`
 	case config.CodePermissionDenied:
 		return `jalankan perintah sebagai administrator/root`
 	case config.CodeInvalidRoute:
-		return `contoh: wg-out-change config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`
+		return `contoh: wgshift config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`
 	case config.CodeInvalidConfig:
-		return `contoh: wg-out-change config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m`
+		return `contoh: wgshift config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m`
 	case "state_mismatch":
-		return `jalankan "wg-out-change reset" untuk menyelaraskan state pool dengan config`
+		return `jalankan "wgshift reset" untuk menyelaraskan state pool dengan config`
 	case "invalid_state":
-		return `periksa file state/session di direktori data, lalu jalankan "wg-out-change reset" bila perlu`
+		return `periksa file state/session di direktori data, lalu jalankan "wgshift reset" bila perlu`
 	case "run_active":
 		return `hentikan sesi run (Ctrl+C atau SIGTERM) lalu jalankan ulang perintah ini`
 	case "not_running":
-		return `jalankan "wg-out-change run" lebih dulu`
+		return `jalankan "wgshift run" lebih dulu`
 	case "shutting_down":
 		return `tunggu sesi run selesai berhenti lalu coba lagi`
 	case "rotate_in_progress":
 		return `tunggu permintaan rotate sebelumnya selesai lalu coba lagi`
 	case "pool_exhausted":
-		return `hentikan run lalu jalankan "wg-out-change reset"`
+		return `hentikan run lalu jalankan "wgshift reset"`
 	case "confirmation_required":
-		return `jalankan "wg-out-change reset --yes" untuk melanjutkan tanpa prompt`
+		return `jalankan "wgshift reset --yes" untuk melanjutkan tanpa prompt`
 	case "interface_missing":
-		return `periksa nama interface dengan "wg-out-change config set --interface <nama>"`
+		return `periksa nama interface dengan "wgshift config set --interface <nama>"`
 	case "route_add_failed":
 		return `periksa route yang sudah ada di tabel route OS lalu coba lagi`
 	case "addr_add_failed":

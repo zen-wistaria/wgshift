@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/pool"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 type ctxSpyRunner struct {

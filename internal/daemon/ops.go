@@ -7,9 +7,9 @@ import (
 	"net/netip"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 func ownedRouteFromConfig(r config.RouteConfig) state.OwnedRoute {

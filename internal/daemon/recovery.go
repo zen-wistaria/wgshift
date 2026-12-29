@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 
-	"wg-out-change/internal/state"
+	"wgshift/internal/state"
 )
 
 // CleanupStale removes the address and owned routes recorded in a stale

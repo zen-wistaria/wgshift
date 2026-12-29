@@ -1,4 +1,4 @@
-module wg-out-change
+module wgshift
 
 go 1.27.5
 

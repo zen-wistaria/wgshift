@@ -1,4 +1,4 @@
-# wg-out-change
+# wgshift
 
 CLI native Windows/Linux untuk merotasi alamat IPv6 dari prefix yang di-route
 lewat WireGuard ke interface loopback. Setiap subnet pool dipakai berurutan,
@@ -16,8 +16,8 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
   menyentuh config, state, atau jaringan. `version`, `help`, dan `status`
   (bila file data dapat dibaca) tetap bisa dijalankan tanpa hak tersebut.
 - Direktori data default:
-  - Linux: `/var/lib/wg-out-change`
-  - Windows: `%ProgramData%\wg-out-change`
+  - Linux: `/var/lib/wgshift`
+  - Windows: `%ProgramData%\wgshift`
 
 Gunakan `--data-dir <path>` (di posisi mana pun) untuk mengganti direktori
 data, misalnya saat pengujian.
@@ -25,21 +25,21 @@ data, misalnya saat pengujian.
 ## Build
 
 ```bash
-go build -o bin/wg-out-change ./cmd/wg-out-change
+go build -o bin/wgshift ./cmd/wgshift
 ```
 
 Windows PowerShell:
 
 ```powershell
-go build -o bin\wg-out-change.exe .\cmd\wg-out-change
+go build -o bin\wgshift.exe .\cmd\wgshift
 ```
 
 Cross-compile:
 
 ```bash
-GOOS=windows GOARCH=amd64 go build ./cmd/wg-out-change
-GOOS=linux GOARCH=amd64 go build ./cmd/wg-out-change
-GOOS=linux GOARCH=arm64 go build ./cmd/wg-out-change
+GOOS=windows GOARCH=amd64 go build ./cmd/wgshift
+GOOS=linux GOARCH=amd64 go build ./cmd/wgshift
+GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
 ```
 
 ## Urutan Pemakaian
@@ -55,16 +55,16 @@ Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 ### Linux
 
 ```bash
-sudo wg-out-change config set \
+sudo wgshift config set \
   --prefix 2001:db8:abcd:1200::/56 \
   --pool-prefix 60 \
   --loopback-prefix 64 \
   --interface wg0 \
   --interval 10m
 
-sudo wg-out-change config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
-sudo wg-out-change config route list
-sudo wg-out-change config show
+sudo wgshift config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
+sudo wgshift config route list
+sudo wgshift config show
 ```
 
 ### Windows
@@ -72,10 +72,10 @@ sudo wg-out-change config show
 Jalankan PowerShell/cmd sebagai Administrator:
 
 ```powershell
-wg-out-change.exe config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m
-wg-out-change.exe config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
-wg-out-change.exe config route list
-wg-out-change.exe config show
+wgshift.exe config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m
+wgshift.exe config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
+wgshift.exe config route list
+wgshift.exe config show
 ```
 
 Catatan: dukungan alamat `/62` di Loopback Pseudo-Interface Windows masih
@@ -87,13 +87,13 @@ spike dicatat.
 Terminal 1 (foreground, berhenti dengan Ctrl+C atau SIGTERM):
 
 ```bash
-sudo wg-out-change run
+sudo wgshift run
 ```
 
 Terminal 2 (rotasi manual ke sesi aktif, menunggu maksimal 10 detik):
 
 ```bash
-sudo wg-out-change rotate
+sudo wgshift rotate
 ```
 
 `run` memasang route dari config lebih dulu, lalu alamat `subnet::1/<loopback>`
@@ -105,9 +105,9 @@ setiap rotasi sukses (otomatis maupun manual).
 ### Status dan reset
 
 ```bash
-wg-out-change status
-sudo wg-out-change reset          # prompt konfirmasi di terminal interaktif
-sudo wg-out-change reset --yes    # tanpa prompt (wajib di mode non-TTY)
+wgshift status
+sudo wgshift reset          # prompt konfirmasi di terminal interaktif
+sudo wgshift reset --yes    # tanpa prompt (wajib di mode non-TTY)
 ```
 
 `reset` menolak bila sesi `run` masih aktif, membersihkan sisa sesi basi lebih

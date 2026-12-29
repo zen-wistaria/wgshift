@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/runner"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/pool"
+	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 func canceledSignalContext() func(context.Context, ...os.Signal) (context.Context, context.CancelFunc) {

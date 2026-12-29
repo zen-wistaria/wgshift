@@ -1,6 +1,6 @@
 # Build output
 bin/
-/wg-out-change
+/wgshift
 *.exe
 
 # Local tool state

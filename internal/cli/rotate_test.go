@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/state"
+	"wgshift/internal/state"
 )
 
 func setupLockedDir(t *testing.T) string {

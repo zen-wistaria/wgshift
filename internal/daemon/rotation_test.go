@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/state"
+	"wgshift/internal/pool"
+	"wgshift/internal/state"
 )
 
 // FR-007 AC1: interval 5s, session 12s -> auto rotations at 5s and 10s,

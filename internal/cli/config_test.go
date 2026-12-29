@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/pool"
-	"wg-out-change/internal/state"
+	"wgshift/internal/config"
+	"wgshift/internal/pool"
+	"wgshift/internal/state"
 )
 
 var (
@@ -661,7 +661,7 @@ func TestCLI_DataDirAnywhere(t *testing.T) {
 	}
 
 	res := runCLI(t, []string{"--data-dir", dir, "version"}, true, cliTime)
-	if res.code != 0 || res.stdout != "wg-out-change "+Version+"\n" {
+	if res.code != 0 || res.stdout != "wgshift "+Version+"\n" {
 		t.Errorf("version with global flag: code=%d stdout=%q", res.code, res.stdout)
 	}
 }

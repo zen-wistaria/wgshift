@@ -18,7 +18,7 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 			name:       "version",
 			args:       []string{"version"},
 			wantCode:   0,
-			wantStdout: "wg-out-change " + Version,
+			wantStdout: "wgshift " + Version,
 		},
 		{
 			name:       "help",
@@ -35,8 +35,8 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 		{
 			name:       "no command",
 			args:       nil,
-			wantCode:   2,
-			wantStderr: "Pemakaian:",
+			wantCode:   0,
+			wantStdout: "Pemakaian:",
 		},
 	}
 	for _, tt := range tests {

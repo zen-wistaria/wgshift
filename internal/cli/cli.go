@@ -1,4 +1,4 @@
-// Package cli defines the wg-out-change command surface, flags, output, and
+// Package cli defines the wgshift command surface, flags, output, and
 // exit codes (PRD §10, §11).
 package cli
 
@@ -11,17 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"wg-out-change/internal/config"
-	"wg-out-change/internal/runner"
+	"wgshift/internal/config"
+	"wgshift/internal/runner"
 )
 
-// Version is the CLI version reported by `wg-out-change version`.
+// Version is the CLI version reported by `wgshift version`.
 const Version = "0.1.0"
 
-const usageText = `wg-out-change
+const usageText = `wgshift
 
 Pemakaian:
-  wg-out-change <perintah> [flag]
+  wgshift <perintah> [flag]
 
 Perintah:
   config set|show|route   Kelola profil dan route persisten (API-01..API-05)
@@ -119,8 +119,8 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 			`berikan path setelah "--data-dir"`)
 	}
 	if len(rest) == 0 {
-		fmt.Fprint(stderr, usageText)
-		return 2
+		fmt.Fprint(stdout, usageText)
+		return 0
 	}
 	if dataDir == "" {
 		dataDir = config.DefaultDataDir()
@@ -133,7 +133,7 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	}
 	switch rest[0] {
 	case "version":
-		fmt.Fprintf(stdout, "wg-out-change %s\n", Version)
+		fmt.Fprintf(stdout, "wgshift %s\n", Version)
 		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usageText)
@@ -151,7 +151,7 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	default:
 		return writeCLIError(stderr, "unknown_command",
 			fmt.Sprintf("perintah tidak dikenal %q", rest[0]),
-			`jalankan "wg-out-change help" untuk daftar perintah`)
+			`jalankan "wgshift help" untuk daftar perintah`)
 	}
 }
 

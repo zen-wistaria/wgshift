@@ -43,8 +43,10 @@ Run "wgshift config set|show|route|block help" for subcommand help.
 Config route commands:
   config route add --dst <ipv6/prefix> [--via <ipv6>] [--metric <1..9999>]
                                Add a persistent route for the configured WireGuard
-                               interface; --dst is required, --via is the next-hop
-                               gateway IPv6 address, --metric defaults to 0.
+                               interface; --dst is required, --via is optional (a
+                               next-hop gateway IPv6 address; omit it to route
+                               directly via the WireGuard interface), --metric
+                               defaults to 0.
   config route remove --dst <ipv6/prefix>
                                Remove a persistent route by destination prefix.
   config route list            List configured routes.
@@ -112,8 +114,9 @@ configured WireGuard interface when a session starts.
 
 Subcommands:
   add --dst <ipv6/prefix> [--via <ipv6>] [--metric <1..9999>]
-      Add a persistent route. --dst is required, --via is the next-hop gateway
-      IPv6 address, --metric is 1..9999 (optional; 0 means default).
+      Add a persistent route. --dst is required, --via is optional (a next-hop
+      gateway IPv6 address; omit it to route directly via the WireGuard
+      interface), --metric is 1..9999 (optional; 0 means default).
   remove --dst <ipv6/prefix>
       Remove a persistent route by destination prefix.
   list
@@ -135,10 +138,12 @@ interface as its device and is installed when a session starts.
 
 Options:
   --dst <ipv6/prefix>   Destination IPv6 prefix (required), e.g. ::/0.
-  --via <ipv6>          Next-hop IPv6 gateway address, e.g. fe80::1.
+  --via <ipv6>          Optional next-hop IPv6 gateway address, e.g. fe80::1;
+                        omit it to route directly via the WireGuard interface.
   --metric <1..9999>    Route metric (optional; 0 or omitted means default).
 
-Example:
+Examples:
+  wgshift config route add --dst 2001:db8::/48
   wgshift config route add --dst ::/0 --via fe80::1 --metric 100
 `
 

@@ -91,11 +91,7 @@ func (o runOptions) withDefaults() runOptions {
 	return o
 }
 
-func isTTYReader(r io.Reader) bool {
-	f, ok := r.(*os.File)
-	if !ok {
-		return false
-	}
+func isTTYFile(f *os.File) bool {
 	info, err := f.Stat()
 	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
 		return false
@@ -106,9 +102,19 @@ func isTTYReader(r io.Reader) bool {
 	return true
 }
 
+func isTTYReader(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	return ok && isTTYFile(f)
+}
+
+func isTTYWriter(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	return ok && isTTYFile(f)
+}
+
 // Run executes one command invocation and returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
-	return runWith(args, stdout, stderr, runOptions{})
+	return runEntry(args, stdout, stderr, runOptions{})
 }
 
 func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {

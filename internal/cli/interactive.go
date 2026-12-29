@@ -1,0 +1,119 @@
+package cli
+
+// FR-014: Windows interactive prompt and command elevation classification
+// (DESIGN.md §9, §10 S-06).
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"unicode"
+)
+
+const interactivePrompt = "wgshift> "
+
+// commandNeedsElevation reports whether args name a command that needs
+// administrator privileges on Windows.
+func commandNeedsElevation(args []string) bool {
+	rest, _, err := extractDataDir(args)
+	if err != nil || len(rest) == 0 {
+		return false
+	}
+	switch rest[0] {
+	case "config", "run", "rotate", "status", "reset":
+		return true
+	default:
+		return false
+	}
+}
+
+// readLine reads one line without buffering ahead so a command prompt can
+// share stdin with reset's confirmation prompt.
+func readLine(r io.Reader) (string, error) {
+	var b []byte
+	buf := make([]byte, 1)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			if buf[0] == '\n' {
+				return strings.TrimSuffix(string(b), "\r"), nil
+			}
+			b = append(b, buf[0])
+		}
+		if err != nil {
+			return string(b), err
+		}
+	}
+}
+
+// runInteractive runs commands from stdin until exit, quit, or EOF.
+func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int {
+	opts = opts.withDefaults()
+	opts.stdin = in
+	style := opts.stdoutStyle(stdout)
+	for {
+		if _, err := io.WriteString(stdout, style.Paint(TokenPrimary, interactivePrompt)); err != nil {
+			return 1
+		}
+		line, err := readLine(in)
+		if err != nil && line == "" {
+			_, _ = io.WriteString(stdout, "\n")
+			if errors.Is(err, io.EOF) {
+				return 0
+			}
+			return 1
+		}
+		args := splitCommandLine(line)
+		if len(args) > 0 && (strings.EqualFold(args[0], "exit") || strings.EqualFold(args[0], "quit")) {
+			return 0
+		}
+		if len(args) > 0 && args[0] == "wgshift" {
+			args = args[1:]
+		}
+		if len(args) > 0 {
+			_ = runWith(args, stdout, stderr, opts)
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				_, _ = io.WriteString(stdout, "\n")
+				return 0
+			}
+			return 1
+		}
+	}
+}
+
+// splitCommandLine splits one interactive input line into arguments, honoring
+// single and double quotes. Backslashes are literal for Windows paths.
+func splitCommandLine(line string) []string {
+	var args []string
+	var cur strings.Builder
+	inToken := false
+	var quote rune
+	for _, r := range line {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			quote = r
+			inToken = true
+		case unicode.IsSpace(r):
+			if inToken {
+				args = append(args, cur.String())
+				cur.Reset()
+				inToken = false
+			}
+		default:
+			cur.WriteRune(r)
+			inToken = true
+		}
+	}
+	if inToken {
+		args = append(args, cur.String())
+	}
+	return args
+}

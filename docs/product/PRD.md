@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.11 |
+| Versi | 0.12 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -16,7 +16,7 @@
 - **Untuk siapa:** Operator mesin Windows/Linux yang sudah tersambung ke WireGuard dan menerima route IPv6 (contoh `/60`).
 - **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route/entri hosts milik aplikasi tertinggal setelah penghentian normal (M-3).
-- **Lingkup Fase 1:** Profil persisten, route persisten dan block hosts IPv4 yang ditambahkan saat `run` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, dan rekonsiliasi sesi basi.
+- **Lingkup Fase 1:** Profil persisten, route persisten dan block hosts IPv4 yang ditambahkan saat `run` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, rekonsiliasi sesi basi, serta elevasi UAC otomatis dan prompt interaktif Windows untuk double-click.
 
 ## 2. Masalah & Bukti
 
@@ -70,7 +70,7 @@
 | Fase | Tujuan fase | FR yang termasuk | Kriteria selesai |
 |---|---|---|---|
 | Fase 0 — Walking skeleton | Membuktikan operasi alamat/route di Windows dan Linux lalu menjalankan alur inti `config` → `run` → stop | FR-001, FR-002, FR-003, FR-004, FR-005, FR-006 | Spike Windows/Linux lulus untuk `/62` dan `/64`; `run` menambah route + alamat pertama di mesin uji dengan WireGuard nyata; Ctrl+C membersihkan keduanya; CI unit lulus di Windows dan Linux |
-| Fase 1 — MVP | Melengkapi rotasi otomatis/manual, pemicu token OpenCode, status, reset, pemulihan sesi basi, dan block hosts IPv4 | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset`, rekonsiliasi, block hosts, dan pemicu token teruji; metrik M-1 sampai M-3 terpenuhi |
+| Fase 1 — MVP | Melengkapi rotasi otomatis/manual, pemicu token OpenCode, status, reset, pemulihan sesi basi, block hosts IPv4, serta UAC otomatis dan prompt interaktif Windows | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-014 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset`, rekonsiliasi, block hosts, pemicu token, dan double-click/UAC Windows teruji; metrik M-1 sampai M-3 terpenuhi |
 
 MoSCoW: Must 12 · Should 1 · Could 0 · Won't (rilis ini) 7.
 
@@ -93,6 +93,8 @@ flowchart LR
 2. Operator menambah route persisten yang diperlukan — FR-002 — dan host yang ingin diblokir untuk IPv4 — FR-012.
 3. `run` memeriksa hak admin, lock, konfigurasi, dan interface, lalu menulis entri block hosts, menambah route, dan memasang alamat pertama — FR-004, FR-003, FR-012.
 4. Saat aplikasi ditutup, entri hosts, alamat, dan route milik sesi dilepas dari OS; tanda terpakai dan `active_address` tetap disimpan sehingga `run` berikutnya memakai ulang alamat aktif yang sama sampai `rotate` atau `reset` — FR-005, FR-012.
+
+Di Windows, langkah-langkah di atas dapat dijalankan dari PowerShell/cmd biasa atau dari prompt interaktif `wgshift>` setelah double-click `wgshift.exe`; UAC diminta otomatis untuk perintah yang memerlukan admin — FR-014.
 
 ### J-2 Rotasi otomatis dan manual
 ```mermaid
@@ -182,10 +184,10 @@ Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer,
 - Layar: S-02, S-03 · Entitas: E-03 PoolState, E-04 RunSession · Catatan: item atau interface yang sudah tidak ada (termasuk karena WireGuard diputus) dianggap bersih; hanya kegagalan penghapusan nyata atau item tersisa yang memicu `cleanup_failed`.
 
 **FR-006 — Penegakan hak administrator/root** · Must · Fase 0
-Jika perintah `config`, `run`, `rotate`, atau `reset` dijalankan tanpa hak administrator/root, maka sistem harus menolak sebelum membaca atau menulis state dan sebelum menjalankan perintah jaringan, dengan `error[permission_denied]` dan exit code 1.
-- AC1 Diberikan akun non-admin, ketika `run` dijalankan, maka tidak ada route, alamat, atau state yang berubah dan proses keluar dengan `error[permission_denied]`.
-- AC2 Diberikan akun non-admin, ketika `config set`, `rotate`, atau `reset --yes` dijalankan, maka semuanya ditolak dengan `error[permission_denied]` tanpa membuat file request atau mengubah config/state.
-- AC3 Diberikan akun non-admin dan file state dapat dibaca, ketika `status` dijalankan, maka perintah menampilkan ringkasan tanpa melakukan perubahan; bila file tidak dapat dibaca, proses keluar dengan `error[permission_denied]`.
+Jika perintah `config`, `run`, `rotate`, atau `reset` dijalankan tanpa hak administrator/root, maka sistem harus menolak sebelum membaca atau menulis state dan sebelum menjalankan perintah jaringan, dengan `error[permission_denied]` dan exit code 1. Di Windows, perintah yang memerlukan admin termasuk `status` lebih dulu meminta elevasi UAC sesuai FR-014; bila elevasi disetujui perintah berjalan elevated, bila dibatalkan atau gagal berlaku `permission_denied`.
+- AC1 Diberikan akun non-admin (di Linux, atau di Windows dengan UAC dibatalkan), ketika `run` dijalankan, maka tidak ada route, alamat, atau state yang berubah dan proses keluar dengan `error[permission_denied]`.
+- AC2 Diberikan akun non-admin (di Linux, atau di Windows dengan UAC dibatalkan), ketika `config set`, `rotate`, atau `reset --yes` dijalankan, maka semuanya ditolak dengan `error[permission_denied]` tanpa membuat file request atau mengubah config/state.
+- AC3 Diberikan akun non-admin dan file state dapat dibaca, ketika `status` dijalankan, maka perintah menampilkan ringkasan tanpa melakukan perubahan; bila file tidak dapat dibaca, proses keluar dengan `error[permission_denied]`. Di Windows, `status` non-admin lebih dulu meminta elevasi UAC sesuai FR-014.
 - Layar: S-01, S-02, S-03, S-04, S-05 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage
 
 ### Modul: Rotasi & Siklus Hidup
@@ -241,6 +243,24 @@ Ketika operator menambahkan host ke `blocked_hosts` pada profil, sistem harus me
 - AC5 Diberikan input host tidak valid (mis. `FB.com`, `localhost`, `a..b`, `127.0.0.1`), ketika `config block add --host` dijalankan, maka ditolak dengan `error[invalid_host]` exit code 2; host duplikat menghasilkan `error[host_exists]`, host ke-65 menghasilkan `error[host_limit]`, dan remove host yang tidak ada menghasilkan `error[host_not_found]`; config tidak berubah saat error.
 - Layar: S-01, S-02 · Entitas: E-01 Config, E-04 RunSession · Catatan: hanya hostname persis (subdomain seperti `www.fb.com` harus ditambahkan sendiri), hanya IPv4 (`0.0.0.0`); format baris `0.0.0.0 <host> # wgshift-block`; penulisan hosts atomik (temp + `fsync` + rename) sambil mempertahankan mode file dan mengikuti symlink; hanya baris bertanda milik wgshift yang dihapus. Perubahan config berlaku pada `run` berikutnya. Aplikasi dengan cache DNS sendiri dapat menyimpan hasil lama sampai cache-nya kedaluwarsa.
 
+**FR-013 — Rotasi otomatis berbasis ambang token OpenCode** · Should · Fase 1
+Saat `auto_rotate_tokens` true, sesi `run` harus membaca total token harian OpenCode lewat `opencode stats --days 1 --json` setiap 30 detik dan memicu satu rotasi untuk setiap kelipatan `token_threshold_millions` juta token yang terlewati (mis. 15m, 30m, 45m) sampai pool habis, dengan hitungan exact dari counter JSON dan bukan angka tampilan yang disingkat.
+- AC1 Diberikan `auto_rotate_tokens: true` dan `token_threshold_millions: 15`, ketika total token exact mencapai `15.000.000`, `30.000.000`, dan `45.000.000` pada polling berikutnya, maka terjadi rotasi berurutan dengan `reason=token` dan `next_index` naik satu per rotasi; total `14.999.999` (termasuk tampilan `12.2m`) tidak memicu rotasi; `1000m` berarti tepat `1.000.000.000` token.
+- AC2 Diberikan JSON `opencode stats --days 1 --json`, ketika total dihitung, maka nilainya adalah jumlah exact counter `tokens.input`, `tokens.output`, `tokens.reasoning`, `tokens.cache.read`, dan `tokens.cache.write` sebagai integer; total di atas 1 miliar tetap exact; counter negatif, overflow `uint64`, atau JSON rusak dianggap kegagalan stats.
+- AC3 Diberikan sesi dimulai saat total token hari itu sudah melewati dua kelipatan ambang, ketika polling pertama berhasil, maka dua kelipatan itu menjadi baseline dan tidak memicu rotasi; bila polling pertama gagal, polling sukses berikutnya menjadi baseline; bila total turun (hari berganti), baseline direset ke tier 0 dan kelipatan berikutnya memicu rotasi.
+- AC4 Diberikan `opencode` tidak ditemukan, gagal, atau melebihi timeout 5 detik, ketika polling dijalankan, maka sesi tetap `running`, log mencatat WARN `token_stats_failed` dengan `error_code=token_stats_failed`, dan polling 30 detik berikutnya mencoba lagi; kegagalan rotasi selain `pool_exhausted` tidak menaikkan tier dan dicoba lagi pada polling berikutnya.
+- AC5 Diberikan pool habis saat rotasi dipicu token, ketika rotasi gagal `pool_exhausted`, maka alamat aktif tidak berubah, sesi tetap `running`, event `rotation_failed` tercatat, dan polling token berhenti; bila pool sudah habis saat sesi dimulai, polling token tidak diaktifkan.
+- Layar: S-01, S-02, S-04 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession · Catatan: provider dipanggil lewat `exec.CommandContext` tanpa shell dengan timeout 5 detik; polling memakai timer 30 detik yang dapat diinjeksi; `config set` menerima `--auto-rotate-tokens` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token); `config show` dan `status` menampilkan `token rotate` dan `token threshold`; config lama dimuat dengan `false`/`0`; `auto_rotate_tokens: true` dengan threshold 0 ditolak `invalid_config`.
+
+**FR-014 — Elevasi UAC otomatis dan mode interaktif Windows** · Must · Fase 1
+Pada Windows, ketika `wgshift.exe` dijalankan tanpa hak administrator untuk perintah yang memerlukan admin (`config`, `run`, `rotate`, `status`, `reset`) atau di-double-click tanpa argumen di TTY konsol, sistem harus meminta elevasi UAC dan menjalankan ulang perintah di proses elevated; bila disetujui, perintah satu-kali berjalan di jendela elevated dan menahan jendela sampai Enter agar output terlihat, lalu proses asli mengembalikan exit code-nya. Pada Windows TTY tanpa argumen, proses elevated membuka prompt interaktif `wgshift>`; `help`, `version`, dan pemanggilan non-TTY tanpa argumen tidak meminta UAC.
+- AC1 Diberikan Windows non-admin, ketika `wgshift.exe status` atau `run` dijalankan, maka UAC muncul; bila disetujui, perintah dieksekusi sebagai admin di jendela elevated, jendela perintah satu-kali menampilkan `Press Enter to close...` dan menunggu Enter, dan exit code proses elevated dikembalikan ke pemanggil.
+- AC2 Diberikan Windows non-admin, ketika UAC dibatalkan atau gagal, maka tidak ada perubahan state, route, alamat, atau file kontrol dan pemanggil keluar dengan `error[permission_denied]` exit code 1.
+- AC3 Diberikan Windows, ketika `wgshift.exe help` atau `version` dijalankan non-admin, atau `wgshift.exe` tanpa argumen dengan stdin/stdout bukan TTY, maka tidak ada UAC dan perilaku bantuan/usage biasa berlaku.
+- AC4 Diberikan `wgshift.exe` di-double-click (tanpa argumen, TTY konsol), ketika UAC disetujui, maka muncul prompt `wgshift> `; perintah `version`, `help`, `status`, `config ...`, `run`, `rotate`, `reset` dapat dijalankan berurutan, error tidak menutup prompt, baris kosong diabaikan, `wgshift ` di depan perintah opsional, dan `exit`/`quit`/EOF keluar dengan exit code 0.
+- AC5 Diberikan proses sudah elevated, ketika perintah dijalankan, maka tidak ada relaunch UAC; di Linux/OS lain perilaku `error[permission_denied]` FR-006 tetap tanpa elevasi otomatis.
+- Layar: S-06 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage · Catatan: Windows tidak mengizinkan proses menaikkan haknya sendiri; relaunch memakai `ShellExecuteExW` verb `runas` tanpa shell; output perintah elevated tidak mengikuti redirection stdout/stderr pemanggil non-admin; prompt interaktif hanya di Windows TTY tanpa argumen; `Ctrl+C` saat `run` menghentikan sesi lalu kembali ke prompt; prompt memakai token warna semantik dan polos pada `NO_COLOR`/non-TTY.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -252,6 +272,8 @@ Ketika operator menambahkan host ke `blocked_hosts` pada profil, sistem harus me
 | `status` | ✓ | Baca saja bila file state dapat dibaca (AC3 FR-006) |
 | `reset` | ✓ | ✗ |
 | `version`, `help` | ✓ | ✓ |
+
+Di Windows, P-2 yang menjalankan perintah admin (termasuk `status`) akan diminta elevasi UAC sesuai FR-014; bila dibatalkan atau gagal berlaku `permission_denied`. Di Linux tidak ada elevasi otomatis.
 
 Model isolasi: satu penyewa lokal (satu mesin), satu profil, satu sesi `run` aktif; tidak ada multi-tenancy atau autentikasi jaringan.
 
@@ -369,8 +391,9 @@ Integrasi:
 | S-03 | Rotasi manual | `rotate` | P-1 | Meminta satu rotasi ke sesi aktif dan menunggu hasil | pesan hasil alamat baru atau error | kosong (tidak ada sesi) · progres (menunggu response ≤ 10 detik) · error (`not_running`, `shutting_down`, `pool_exhausted`, `timeout`) · tanpa izin (`permission_denied`) · domain (`rotate_in_progress`) | FR-005, FR-006, FR-008 |
 | S-04 | Status | `status` | P-1, P-2 bila file terbaca | Melihat ringkasan config (termasuk status token), sesi, pool, dan route | tabel status | kosong (config belum ada) · progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · tanpa izin (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`) | FR-006, FR-009, FR-011, FR-013 |
 | S-05 | Reset | `reset` | P-1 | Mengosongkan tanda pool setelah konfirmasi | prompt konfirmasi, ringkasan hasil | kosong (0 terpakai) · progres (menunggu konfirmasi, membersihkan sisa) · error (`confirmation_required`, `cleanup_failed`) · tanpa izin (`permission_denied`) · domain (`run_active`, sukses) | FR-006, FR-010, FR-011 |
+| S-06 | Prompt interaktif Windows | `wgshift.exe` tanpa argumen (TTY) | P-1 | Menjalankan perintah berulang di jendela elevated setelah double-click | prompt `wgshift> `, output perintah, blok error | kosong (baris kosong diabaikan) · progres (`run` berjalan sampai Ctrl+C) · error (tidak menutup prompt) · tanpa izin (UAC dibatalkan -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0) | FR-006, FR-014 |
 
-Tidak ada antarmuka grafis. Setiap permukaan CLI wajib menangani empat state dasar (kosong, progres, error, tanpa izin) dan state domain yang tercantum.
+Di Windows, perintah pada S-01 sampai S-05 yang memerlukan admin diminta elevasi UAC lebih dulu via FR-014. Tidak ada antarmuka grafis. Setiap permukaan CLI wajib menangani empat state dasar (kosong, progres, error, tanpa izin) dan state domain yang tercantum.
 
 ## 12. Kebutuhan Non-fungsional
 
@@ -400,7 +423,7 @@ Bentuk arsitektur: CLI monolitik satu binary, tanpa server dan tanpa database. A
 | Aritmetika prefix IPv6 | `net/netip` (stdlib) | Go 1.27.5 stdlib | Tipe `Prefix`/`Addr` dan parsing kanonik tanpa library luar | Aritmetika byte manual (rawan salah), library IP pihak ketiga (tidak perlu) |
 | Config & state | JSON via `encoding/json`, tulis atomik | Go 1.27.5 stdlib | Format terbaca manusia, skema kecil, mudah diuji | SQLite (butuh CGO atau driver), YAML/TOML (dependensi tambahan) |
 | Adapter jaringan OS & statistik lokal | `os/exec` ke `ip` (iproute2), `netsh`, dan `opencode stats --days 1 --json`; edit file hosts OS untuk block hosts | iproute2 (distro target), `netsh` (Windows 10/11 22H2+), `opencode` di PATH untuk FR-013 | Perilaku sama dengan yang dipakai operator; mudah diuji dengan fake runner/provider; tanpa CGO | `vishvananda/netlink` + Win32 IP Helper API (dua implementasi native, lebih banyak kode), membaca langsung DB OpenCode (skema tidak stabil) |
-| Cek hak admin | `os.Geteuid` (Linux) + `golang.org/x/sys/windows` | `x/sys` v0.51.0 (terverifikasi 2026-12-29) | Pemeriksaan token admin yang andal di Windows; modul resmi Go | Parsing `whoami /groups` atau `net session` (bergantung bahasa OS dan rapuh) |
+| Cek hak admin & elevasi | `os.Geteuid` (Linux) + `golang.org/x/sys/windows` + `ShellExecuteExW` verb `runas` | `x/sys` v0.51.0 (terverifikasi 2026-12-29) | Pemeriksaan token admin yang andal di Windows dan relaunch UAC tanpa shell (FR-014); modul resmi Go | Parsing `whoami /groups` atau `net session` (bergantung bahasa OS dan rapuh), `powershell Start-Process` (butuh shell) |
 | Lock sesi | `github.com/gofrs/flock` | v0.13.2 (terverifikasi 2026-12-29) | Advisory lock lintas platform (`flock`/`LockFileEx`), tanpa CGO | File PID saja (race dan PID basi), `x/sys` langsung (lebih banyak kode platform) |
 | Kanal kontrol lokal | File `control/request.json` + `control/response.json` | Go 1.27.5 stdlib | Tanpa listener jaringan; mewarisi proteksi direktori admin-only; poll 250 ms | Unix socket/named pipe (butuh `go-winio` dan pengaturan ACL), TCP localhost (listener dan token tambahan) |
 | Logging | `log/slog` (stdlib) | Go 1.27.5 stdlib | Log terstruktur tanpa dependensi | Library log pihak ketiga (tidak perlu) |
@@ -477,8 +500,9 @@ Inventaris PII: tidak ada. Secret: tidak ada; file konfigurasi WireGuard tidak p
 | `session_started` | `run` memperoleh lock dan lolos preflight | pid, prefix | — |
 | `reconciliation_completed` | Sesi basi berhasil dibersihkan | removed_address, removed_routes, removed_hosts | M-3 |
 | `session_ready` | Route dan alamat awal terpasang | active_address, prefix_len, used_count, pool_size | M-1 |
-| `rotation_succeeded` | Rotasi otomatis atau manual berhasil | reason (`auto`/`manual`), old_address, new_address, next_index, duration_ms | M-1, M-2 |
-| `rotation_failed` | Rotasi gagal | reason, error_code, active_address, next_index, duration_ms | M-2, M-3 |
+| `rotation_succeeded` | Rotasi otomatis atau manual berhasil | reason (`auto`/`manual`/`token`), old_address, new_address, next_index, duration_ms | M-1, M-2 |
+| `rotation_failed` | Rotasi gagal | reason (`auto`/`manual`/`token`), error_code, active_address, next_index, duration_ms | M-2, M-3 |
+| `token_stats_failed` | `opencode stats --days 1 --json` gagal dibaca | error_code, message | — |
 | `cleanup_completed` | Stop normal selesai | removed_address, removed_routes, removed_hosts, remaining_routes | M-3 |
 | `cleanup_failed` | Stop atau rekonsiliasi gagal | error_code, remaining_items | M-3 |
 | `reset_completed` | `reset` berhasil | previous_next_index, pool_size | — |
@@ -500,7 +524,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 
 - **Rilis:** Fase 0 dibangun dan diuji di Windows + Linux sampai gate spike lulus; Fase 1 diuji di mesin operator selama 7 hari sebelum dianggap stabil. Tidak ada feature flag; binary baru menggantikan binary lama.
 - **Migrasi data:** skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file. Perubahan skema 0.4 menghapus `pool_prefix_len`/`--pool-prefix`: config lama tidak dimigrasikan otomatis; operator harus menghentikan `run`, menjalankan `reset --yes` untuk menyelaraskan state/fingerprint, lalu `config set` ulang dengan `--prefix` sebagai blok pool utama (mis. `/60`) dan `--loopback-prefix` (mis. `64`). Perubahan skema 0.5 menghapus field `dev` pada route dan flag `--dev`: field lama diabaikan saat load dan hilang saat config ditulis ulang; operasi route cukup memakai `--dst`. Perubahan skema 0.6 memindahkan alamat aktif dari loopback ke `E-01.interface` dan menambah field `active_address_dev` di `RunSession`; sesi basi tanpa field itu tetap dibersihkan dari loopback. Perubahan skema 0.9 menambah field opsional `blocked_hosts` di `Config` dan `owned_hosts` di `RunSession`; file lama tanpa kedua field dimuat dengan array kosong, dan file hosts OS hanya diubah bila `blocked_hosts` berisi host.
-- **Pelatihan / onboarding:** README berisi urutan `config set` → `config route add` → `run` → `rotate` → `reset`, contoh untuk Windows (`wg0` diganti nama interface WireGuard sebenarnya) dan Linux, serta cara menjalankan sebagai admin/root.
+- **Pelatihan / onboarding:** README berisi urutan `config set` → `config route add` → `run` → `rotate` → `reset`, contoh untuk Windows (`wg0` diganti nama interface WireGuard sebenarnya) dan Linux, serta cara menjalankan sebagai admin/root; di Windows, UAC diminta otomatis dan double-click `wgshift.exe` membuka prompt interaktif `wgshift>` (FR-014).
 - **Dukungan:** operator adalah pemilik mesin; tidak ada on-call. Log stdout dan kode error menjadi bahan diagnosis.
 - **Rollback:** hentikan `run` (Ctrl+C) agar alamat dan route dilepas; hapus binary dan direktori data bila ingin bersih total. Konfigurasi WireGuard tidak disentuh aplikasi.
 - **Operasi:** `run` dijalankan foreground. Jika operator ingin menjalankan otomatis saat boot, itu di luar Fase 1 (NG-5); pengelolaan proses diserahkan ke mekanisme OS pilihan operator.
@@ -560,6 +584,8 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-010 | Must | 1 | S-05 | E-03, E-04 | API-09 | `TestReset_ConfirmAndClear`, `TestReset_RefusedWhileRunning` |
 | FR-011 | Must | 1 | S-02, S-04, S-05 | E-03, E-04 | API-06, API-08, API-09 | `TestRecovery_StaleSessionCleaned`, `TestRecovery_KillDuringRotation` |
 | FR-012 | Must | 1 | S-01, S-02 | E-01, E-04 | API-06, API-11, API-12, API-13 | `TestBlockHost_AddListRemove_FR012`, `TestHostsBlock_AppendAndRemovePreservesUserContent_FR012`, `TestRun_BlockHostsStopCleanup_FR012`, `TestRun_BlockHostFailureRollsBack_FR012`, `TestRecovery_RemovesStaleOwnedHosts_FR012` |
+| FR-013 | Should | 1 | S-01, S-02, S-04 | E-01, E-03, E-04 | API-01, API-02, API-06, API-08 | `TestParseOpenCodeTokenUsage_FR013`, `TestRun_TokenRotate_Thresholds`, `TestRun_TokenRotate_StartupBaselineAndDayRollover`, `TestRun_TokenRotate_StatsFailureRetries`, `TestRun_TokenRotate_StopsWhenPoolExhausted`, `TestRun_TokenRotate_RetriesAfterNonPoolFailure` |
+| FR-014 | Must | 1 | S-06 | E-01, E-03, E-04, E-05 | API-01..API-09, API-11..API-13 | `TestCommandNeedsElevation_FR014`, `TestSplitCommandLine_FR014`, `TestReadLine_CRLFAndEOF_FR014`, `TestRunInteractive_FR014`, `TestRunInteractive_QuitAndEOF_FR014`, `TestRunInteractive_ResetConfirmation_FR014`, `TestRunEntry_ElevatesAdminCommand_FR014`, `TestRunEntry_NoElevationForHelpVersion_FR014`, `TestRunEntry_ElevationCancelled_FR014`, `TestRunEntry_StripsHoldMarker_FR014` |
 
 ## 22. Glosarium & Change Log
 
@@ -592,6 +618,8 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.8 | `run` juga menghapus split default WireGuard Windows (`::/1`, `8000::/1`) di interface WireGuard; tambah pertanyaan terbuka Q-6 sampai Q-8 untuk pembatasan IPv6 total dan fitur block hosts | Agen |
 | 2026-12-29 | 0.10 | Alamat aktif FR-003 memakai variasi host bits penuh deterministik per subnet (bukan `subnet::1` flat); alamat lama `subnet::1` di `PoolState` tetap diterima saat `run` memakai ulang | Agen |
 | 2026-12-29 | 0.9 | Tambah FR-012 block hosts IPv4: `blocked_hosts` di Config, `owned_hosts` di RunSession, `config block add/remove/list`, entri `0.0.0.0 <host> # wgshift-block` di file hosts OS selama `run` aktif dan dilepas otomatis saat stop/rollback/rekonsiliasi/reset; kode error `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `host_block_failed`; Q-7 dijawab | Agen |
+| 2026-12-29 | 0.11 | Tambah FR-013 rotasi otomatis berbasis token OpenCode: provider `opencode stats --days 1 --json` tiap 30 detik (timeout 5 detik), hitungan exact seluruh counter token, config `auto_rotate_tokens`/`token_threshold_millions`, flag `--auto-rotate-tokens`/`--token-threshold <N>m`, rotasi `reason=token` tiap kelipatan ambang, baseline saat start/perubahan hari, WARN `token_stats_failed`; baris `token rotate`/`token threshold` di `config show` dan `status` | Agen |
+| 2026-12-29 | 0.12 | Tambah FR-014 elevasi UAC otomatis Windows (`ShellExecuteExW` verb `runas` untuk `config`/`run`/`rotate`/`status`/`reset` non-admin, `help`/`version` tanpa UAC) dan prompt interaktif `wgshift>` untuk double-click `wgshift.exe` di TTY tanpa argumen; jendela perintah elevated satu-kali menahan output sampai Enter | Agen |
 
 
 

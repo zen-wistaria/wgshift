@@ -26,6 +26,9 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 - Hak administrator (Windows) atau root (Linux) untuk perintah yang
   menyentuh config, state, atau jaringan. `version`, `help`, dan `status`
   (bila file data dapat dibaca) tetap bisa dijalankan tanpa hak tersebut.
+  Di Windows, menjalankan `wgshift.exe` dari PowerShell/cmd biasa akan meminta
+  elevasi UAC otomatis untuk perintah yang membutuhkan admin; `help` dan
+  `version` tetap berjalan tanpa UAC.
 - Direktori data default:
   - Linux: `/var/lib/wgshift`
   - Windows: `%ProgramData%\wgshift`
@@ -81,7 +84,10 @@ sudo wgshift config show
 
 ### Windows
 
-Jalankan PowerShell/cmd sebagai Administrator:
+Jalankan dari PowerShell/cmd biasa; UAC diminta otomatis untuk tiap perintah
+admin. Output perintah satu-kali muncul di jendela elevated yang baru dan
+menunggu Enter sebelum ditutup (`Press Enter to close...`), lalu exit code
+dikembalikan ke terminal asal.
 
 ```powershell
 wgshift.exe config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m
@@ -89,6 +95,14 @@ wgshift.exe config route add --dst ::/0 --via fe80::1 --metric 100
 wgshift.exe config route list
 wgshift.exe config show
 ```
+
+Alternatif tanpa mengetik UAC berulang: double-click `wgshift.exe` (atau jalankan
+`wgshift.exe` tanpa argumen dari terminal) untuk membuka prompt interaktif
+`wgshift> `. Perintah bisa diketik berulang setelah UAC disetujui, mis.
+`config show`, `status`, `run`, `rotate`, `reset`; `exit` atau `quit` menutup
+prompt. Argumen berspasi memakai kutip ganda/tunggal. Jika UAC dibatalkan,
+pemanggil keluar dengan `error[permission_denied]` dan exit code 1 tanpa
+mengubah state.
 
 Route tidak menyimpan `--dev`: semua route memakai interface dari profil
 (`config set --interface`), sehingga `config route add` dan `config route
@@ -120,8 +134,9 @@ sudo wgshift config block list
 sudo wgshift config block remove --host fb.com
 ```
 
-Di Windows jalankan perintah yang sama dari PowerShell/cmd Administrator
-(`wgshift.exe config block add --host fb.com`, dan seterusnya).
+Di Windows jalankan perintah yang sama dari PowerShell/cmd biasa
+(`wgshift.exe config block add --host fb.com`, dan seterusnya); UAC diminta
+otomatis.
 
 Saat `run` dimulai, `wgshift` menulis baris `0.0.0.0 fb.com # wgshift-block` ke
 file hosts OS (`/etc/hosts` di Linux, `%SystemRoot%\System32\drivers\etc\hosts`

@@ -4,7 +4,6 @@ package cli
 // stale session cleanup (DESIGN.md §10 S-05).
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -71,7 +70,7 @@ func resetCommand(args []string, ctx commandContext) int {
 		if err := WriteResetPrompt(ctx.stdout, int(used), int(total)); err != nil {
 			return 1
 		}
-		answer, _ := bufio.NewReader(ctx.opts.stdin).ReadString('\n')
+		answer, _ := readLine(ctx.opts.stdin)
 		if !isTTYReader(ctx.opts.stdin) {
 			// Non-terminal stdin does not echo Enter; keep output on its own line.
 			if _, err := fmt.Fprintln(ctx.stdout); err != nil {

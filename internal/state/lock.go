@@ -31,10 +31,10 @@ func (l *Lock) Path() string { return l.path }
 func (l *Lock) Acquire() error {
 	ok, err := l.fl.TryLock()
 	if err != nil {
-		return fmt.Errorf("ambil lock sesi %s: %w", l.path, err)
+		return fmt.Errorf("acquire session lock %s: %w", l.path, err)
 	}
 	if !ok {
-		return errf(CodeRunActive, "sesi run lain sedang aktif")
+		return errf(CodeRunActive, "another run session is active")
 	}
 	return nil
 }
@@ -42,7 +42,7 @@ func (l *Lock) Acquire() error {
 // Release releases the session lock. It is safe to call when not held.
 func (l *Lock) Release() error {
 	if err := l.fl.Unlock(); err != nil {
-		return fmt.Errorf("lepas lock sesi %s: %w", l.path, err)
+		return fmt.Errorf("release session lock %s: %w", l.path, err)
 	}
 	return nil
 }
@@ -60,13 +60,13 @@ func (l *Lock) Held() (bool, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return false, nil
 		}
-		return false, fmt.Errorf("cek lock sesi %s: %w", l.path, err)
+		return false, fmt.Errorf("check session lock %s: %w", l.path, err)
 	}
 	if !ok {
 		return true, nil
 	}
 	if err := probe.Unlock(); err != nil {
-		return false, fmt.Errorf("lepas probe lock sesi %s: %w", l.path, err)
+		return false, fmt.Errorf("release probe session lock %s: %w", l.path, err)
 	}
 	return false, nil
 }

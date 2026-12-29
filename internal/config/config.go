@@ -40,7 +40,6 @@ type RouteConfig struct {
 type Config struct {
 	Version           int           `json:"version"`
 	Prefix            string        `json:"prefix"`
-	PoolPrefixLen     int           `json:"pool_prefix_len"`
 	LoopbackPrefixLen int           `json:"loopback_prefix_len"`
 	Interface         string        `json:"interface"`
 	IntervalSeconds   int           `json:"interval_seconds"`
@@ -52,7 +51,6 @@ type Config struct {
 // the stored value; all fields are required when no config exists yet.
 type SetInput struct {
 	Prefix            *string
-	PoolPrefixLen     *int
 	LoopbackPrefixLen *int
 	Interface         *string
 	IntervalSeconds   *int
@@ -87,16 +85,16 @@ func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return Config{}, errf(CodeConfigMissing, "config belum ada: %s", path)
+			return Config{}, errf(CodeConfigMissing, "config not found: %s", path)
 		}
 		if errors.Is(err, fs.ErrPermission) {
-			return Config{}, errf(CodePermissionDenied, "tidak dapat membaca config %s: %v", path, err)
+			return Config{}, errf(CodePermissionDenied, "cannot read config %s: %v", path, err)
 		}
-		return Config{}, errf(CodeInvalidConfig, "baca config %s: %v", path, err)
+		return Config{}, errf(CodeInvalidConfig, "read config %s: %v", path, err)
 	}
 	var c Config
 	if err := json.Unmarshal(data, &c); err != nil {
-		return Config{}, errf(CodeInvalidConfig, "config tidak valid: %v", err)
+		return Config{}, errf(CodeInvalidConfig, "invalid config: %v", err)
 	}
 	if c.Routes == nil {
 		c.Routes = []RouteConfig{}
@@ -132,12 +130,11 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 		missing := missingSetFlags(in)
 		if len(missing) > 0 {
 			return Config{}, errf(CodeInvalidConfig,
-				"config belum ada; flag wajib diisi: %s", strings.Join(missing, ", "))
+				"config not found; required flags: %s", strings.Join(missing, ", "))
 		}
 		existing = Config{
 			Version:           Version,
 			Prefix:            *in.Prefix,
-			PoolPrefixLen:     *in.PoolPrefixLen,
 			LoopbackPrefixLen: *in.LoopbackPrefixLen,
 			Interface:         *in.Interface,
 			IntervalSeconds:   *in.IntervalSeconds,
@@ -160,9 +157,6 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 	if in.Prefix != nil {
 		merged.Prefix = *in.Prefix
 	}
-	if in.PoolPrefixLen != nil {
-		merged.PoolPrefixLen = *in.PoolPrefixLen
-	}
 	if in.LoopbackPrefixLen != nil {
 		merged.LoopbackPrefixLen = *in.LoopbackPrefixLen
 	}
@@ -176,7 +170,6 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 		return Config{}, err
 	}
 	addressChanged := merged.Prefix != existing.Prefix ||
-		merged.PoolPrefixLen != existing.PoolPrefixLen ||
 		merged.LoopbackPrefixLen != existing.LoopbackPrefixLen
 	if addressChanged {
 		if err := rejectIfPoolInUse(statePath); err != nil {
@@ -194,9 +187,6 @@ func missingSetFlags(in SetInput) []string {
 	var missing []string
 	if in.Prefix == nil {
 		missing = append(missing, "--prefix")
-	}
-	if in.PoolPrefixLen == nil {
-		missing = append(missing, "--pool-prefix")
 	}
 	if in.LoopbackPrefixLen == nil {
 		missing = append(missing, "--loopback-prefix")
@@ -217,13 +207,13 @@ func rejectIfPoolInUse(statePath string) error {
 			return nil
 		}
 		if errors.Is(err, fs.ErrPermission) {
-			return errf(CodePermissionDenied, "tidak dapat membaca state pool: %v", err)
+			return errf(CodePermissionDenied, "cannot read pool state: %v", err)
 		}
 		return err
 	}
 	if st.NextIndex > 0 {
 		return errf(CodePoolInUse,
-			"ruang alamat tidak dapat diubah karena %d subnet sudah terpakai; jalankan reset lebih dulu", st.NextIndex)
+			"address space cannot be changed while %d subnets are in use; run reset first", st.NextIndex)
 	}
 	return nil
 }
@@ -241,11 +231,11 @@ func AddRoute(configPath string, r RouteConfig, now time.Time) (Config, error) {
 	}
 	for _, existing := range cfg.Routes {
 		if existing.Dst == r.Dst && existing.Dev == r.Dev {
-			return Config{}, errf(CodeRouteExists, "route %s dev %s sudah ada", r.Dst, r.Dev)
+			return Config{}, errf(CodeRouteExists, "route %s dev %s already exists", r.Dst, r.Dev)
 		}
 	}
 	if len(cfg.Routes) >= MaxRoutes {
-		return Config{}, errf(CodeRouteLimit, "maksimum %d route tersimpan", MaxRoutes)
+		return Config{}, errf(CodeRouteLimit, "maximum %d routes stored", MaxRoutes)
 	}
 	cfg.Routes = append(cfg.Routes, r)
 	cfg.UpdatedAt = formatTime(now)
@@ -271,7 +261,7 @@ func RemoveRoute(configPath, dst, dev string, now time.Time) (Config, error) {
 		}
 	}
 	if idx < 0 {
-		return Config{}, errf(CodeRouteNotFound, "route %s dev %s tidak ditemukan", dst, dev)
+		return Config{}, errf(CodeRouteNotFound, "route %s dev %s not found", dst, dev)
 	}
 	cfg.Routes = append(cfg.Routes[:idx], cfg.Routes[idx+1:]...)
 	if cfg.Routes == nil {
@@ -296,11 +286,11 @@ func writeJSONAtomic(path string, v any) (err error) {
 func writeFileAtomic(path string, data []byte) (err error) {
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, 0o700); err != nil {
-		return wrapWriteError(fmt.Sprintf("buat direktori %s", dir), err)
+		return wrapWriteError(fmt.Sprintf("create directory %s", dir), err)
 	}
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
-		return wrapWriteError(fmt.Sprintf("buat file sementara untuk %s", path), err)
+		return wrapWriteError(fmt.Sprintf("create temporary file for %s", path), err)
 	}
 	tmpPath := tmp.Name()
 	defer func() {
@@ -311,16 +301,16 @@ func writeFileAtomic(path string, data []byte) (err error) {
 	}()
 
 	if err = tmp.Chmod(0o600); err != nil {
-		return wrapWriteError(fmt.Sprintf("atur izin %s", tmpPath), err)
+		return wrapWriteError(fmt.Sprintf("set permissions %s", tmpPath), err)
 	}
 	if _, err = tmp.Write(data); err != nil {
-		return wrapWriteError(fmt.Sprintf("tulis %s", path), err)
+		return wrapWriteError(fmt.Sprintf("write %s", path), err)
 	}
 	if err = tmp.Sync(); err != nil {
 		return wrapWriteError(fmt.Sprintf("sync %s", path), err)
 	}
 	if err = tmp.Close(); err != nil {
-		return wrapWriteError(fmt.Sprintf("tutup %s", path), err)
+		return wrapWriteError(fmt.Sprintf("close %s", path), err)
 	}
 	if err = os.Rename(tmpPath, path); err != nil {
 		return wrapWriteError(fmt.Sprintf("rename %s", path), err)

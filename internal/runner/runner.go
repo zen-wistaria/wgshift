@@ -113,7 +113,7 @@ func requireInterface(name string) error {
 	if !ok {
 		return &Error{
 			Code:    CodeInterfaceMissing,
-			Message: fmt.Sprintf("interface %q tidak ditemukan", name),
+			Message: fmt.Sprintf("interface %q not found", name),
 		}
 	}
 	return nil
@@ -121,22 +121,22 @@ func requireInterface(name string) error {
 
 func validateAddress(addr netip.Prefix) error {
 	if !addr.IsValid() {
-		return errors.New("alamat IPv6 tidak valid")
+		return errors.New("invalid IPv6 address")
 	}
 	a := addr.Addr()
 	if !a.Is6() || a.Is4In6() {
-		return fmt.Errorf("alamat harus IPv6: %s", addr)
+		return fmt.Errorf("address must be IPv6: %s", addr)
 	}
 	if addr.Bits() < 1 || addr.Bits() > 128 {
-		return fmt.Errorf("panjang prefix alamat tidak valid: %s", addr)
+		return fmt.Errorf("invalid address prefix length: %s", addr)
 	}
 	if a.Zone() != "" {
-		return fmt.Errorf("alamat tidak boleh memakai zone: %s", addr)
+		return fmt.Errorf("address must not contain a zone: %s", addr)
 	}
 	if a.IsUnspecified() || a.IsMulticast() || a.IsLoopback() ||
 		a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() ||
 		a.IsInterfaceLocalMulticast() {
-		return fmt.Errorf("alamat harus unicast global: %s", addr)
+		return fmt.Errorf("address must be global unicast: %s", addr)
 	}
 	return nil
 }
@@ -159,16 +159,16 @@ func validGateway(a netip.Addr) bool {
 
 func validateRoute(r Route) error {
 	if !validRoutePrefix(r.Dst) {
-		return fmt.Errorf("dst route tidak valid: %q", r.Dst)
+		return fmt.Errorf("invalid route dst: %q", r.Dst)
 	}
 	if !validInterfaceName(r.Dev) {
-		return fmt.Errorf("dev route tidak aman atau tidak valid: %q", r.Dev)
+		return fmt.Errorf("unsafe or invalid route dev: %q", r.Dev)
 	}
 	if r.Via.IsValid() && !validGateway(r.Via) {
-		return fmt.Errorf("via route tidak valid: %q", r.Via)
+		return fmt.Errorf("invalid route via: %q", r.Via)
 	}
 	if r.Metric != 0 && (r.Metric < 1 || r.Metric > 9999) {
-		return fmt.Errorf("metric route harus 0 atau 1..9999: %d", r.Metric)
+		return fmt.Errorf("route metric must be 0 or 1..9999: %d", r.Metric)
 	}
 	return nil
 }
@@ -176,13 +176,13 @@ func validateRoute(r Route) error {
 // addrArgs builds the argument slice for ip -6 addr add/del (T-005).
 func addrArgs(verb, iface string, addr netip.Prefix) ([]string, error) {
 	if verb != "add" && verb != "del" {
-		return nil, fmt.Errorf("operasi addr tidak dikenal: %q", verb)
+		return nil, fmt.Errorf("unknown addr operation: %q", verb)
 	}
 	if err := validateAddress(addr); err != nil {
 		return nil, err
 	}
 	if !validInterfaceName(iface) {
-		return nil, fmt.Errorf("nama interface tidak aman atau tidak valid: %q", iface)
+		return nil, fmt.Errorf("unsafe or invalid interface name: %q", iface)
 	}
 	return []string{"-6", "addr", verb, addr.String(), "dev", iface}, nil
 }
@@ -190,7 +190,7 @@ func addrArgs(verb, iface string, addr netip.Prefix) ([]string, error) {
 // routeArgs builds the argument slice for ip -6 route add/del (T-005).
 func routeArgs(verb string, r Route) ([]string, error) {
 	if verb != "add" && verb != "del" {
-		return nil, fmt.Errorf("operasi route tidak dikenal: %q", verb)
+		return nil, fmt.Errorf("unknown route operation: %q", verb)
 	}
 	if err := validateRoute(r); err != nil {
 		return nil, err
@@ -231,7 +231,7 @@ func loopbackInterface() (string, error) {
 			return iface.Name, nil
 		}
 	}
-	return "", errors.New("interface loopback tidak ditemukan")
+	return "", errors.New("loopback interface not found")
 }
 
 // commandError formats a failed OS command with its stderr, truncated so a

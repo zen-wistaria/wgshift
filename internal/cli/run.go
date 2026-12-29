@@ -26,13 +26,13 @@ func runSessionCommand(args []string, ctx commandContext) int {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	if err := parseFlags(flags, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`perintah "run" tidak menerima argumen`)
+			`command "run" accepts no arguments`)
 	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
@@ -56,12 +56,12 @@ func runSessionCommand(args []string, ctx commandContext) int {
 			}
 		}
 		return writeCLIError(ctx.stderr, code,
-			fmt.Sprintf("periksa interface %s: %v", cfg.Interface, err),
+			fmt.Sprintf("check interface %s: %v", cfg.Interface, err),
 			configErrorHint(code))
 	}
 	if !exists {
 		return writeCLIError(ctx.stderr, daemon.CodeInterfaceMissing,
-			fmt.Sprintf("interface %s tidak ditemukan", cfg.Interface),
+			fmt.Sprintf("interface %s not found", cfg.Interface),
 			configErrorHint(daemon.CodeInterfaceMissing))
 	}
 
@@ -106,7 +106,7 @@ func renderDaemonError(stderr io.Writer, err error) int {
 func renderReadError(stderr io.Writer, err error, what string) int {
 	if errors.Is(err, fs.ErrPermission) {
 		return writeCLIError(stderr, config.CodePermissionDenied,
-			fmt.Sprintf("tidak dapat membaca %s: %v", what, err),
+			fmt.Sprintf("cannot read %s: %v", what, err),
 			configErrorHint(config.CodePermissionDenied))
 	}
 	if code := errorCode(err); code != "" {

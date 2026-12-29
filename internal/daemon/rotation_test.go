@@ -29,7 +29,7 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 	ev, _ := f.findEvent(EventRotationSucceeded)
 	if ev.fields["reason"] != "auto" || ev.fields["next_index"] != "2" ||
 		ev.fields["old_address"] != "2001:db8:abcd:1200::1/64" ||
-		ev.fields["new_address"] != "2001:db8:abcd:1210::1/64" {
+		ev.fields["new_address"] != "2001:db8:abcd:1201::1/64" {
 		t.Fatalf("rotation pertama = %+v", ev)
 	}
 
@@ -180,7 +180,7 @@ func TestRun_AutoRotate_PoolExhaustedKeepsRunning(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 	ps = f.loadState()
-	if ps.NextIndex != 16 || ps.ActiveAddress != nil {
-		t.Fatalf("state setelah stop = %+v", ps)
+	if ps.NextIndex != 16 || ps.ActiveAddress == nil || *ps.ActiveAddress != active {
+		t.Fatalf("state setelah stop = %+v, want active address preserved", ps)
 	}
 }

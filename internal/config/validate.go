@@ -13,22 +13,22 @@ import (
 // Validate checks the E-01 Config schema and all nested E-02 routes.
 func (c Config) Validate() error {
 	if c.Version != Version {
-		return errf(CodeInvalidConfig, "versi config tidak didukung: %d; harapkan %d", c.Version, Version)
+		return errf(CodeInvalidConfig, "unsupported config version: %d; expected %d", c.Version, Version)
 	}
-	if _, err := pool.New(c.Prefix, c.PoolPrefixLen, c.LoopbackPrefixLen); err != nil {
+	if _, err := pool.New(c.Prefix, c.LoopbackPrefixLen); err != nil {
 		return errf(CodeInvalidConfig, "%s", err.Error())
 	}
 	if !validInterfaceName(c.Interface) {
-		return errf(CodeInvalidConfig, "interface tidak valid: %q", c.Interface)
+		return errf(CodeInvalidConfig, "invalid interface: %q", c.Interface)
 	}
 	if c.IntervalSeconds < 0 {
-		return errf(CodeInvalidConfig, "interval_seconds tidak boleh negatif: %d", c.IntervalSeconds)
+		return errf(CodeInvalidConfig, "interval_seconds must not be negative: %d", c.IntervalSeconds)
 	}
 	if !validTimestamp(c.UpdatedAt) {
-		return errf(CodeInvalidConfig, "updated_at bukan RFC 3339 UTC: %q", c.UpdatedAt)
+		return errf(CodeInvalidConfig, "updated_at must be RFC 3339 UTC: %q", c.UpdatedAt)
 	}
 	if len(c.Routes) > MaxRoutes {
-		return errf(CodeInvalidConfig, "routes maksimum %d route", MaxRoutes)
+		return errf(CodeInvalidConfig, "maximum %d routes", MaxRoutes)
 	}
 	seen := make(map[[2]string]struct{}, len(c.Routes))
 	for i, r := range c.Routes {
@@ -40,7 +40,7 @@ func (c Config) Validate() error {
 		}
 		key := [2]string{r.Dst, r.Dev}
 		if _, dup := seen[key]; dup {
-			return errf(CodeInvalidConfig, "routes[%d] duplikat: %s dev %s", i, r.Dst, r.Dev)
+			return errf(CodeInvalidConfig, "routes[%d] duplicate: %s dev %s", i, r.Dst, r.Dev)
 		}
 		seen[key] = struct{}{}
 	}
@@ -50,16 +50,16 @@ func (c Config) Validate() error {
 // Validate checks the E-02 RouteConfig rules.
 func (r RouteConfig) Validate() error {
 	if !validRouteDestination(r.Dst) {
-		return errf(CodeInvalidRoute, "dst route tidak valid: %q", r.Dst)
+		return errf(CodeInvalidRoute, "invalid route dst: %q", r.Dst)
 	}
 	if !validInterfaceName(r.Dev) {
-		return errf(CodeInvalidRoute, "dev route tidak valid: %q", r.Dev)
+		return errf(CodeInvalidRoute, "invalid route dev: %q", r.Dev)
 	}
 	if r.Via != "" && !validRouteGateway(r.Via) {
-		return errf(CodeInvalidRoute, "via route tidak valid: %q", r.Via)
+		return errf(CodeInvalidRoute, "invalid route via: %q", r.Via)
 	}
 	if r.Metric < 0 || r.Metric > 9999 {
-		return errf(CodeInvalidRoute, "metric route harus 1..9999: %d", r.Metric)
+		return errf(CodeInvalidRoute, "route metric must be 1..9999: %d", r.Metric)
 	}
 	return nil
 }

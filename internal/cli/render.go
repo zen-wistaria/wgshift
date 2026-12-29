@@ -74,21 +74,29 @@ func formatEventValue(value string) string {
 	return value
 }
 
-// WriteError writes the error block (DESIGN.md §9): error[kode]: pesan and an
-// optional saran line. Destructive color applies only to the "error" prefix.
+// WriteError writes the error block (DESIGN.md §9): error[code]: message and
+// an optional aligned hint line, followed by a blank line. Destructive color
+// applies only to the "error" prefix.
 func WriteError(w io.Writer, style Style, code, message, hint string) error {
 	var b strings.Builder
+	prefix := "error[" + code + "]:"
 	b.WriteString(style.Paint(TokenDestructive, "error"))
-	b.WriteByte('[')
-	b.WriteString(code)
-	b.WriteString("]: ")
+	b.WriteString(prefix[len("error"):])
+	b.WriteByte(' ')
 	b.WriteString(message)
 	b.WriteByte('\n')
 	if hint != "" {
-		b.WriteString("saran: ")
+		const hintLabel = "hint:"
+		b.WriteString(hintLabel)
+		pad := len(prefix) + 1 - len(hintLabel)
+		if pad < 1 {
+			pad = 1
+		}
+		b.WriteString(strings.Repeat(" ", pad))
 		b.WriteString(hint)
 		b.WriteByte('\n')
 	}
+	b.WriteByte('\n')
 	_, err := io.WriteString(w, b.String())
 	return err
 }
@@ -332,10 +340,10 @@ func wrapText(text string, width int) []string {
 }
 
 // ParseResetAnswer reports whether answer confirms the reset. Only "y" and
-// "ya" (case-insensitive, surrounding space ignored) confirm.
+// "yes" (case-insensitive, surrounding space ignored) confirm.
 func ParseResetAnswer(answer string) bool {
 	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "ya":
+	case "y", "yes":
 		return true
 	default:
 		return false
@@ -344,7 +352,7 @@ func ParseResetAnswer(answer string) bool {
 
 // WriteResetPrompt writes the reset confirmation question without a newline.
 func WriteResetPrompt(w io.Writer, used, total int) error {
-	_, err := fmt.Fprintf(w, "Reset pool %d/%d terpakai? Semua tanda terpakai akan dihapus. [y/N] ", used, total)
+	_, err := fmt.Fprintf(w, "Reset pool %d/%d used? All usage marks will be cleared. [y/N] ", used, total)
 	return err
 }
 
@@ -355,12 +363,12 @@ func WriteRotateWait(w io.Writer, style Style) error {
 		return nil
 	}
 	label := style.Paint(TokenInfo, string(LevelInfo))
-	_, err := fmt.Fprintf(w, "%s menunggu respons rotate (maks 10 dtk)\n", label)
+	_, err := fmt.Fprintf(w, "%s waiting for rotate response (max 10s)\n", label)
 	return err
 }
 
 // WriteRotateResult writes the rotate success line (DESIGN.md §10 S-03).
 func WriteRotateResult(w io.Writer, address string, used, total int, nextIndex uint64) error {
-	_, err := fmt.Fprintf(w, "Rotasi selesai: %s (terpakai %d/%d, next_index=%d)\n", address, used, total, nextIndex)
+	_, err := fmt.Fprintf(w, "Rotation complete: %s (used %d/%d, next_index=%d)\n", address, used, total, nextIndex)
 	return err
 }

@@ -7,7 +7,7 @@
 | Modes | Gelap utama, terang didukung, plus mode polos tanpa warna |
 | Density | compact |
 | Platform & output | CLI native Go (Windows/Linux); tanpa Flutter, iOS, Android, atau Expo; output teks stdout/stderr dengan ANSI opsional |
-| Linked PRD | [PRD.md](PRD.md) v0.3 |
+| Linked PRD | [PRD.md](PRD.md) v0.4 |
 
 ## 1. Tesis Desain
 
@@ -75,7 +75,7 @@ Aturan:
 
 ## 5. Ruang, Tata Letak & Bentuk
 
-- Skala spasi: 1 baris kosong antar-blok; 2 spasi antar-kolom tabel; indentasi 2 spasi untuk detail di bawah event.
+- Skala spasi: 1 baris kosong antar-blok; 2 spasi antar-kolom tabel; indentasi 2 spasi untuk detail di bawah event; setiap blok error diakhiri satu baris kosong agar tidak menempel pada prompt shell.
 - Grid: satu kolom. Tidak ada panel samping, modal, atau overlay.
 - Radius dan bayangan: 0 (tidak berlaku di terminal). Garis memakai karakter ASCII `-`, `+`, `|` agar lebar konsisten di Windows dan Linux.
 - Urutan blok output standar: ringkasan → detail → langkah lanjut.
@@ -96,28 +96,29 @@ wgshift
 +-- version | help
 ```
 
-Navigasi keyboard: `Ctrl+C` menghentikan `run`; `y`/`n` hanya pada prompt `reset`; tidak ada tombol cepat, menu, atau mode layar penuh.
+Navigasi keyboard: `Ctrl+C` menghentikan `run`; `y`/`yes`/`n` hanya pada prompt `reset`; tidak ada tombol cepat, menu, atau mode layar penuh.
 
 Kerangka output `run` dan `status`:
 
 ```
 $ wgshift status
-wgshift status
-
 Config
-  prefix            2001:db8:abcd:1200::/56
-  pool              /60 (16 subnet)
+  prefix            2001:db8:abcd:1200::/60
   loopback prefix   /64
+  pool size         16 subnets
   interface         wg0
   interval          10m0s
-  route             ::/0 dev wg0 via fe80::1 metric 100
 
 Session
   state             running
   pid               4821
-  active            2001:db8:abcd:1210::1/64
+  active            2001:db8:abcd:1201::1/64
   pool used         2/16
-  last rotation     2026-12-29T10:15:30Z (auto)
+  recovery          none
+
+Routes
+  dst     dev   via       metric  owner
+  ::/0    wg0   fe80::1   100     session
 ```
 
 Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select/Combobox) tidak berlaku karena produk ini CLI native.
@@ -134,7 +135,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 | Interaksi | Durasi | Easing | Catatan |
 |---|---|---|---|
 | Semua output | 0 ms | tidak ada | Tidak ada animasi, spinner, atau efek ketik |
-| Menunggu `rotate` | 0 ms | tidak ada | Satu baris statis `INFO menunggu respons rotate (maks 10 dtk)` bila TTY |
+| Menunggu `rotate` | 0 ms | tidak ada | Satu baris statis `INFO waiting for rotate response (max 10s)` bila TTY |
 | Prompt `reset` | 0 ms | tidak ada | Prompt langsung tampil dan menunggu input |
 
 `prefers-reduced-motion` tidak relevan di CLI; tidak ada gerak yang perlu dikurangi.
@@ -142,35 +143,40 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Pemakaian:`, daftar flag, 1–3 contoh, bagian `Kode keluar:`.
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah/flag, 1–3 contoh, bagian `Exit codes:`.
 - States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]`, exit 2).
-- Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/56`, bukan penanda sudut; tidak ada warna di blok bantuan.
+- Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
 ### Baris Event `run`
 - Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
-- Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1210::1/64 next_index=2 duration_ms=412`.
+- Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=412`.
 - States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_add_failed`, `addr_add_failed`, `cleanup_failed`).
 - Aturan: warna hanya pada kata level; field dan nilai tetap polos; event dan nama field berbahasa Inggris sesuai PRD §15.
 
 ### Ringkasan Status & Tabel
 - Anatomi: judul bagian, baris `label` dua spasi `nilai`; tabel route memakai header `dst`, `dev`, `via`, `metric`, `owner`.
 - States: kosong (pesan + contoh perintah), terisi, error (`config_missing`), tanpa izin (`permission_denied`), domain (`running`, `stopped`, `recovery_needed`).
-- Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; pemilik route `sesi` atau `eksternal` tidak dipakai karena hanya route milik sesi yang dicatat.
+- Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; kolom `owner` bernilai `session` untuk route milik sesi aktif/basi dan `config` untuk route dari profil konfigurasi.
 
 ### Blok Error
-- Anatomi: baris pertama `error[kode]: pesan` di stderr; baris kedua opsional `saran: langkah perbaikan`; exit code 0/1/2.
-- Contoh: `error[pool_exhausted]: semua 16 subnet pool sudah terpakai` lalu `saran: hentikan run lalu jalankan "wgshift reset"`.
+- Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint: langkah perbaikan` yang dimulai sejajar dengan kolom `message` di baris pertama; lalu satu baris kosong; exit code 0/1/2.
+- Contoh:
+```
+error[pool_exhausted]: all pool subnets are already used
+hint: stop run then run "wgshift reset"
+
+```
 - States: validasi (exit 2), operasional (exit 1), izin (exit 1), timeout (exit 1), konflik (`run_active`, `rotate_in_progress`; exit 1).
-- Aturan: tanpa stack trace; kode error selalu sama dengan PRD §10; warna destructive hanya pada awalan `error`, bukan seluruh paragraf.
+- Aturan: tanpa stack trace; kode error selalu sama dengan PRD §10; warna destructive hanya pada awalan `error`, bukan seluruh paragraf; teks pesan dan hint berbahasa Inggris; baris kosong akhir wajib ada.
 
 ### Prompt Konfirmasi `reset`
-- Anatomi: pertanyaan yang menyebut jumlah terpakai dan akibatnya, lalu `[y/N]`; jawaban `y`/`ya` (tidak peka huruf besar) melanjutkan, jawaban lain atau Enter membatalkan.
-- Contoh: `Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N]`
-- States: menunggu jawaban · batal (`Reset dibatalkan; pool tetap 3/16`) · lanjut (ringkasan pool) · non-TTY tanpa `--yes` (`error[confirmation_required]`, exit 2).
+- Anatomi: pertanyaan yang menyebut jumlah terpakai dan akibatnya, lalu `[y/N]`; jawaban `y`/`yes` (tidak peka huruf besar) melanjutkan, jawaban lain atau Enter membatalkan.
+- Contoh: `Reset pool 3/16 used? All usage marks will be cleared. [y/N]`
+- States: menunggu jawaban · batal (`Reset cancelled; pool remains 3/16`) · lanjut (`Pool reset: 0/16 used, next_index=0`) · non-TTY tanpa `--yes` (`error[confirmation_required]`, exit 2).
 - Aturan: tidak ada dialog grafis; prompt hanya di TTY; `--yes` mencetak ringkasan yang sama tanpa prompt.
 
 ### Baris Tunggu & Hasil `rotate`
-- Anatomi: bila TTY, satu baris `INFO menunggu respons rotate (maks 10 dtk)`; lalu hasil `Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16)` atau blok error.
+- Anatomi: bila TTY, satu baris `INFO waiting for rotate response (max 10s)`; lalu hasil `Rotation complete: 2001:db8:abcd:1201::1/64 (used 2/16, next_index=2)` atau blok error.
 - States: sukses · tidak ada sesi (`not_running`) · sibuk (`rotate_in_progress`) · pool habis · timeout · tanpa izin.
 - Aturan: tidak ada spinner; output pipa tidak memuat baris tunggu, hanya hasil atau error.
 
@@ -186,9 +192,9 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 $ wgshift config show
 Config: /var/lib/wgshift/config.json
 
-  prefix            2001:db8:abcd:1200::/56
-  pool prefix       /60
+  prefix            2001:db8:abcd:1200::/60
   loopback prefix   /64
+  pool size         16 subnets
   interface         wg0
   interval          10m0s
   routes            1
@@ -197,10 +203,10 @@ $ wgshift config route list
 DST              DEV   VIA         METRIC  OWNER
 ::/0             wg0   fe80::1     100     config
 ```
-- **Hierarki:** 1) ringkasan config, 2) tabel route, 3) pesan error dan saran.
+- **Hierarki:** 1) ringkasan config, 2) tabel route, 3) pesan error dan baris `hint:`.
 - **Komponen:** ringkasan status, tabel route, blok error, bantuan flag.
-- **Konten realistis:** prefix `2001:db8:abcd:1200::/56`, interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`.
-- **States:** kosong (`config_missing` + contoh `config set` lengkap) · loading (baris `Menyimpan config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`) · no-permission (`permission_denied`) · domain (config valid, 64 route).
+- **Konten realistis:** prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`.
+- **States:** kosong (`config_missing` + contoh `config set` lengkap) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`) · no-permission (`permission_denied`) · domain (config valid, 64 route).
 - **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route.
 - **FRs:** FR-001, FR-002, FR-006.
 
@@ -209,15 +215,15 @@ DST              DEV   VIA         METRIC  OWNER
 - **Tata letak:**
 ```
 $ sudo wgshift run
-time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/56
+time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/60
 time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200::1/64 prefix_len=64 used=1/16
-time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1210::1/64 next_index=2 duration_ms=388
+time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=388
 ^C
-time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1210::1/64 removed_routes=1 remaining_routes=0
+time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1201::1/64 removed_routes=1 remaining_routes=0
 ```
 - **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
 - **Komponen:** baris event, blok error, ringkasan cleanup.
-- **Konten realistis:** prefix `/56` dengan pool `/60` (16 subnet), interval `10m0s`, alamat aktif `2001:db8:abcd:1210::1/64`.
+- **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201::1/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
 - **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
 - **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011.
@@ -227,12 +233,12 @@ time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=200
 - **Tata letak:**
 ```
 $ wgshift rotate
-INFO menunggu respons rotate (maks 10 dtk)
-Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)
+INFO waiting for rotate response (max 10s)
+Rotation complete: 2001:db8:abcd:1201::1/64 (used 2/16, next_index=2)
 ```
-- **Hierarki:** 1) hasil alamat baru atau kode error, 2) baris tunggu bila TTY, 3) saran perbaikan.
+- **Hierarki:** 1) hasil alamat baru atau kode error, 2) baris tunggu bila TTY, 3) baris `hint:` perbaikan.
 - **Komponen:** baris tunggu, output hasil, blok error.
-- **Konten realistis:** sukses `2001:db8:abcd:1210::1/64`; gagal `error[not_running]: tidak ada sesi run yang aktif`.
+- **Konten realistis:** sukses `2001:db8:abcd:1201::1/64`; gagal `error[not_running]: no active run session`.
 - **States:** kosong (tidak ada sesi, `not_running`) · loading/progres (baris tunggu ≤ 10 detik) · error (`pool_exhausted`, `timeout`, `shutting_down`) · no-permission (`permission_denied`) · domain (`rotate_in_progress`).
 - **Responsif:** baris tunggu hanya untuk TTY; output pipa hanya berisi hasil atau error.
 - **FRs:** FR-005, FR-006, FR-008.
@@ -243,26 +249,26 @@ Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)
 ```
 $ wgshift status
 Config
-  prefix            2001:db8:abcd:1200::/56
-  pool              /60 (16 subnet)
+  prefix            2001:db8:abcd:1200::/60
   loopback prefix   /64
+  pool size         16 subnets
   interface         wg0
   interval          10m0s
 
 Session
   state             running
   pid               4821
-  active            2001:db8:abcd:1210::1/64
+  active            2001:db8:abcd:1201::1/64
   pool used         2/16
   recovery          none
 
 Routes
   dst     dev   via       metric  owner
-  ::/0    wg0   fe80::1   100     sesi
+  ::/0    wg0   fe80::1   100     session
 ```
 - **Hierarki:** 1) status sesi dan alamat aktif, 2) pemakaian pool, 3) tabel route.
 - **Komponen:** ringkasan status, tabel route, blok error.
-- **Konten realistis:** status `running`, `stopped`, atau `recovery_needed`; alamat aktif `-` saat stop; pool `2/16`.
+- **Konten realistis:** status `running`, `stopped`, atau `recovery_needed`; alamat aktif `-` saat stop di tabel status (meski `active_address` disimpan di state untuk dipakai ulang); pool `2/16`.
 - **States:** kosong (`config_missing`) · loading/progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · no-permission (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`).
 - **Responsif:** tabel route membungkus di 80 kolom; alamat IPv6 tidak dipotong.
 - **FRs:** FR-006, FR-009, FR-011.
@@ -272,12 +278,12 @@ Routes
 - **Tata letak:**
 ```
 $ wgshift reset
-Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N] y
-Pool direset: 0/16 terpakai, next_index=0
+Reset pool 3/16 used? All usage marks will be cleared. [y/N] y
+Pool reset: 0/16 used, next_index=0
 ```
-- **Hierarki:** 1) pertanyaan konfirmasi dengan jumlah terpakai, 2) hasil reset, 3) error dan saran.
+- **Hierarki:** 1) pertanyaan konfirmasi dengan jumlah terpakai, 2) hasil reset, 3) error dan baris `hint:`.
 - **Komponen:** prompt konfirmasi, ringkasan hasil, blok error.
-- **Konten realistis:** sebelum `3/16`, sesudah `0/16`; bila `run` aktif: `error[run_active]: hentikan sesi run sebelum reset`.
+- **Konten realistis:** sebelum `3/16`, sesudah `0/16`; bila `run` aktif: `error[run_active]: a run session is still active`.
 - **States:** kosong (`0/16`, tetap minta konfirmasi kecuali `--yes`) · loading/progres (menunggu input; membersihkan sisa sesi) · error (`confirmation_required`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`run_active`, sukses, batal).
 - **Responsif:** prompt hanya di TTY; `--yes` di mode non-interaktif tidak mencetak prompt; output batal tetap satu baris.
 - **FRs:** FR-006, FR-010, FR-011.
@@ -286,10 +292,11 @@ Pool direset: 0/16 terpakai, next_index=0
 
 - Suara: ringkas, faktual, operator-ke-operator. Sapa pengguna dengan "Anda" hanya di pesan yang butuh sapaan; instruksi ditulis imperatif.
 - Perintah dan flag: verb-first (`config set`, `config route add`, `reset --yes`).
-- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: pesan` dan `saran: langkah`. Contoh: `error[run_active]: sesi run masih aktif (pid 4821)` lalu `saran: hentikan dengan Ctrl+C, lalu jalankan ulang perintah ini`.
-- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin. Contoh untuk route kosong: `Belum ada route. Tambahkan: wgshift config route add --dst ::/0 --dev wg0`.
+- Seluruh output CLI, pesan error, hint, dan teks bantuan memakai bahasa Inggris; dokumen (PRD/DESIGN/TASKS) dan komentar kode tetap Bahasa Indonesia.
+- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint: langkah` yang sejajar dengan kolom pesan, diakhiri satu baris kosong. Contoh: `error[run_active]: a run session is still active` lalu `hint: stop the run session (Ctrl+C or SIGTERM) then retry this command` dan satu baris kosong.
+- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0 --dev wg0`.
 - Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
-- Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); kalimat penjelas memakai Bahasa Indonesia.
+- Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); seluruh kalimat penjelas juga berbahasa Inggris.
 - Tidak ada tanda seru, emoji, atau bahasa pemasaran.
 
 ## 12. Daftar Periksa Aksesibilitas
@@ -314,10 +321,10 @@ Pool direset: 0/16 terpakai, next_index=0
 - **CLI visual QA** (setelah kode tampilan berubah):
   - [ ] Jalankan semua perintah di Windows Terminal, `cmd`, PowerShell, dan terminal Linux pada lebar 80 dan 120 kolom; tidak ada alamat IPv6 terpotong atau tabel rusak.
   - [ ] Jalankan dengan `NO_COLOR=1` dan pipa (`wgshift status | cat`); 0 byte escape ANSI di output.
-  - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, saran, dan exit code sesuai.
+  - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, baris `hint:` sejajar kolom pesan, baris kosong di akhir blok, dan exit code sesuai.
   - [ ] Periksa event `run` dapat dibaca sebagai pasangan `key=value` dan cocok dengan nama event PRD §15.
   - [ ] Periksa kontras warna di tema terminal terang dan gelap terhadap laporan §3.
-  - [ ] Periksa `reset` interaktif: `n`, Enter, dan `y` berperilaku benar; `--yes` tidak menampilkan prompt.
+  - [ ] Periksa `reset` interaktif: `n`, Enter, `y`, dan `yes` berperilaku benar; `--yes` tidak menampilkan prompt.
   - [ ] Periksa output `rotate` saat sesi tidak aktif, sukses, dan timeout; tidak ada spinner atau baris tunggu di output pipa.
 - **UI-1 (top loading bar), UI-2 (dialog konfirmasi peramban), dan Select/Combobox:** tidak berlaku untuk CLI native; navigasi halaman dan elemen peramban tidak ada di produk ini.
 

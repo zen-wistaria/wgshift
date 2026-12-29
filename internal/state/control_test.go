@@ -58,7 +58,7 @@ func TestControl_FR008_RoundTrip(t *testing.T) {
 		t.Fatalf("request round-trip = %+v, want %+v", gotReq, req)
 	}
 
-	success, err := NewControlResponse(req, true, "2001:db8:abcd:1210::1/64", "", testNow.Add(2*time.Second))
+	success, err := NewControlResponse(req, true, "2001:db8:abcd:1201::1/64", "", testNow.Add(2*time.Second))
 	if err != nil {
 		t.Fatalf("NewControlResponse(success): %v", err)
 	}
@@ -73,7 +73,7 @@ func TestControl_FR008_RoundTrip(t *testing.T) {
 		t.Fatalf("ReadControlResponse: %v", err)
 	}
 	if gotResp.ID != req.ID || gotResp.OK == nil || !*gotResp.OK ||
-		gotResp.ActiveAddress != "2001:db8:abcd:1210::1/64" || gotResp.ErrorCode != "" {
+		gotResp.ActiveAddress != "2001:db8:abcd:1201::1/64" || gotResp.ErrorCode != "" {
 		t.Fatalf("response round-trip = %+v", gotResp)
 	}
 	if _, err := ReadControlResponseFor(respPath, req.ID); err != nil {

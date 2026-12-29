@@ -43,7 +43,7 @@ func routeRowFields(stdout string) [][]string {
 
 func TestStatus_StatesReadOnly(t *testing.T) {
 	const (
-		activeAddr = "2001:db8:abcd:1210::1/64"
+		activeAddr = "2001:db8:abcd:1201::1/64"
 		routeDst   = "::/0"
 	)
 	owned := state.OwnedRoute{Dst: routeDst, Dev: "wg0", Via: "fe80::1", Metric: 100}
@@ -90,7 +90,7 @@ func TestStatus_StatesReadOnly(t *testing.T) {
 			wantPID:      "4821",
 			wantActive:   activeAddr,
 			wantRecovery: "none",
-			wantOwner:    "sesi",
+			wantOwner:    "session",
 			wantRows:     1,
 		},
 		{
@@ -104,7 +104,7 @@ func TestStatus_StatesReadOnly(t *testing.T) {
 			wantPID:      "5150",
 			wantActive:   activeAddr,
 			wantRecovery: "needed",
-			wantOwner:    "sesi",
+			wantOwner:    "session",
 			wantRows:     1,
 		},
 	}
@@ -126,9 +126,9 @@ func TestStatus_StatesReadOnly(t *testing.T) {
 			assertTreeUnchanged(t, dir, before)
 			for _, want := range []string{
 				"Config\n",
-				summaryLine("prefix", "2001:db8:abcd:1200::/56"),
-				summaryLine("pool", "/60 (16 subnet)"),
+				summaryLine("prefix", "2001:db8:abcd:1200::/60"),
 				summaryLine("loopback prefix", "/64"),
+				summaryLine("pool size", "16 subnets"),
 				summaryLine("interface", "wg0"),
 				summaryLine("interval", "10m0s"),
 				"\nSession\n",
@@ -173,7 +173,7 @@ func TestStatus_ConfigMissing(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
-		!strings.Contains(res.stderr, "saran:") || !strings.Contains(res.stderr, "config set") {
+		!strings.Contains(res.stderr, "hint:") || !strings.Contains(res.stderr, "config set") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -202,7 +202,7 @@ func TestStatus_CorruptAndMismatchState(t *testing.T) {
 			name: "state mismatch",
 			setup: func(t *testing.T, dir string) {
 				saveConfig(t, dir, baseConfig())
-				other, err := pool.New("2001:db8:abcd:1200::/56", 64, 64)
+				other, err := pool.New("2001:db8:aaaa::/60", 64)
 				if err != nil {
 					t.Fatalf("pool.New: %v", err)
 				}
@@ -237,7 +237,7 @@ func TestStatus_CorruptAndMismatchState(t *testing.T) {
 				now:     fixedNow,
 			})
 			if res.code != 1 || !strings.Contains(res.stderr, "error["+tt.wantCode+"]:") ||
-				!strings.Contains(res.stderr, "saran:") {
+				!strings.Contains(res.stderr, "hint:") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {
@@ -268,7 +268,7 @@ func TestStatus_PermissionDenied(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 }

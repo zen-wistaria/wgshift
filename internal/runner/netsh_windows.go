@@ -29,7 +29,7 @@ func CheckPrivilege() error {
 
 func checkElevated(elevated bool) error {
 	if !elevated {
-		return &Error{Code: CodePermissionDenied, Message: "perintah jaringan membutuhkan hak administrator"}
+		return &Error{Code: CodePermissionDenied, Message: "network commands require administrator privileges"}
 	}
 	return nil
 }
@@ -93,13 +93,13 @@ func (r NetshRunner) LoopbackInterface() (string, error) {
 // changes out of the persistent store.
 func netshAddrArgs(verb, iface string, addr netip.Prefix) ([]string, error) {
 	if verb != "add" && verb != "delete" {
-		return nil, fmt.Errorf("operasi address tidak dikenal: %q", verb)
+		return nil, fmt.Errorf("unknown address operation: %q", verb)
 	}
 	if err := validateAddress(addr); err != nil {
 		return nil, err
 	}
 	if !validInterfaceName(iface) {
-		return nil, fmt.Errorf("nama interface tidak aman atau tidak valid: %q", iface)
+		return nil, fmt.Errorf("unsafe or invalid interface name: %q", iface)
 	}
 	addrText := addr.String()
 	if verb == "delete" {
@@ -114,7 +114,7 @@ func netshAddrArgs(verb, iface string, addr netip.Prefix) ([]string, error) {
 // out of the persistent store.
 func netshRouteArgs(verb string, route Route) ([]string, error) {
 	if verb != "add" && verb != "delete" {
-		return nil, fmt.Errorf("operasi route tidak dikenal: %q", verb)
+		return nil, fmt.Errorf("unknown route operation: %q", verb)
 	}
 	if err := validateRoute(route); err != nil {
 		return nil, err

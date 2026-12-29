@@ -18,7 +18,7 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	cfg := testConfig(testRoute("::/0", "wg0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
-	newAddr := "2001:db8:abcd:1210::1/64"
+	newAddr := "2001:db8:abcd:1201::1/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
 	// State still points at index 0 used; session already recorded index 1.
 	f.saveState(1, oldAddr)
@@ -43,15 +43,26 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
 		t.Fatalf("DeleteRoute stale = %+v", calls[3].Route)
 	}
-	if calls[5].Addr.String() != newAddr {
-		t.Fatalf("alokasi ulang = %v, want %s (indeks belum tercatat dipakai ulang)", calls[5].Addr, newAddr)
+	if calls[5].Addr.String() != oldAddr {
+		t.Fatalf("active address after recovery = %v, want previous active %s", calls[5].Addr, oldAddr)
 	}
 	if countOp(calls, runner.OpAddAddress) != 1 {
-		t.Fatalf("alamat ganda terpasang: %v", ops(calls))
+		t.Fatalf("duplicate address attached: %v", ops(calls))
 	}
 	ps := f.loadState()
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != oldAddr {
+		t.Fatalf("state = %+v, want active address reused", ps)
+	}
+	f.fake.Reset()
+	if err := d.Rotate(context.Background(), state.RotationManual); err != nil {
+		t.Fatalf("Rotate: %v", err)
+	}
+	if got := f.fake.Calls(); len(got) != 2 || got[1].Op != runner.OpAddAddress || got[1].Addr.String() != newAddr {
+		t.Fatalf("rotation calls = %+v, want unrecorded index 1 (%s) allocated", got, newAddr)
+	}
+	ps = f.loadState()
 	if ps.NextIndex != 2 || ps.ActiveAddress == nil || *ps.ActiveAddress != newAddr {
-		t.Fatalf("state = %+v", ps)
+		t.Fatalf("state after rotation = %+v", ps)
 	}
 	if err := d.Stop(context.Background()); err != nil {
 		t.Fatalf("Stop: %v", err)
@@ -160,7 +171,7 @@ func TestRecovery_CleanupFailureStopsBeforeApply(t *testing.T) {
 func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 	const cycles = 20
 	cfg := testConfig(testRoute("::/0", "wg0"))
-	cfg.PoolPrefixLen = 64
+	cfg.Prefix = "2001:db8:abcd:1200::/60"
 	cfg.LoopbackPrefixLen = 64
 	f := newFixture(t, cfg)
 
@@ -182,6 +193,13 @@ func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 		_ = f.loadSession()
 	}
 
+	// The active address is reused across crash restarts until a rotate.
+	for i, addr := range applied {
+		if addr != applied[0] {
+			t.Fatalf("cycle %d used %s, want reused %s", i, addr, applied[0])
+		}
+	}
+
 	// Final run reconciles the last crashed session, then stops cleanly.
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -193,21 +211,19 @@ func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 	ps := f.loadState()
-	if ps.ActiveAddress != nil || ps.NextIndex != cycles+1 {
-		t.Fatalf("state akhir = %+v, want next_index %d tanpa active_address", ps, cycles+1)
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != applied[0] {
+		t.Fatalf("state akhir = %+v, want next_index 1 with reused active_address", ps)
 	}
 
-	// Every applied address must have been removed once; no duplicates.
+	// Every crashed session and the final stop removes the applied address.
 	deleted := map[string]int{}
 	for _, c := range f.fake.Calls() {
 		if c.Op == runner.OpDeleteAddress {
 			deleted[c.Addr.String()]++
 		}
 	}
-	for _, addr := range applied {
-		if deleted[addr] != 1 {
-			t.Fatalf("alamat %s dihapus %d kali, want 1", addr, deleted[addr])
-		}
+	if deleted[applied[0]] != cycles+1 {
+		t.Fatalf("address %s deleted %d times, want %d", applied[0], deleted[applied[0]], cycles+1)
 	}
 	if n := len(f.eventsWithName(EventReconciliationCompleted)); n != cycles {
 		t.Fatalf("reconciliation_completed count = %d, want %d", n, cycles)

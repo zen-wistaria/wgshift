@@ -42,16 +42,16 @@ type OwnedRoute struct {
 // Validate checks an OwnedRoute against the E-02 rules.
 func (r OwnedRoute) Validate() error {
 	if !validRouteDestination(r.Dst) {
-		return errf(CodeInvalidState, "dst route tidak valid: %q", r.Dst)
+		return errf(CodeInvalidState, "invalid route dst: %q", r.Dst)
 	}
 	if !validInterfaceName(r.Dev) {
-		return errf(CodeInvalidState, "dev route tidak valid: %q", r.Dev)
+		return errf(CodeInvalidState, "invalid route dev: %q", r.Dev)
 	}
 	if r.Via != "" && !validRouteGateway(r.Via) {
-		return errf(CodeInvalidState, "via route tidak valid: %q", r.Via)
+		return errf(CodeInvalidState, "invalid route via: %q", r.Via)
 	}
 	if r.Metric < 0 || r.Metric > 9999 {
-		return errf(CodeInvalidState, "metric route di luar 1..9999: %d", r.Metric)
+		return errf(CodeInvalidState, "route metric outside 1..9999: %d", r.Metric)
 	}
 	return nil
 }
@@ -107,10 +107,10 @@ func (s SessionState) CanTransitionTo(next SessionState) bool {
 // Transition moves the session to next if the transition is valid.
 func (s *RunSession) Transition(next SessionState) error {
 	if !validSessionState(next) {
-		return errf(CodeInvalidState, "status sesi tidak dikenal: %q", next)
+		return errf(CodeInvalidState, "unknown session state: %q", next)
 	}
 	if !s.State.CanTransitionTo(next) {
-		return errf(CodeInvalidState, "transisi sesi tidak valid: %s -> %s", s.State, next)
+		return errf(CodeInvalidState, "invalid session transition: %s -> %s", s.State, next)
 	}
 	s.State = next
 	return nil
@@ -125,11 +125,11 @@ func (s *RunSession) AddOwnedRoute(r OwnedRoute) error {
 	for _, existing := range s.OwnedRoutes {
 		if existing.Dst == r.Dst && existing.Dev == r.Dev {
 			return errf(CodeInvalidState,
-				"route %s dev %s sudah tercatat", r.Dst, r.Dev)
+				"route %s dev %s is already recorded", r.Dst, r.Dev)
 		}
 	}
 	if len(s.OwnedRoutes) >= MaxOwnedRoutes {
-		return errf(CodeRouteLimit, "owned_routes maksimum %d route", MaxOwnedRoutes)
+		return errf(CodeRouteLimit, "owned_routes may contain at most %d routes", MaxOwnedRoutes)
 	}
 	s.OwnedRoutes = append(s.OwnedRoutes, r)
 	return nil
@@ -150,7 +150,7 @@ func (s *RunSession) RemoveOwnedRoute(dst, dev string) bool {
 // SetActiveAddress records the address being applied or already applied.
 func (s *RunSession) SetActiveAddress(cidr string) error {
 	if !validActiveAddress(cidr) {
-		return errf(CodeInvalidState, "active_address tidak valid: %q", cidr)
+		return errf(CodeInvalidState, "invalid active_address: %q", cidr)
 	}
 	addr := cidr
 	s.ActiveAddress = &addr
@@ -165,38 +165,38 @@ func (s *RunSession) ClearActiveAddress() {
 // Validate checks all E-04 fields and owned route rules.
 func (s RunSession) Validate() error {
 	if s.PID <= 0 {
-		return errf(CodeInvalidState, "pid sesi tidak valid: %d", s.PID)
+		return errf(CodeInvalidState, "invalid session pid: %d", s.PID)
 	}
 	if !validTimestamp(s.StartedAt) {
-		return errf(CodeInvalidState, "started_at bukan RFC 3339 UTC: %q", s.StartedAt)
+		return errf(CodeInvalidState, "started_at must be RFC 3339 UTC: %q", s.StartedAt)
 	}
 	if !validSessionState(s.State) {
-		return errf(CodeInvalidState, "status sesi tidak dikenal: %q", s.State)
+		return errf(CodeInvalidState, "unknown session state: %q", s.State)
 	}
 	if s.ActiveAddress != nil && !validActiveAddress(*s.ActiveAddress) {
-		return errf(CodeInvalidState, "active_address tidak valid: %q", *s.ActiveAddress)
+		return errf(CodeInvalidState, "invalid active_address: %q", *s.ActiveAddress)
 	}
 	if len(s.OwnedRoutes) > MaxOwnedRoutes {
-		return errf(CodeRouteLimit, "owned_routes maksimum %d route", MaxOwnedRoutes)
+		return errf(CodeRouteLimit, "owned_routes may contain at most %d routes", MaxOwnedRoutes)
 	}
 	seen := make(map[[2]string]struct{}, len(s.OwnedRoutes))
 	for i, r := range s.OwnedRoutes {
 		if err := r.Validate(); err != nil {
-			return errf(CodeInvalidState, "owned_routes[%d] tidak valid: %v", i, err)
+			return errf(CodeInvalidState, "owned_routes[%d] invalid: %v", i, err)
 		}
 		key := [2]string{r.Dst, r.Dev}
 		if _, dup := seen[key]; dup {
 			return errf(CodeInvalidState,
-				"owned_routes[%d] duplikat: %s dev %s", i, r.Dst, r.Dev)
+				"owned_routes[%d] duplicate: %s dev %s", i, r.Dst, r.Dev)
 		}
 		seen[key] = struct{}{}
 	}
 	if s.LastRotationAt != "" && !validTimestamp(s.LastRotationAt) {
-		return errf(CodeInvalidState, "last_rotation_at bukan RFC 3339 UTC: %q", s.LastRotationAt)
+		return errf(CodeInvalidState, "last_rotation_at must be RFC 3339 UTC: %q", s.LastRotationAt)
 	}
 	if s.LastRotationReason != "" && !validRotationReason(s.LastRotationReason) {
 		return errf(CodeInvalidState,
-			"last_rotation_reason tidak dikenal: %q", s.LastRotationReason)
+			"unknown last_rotation_reason: %q", s.LastRotationReason)
 	}
 	return nil
 }
@@ -208,7 +208,7 @@ func LoadRunSession(path string) (RunSession, error) {
 	var s RunSession
 	if err := readJSONFile(path, &s); err != nil {
 		if errors.Is(err, errInvalidJSON) {
-			return RunSession{}, errf(CodeInvalidState, "session tidak valid: %v", err)
+			return RunSession{}, errf(CodeInvalidState, "invalid session: %v", err)
 		}
 		return RunSession{}, err
 	}
@@ -236,7 +236,7 @@ func SaveRunSession(path string, s RunSession) error {
 // is not an error.
 func DeleteRunSession(path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("hapus %s: %w", path, err)
+		return fmt.Errorf("remove %s: %w", path, err)
 	}
 	return nil
 }

@@ -20,22 +20,22 @@ const Version = "0.1.0"
 
 const usageText = `wgshift
 
-Pemakaian:
-  wgshift <perintah> [flag]
+Usage:
+  wgshift <command> [flags]
 
-Perintah:
-  config set|show|route   Kelola profil dan route persisten (API-01..API-05)
-  run                     Jalankan sesi foreground (API-06)
-  rotate                  Minta rotasi manual ke sesi aktif (API-07)
-  status                  Tampilkan status read-only (API-08)
-  reset [--yes]           Kosongkan tanda pool terpakai (API-09)
-  version                 Tampilkan versi
-  help                    Tampilkan bantuan ini
+Commands:
+  config set|show|route   Manage the persistent profile and routes (API-01..API-05)
+  run                     Run a foreground session (API-06)
+  rotate                  Request a manual rotation from the active session (API-07)
+  status                  Show read-only status (API-08)
+  reset [--yes]           Clear pool usage marks (API-09)
+  version                 Show version
+  help                    Show this help
 
-Kode keluar:
-  0  sukses
-  1  error operasional
-  2  error penggunaan atau validasi
+Exit codes:
+  0  success
+  1  operational error
+  2  usage or validation error
 `
 
 // runOptions holds injectable dependencies for tests.
@@ -116,7 +116,7 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	rest, dataDir, err := extractDataDir(args)
 	if err != nil {
 		return writeCLIError(stderr, config.CodeInvalidConfig, err.Error(),
-			`berikan path setelah "--data-dir"`)
+			`provide a path after "--data-dir"`)
 	}
 	if len(rest) == 0 {
 		fmt.Fprint(stdout, usageText)
@@ -150,8 +150,8 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return resetCommand(rest[1:], ctx)
 	default:
 		return writeCLIError(stderr, "unknown_command",
-			fmt.Sprintf("perintah tidak dikenal %q", rest[0]),
-			`jalankan "wgshift help" untuk daftar perintah`)
+			fmt.Sprintf("unknown command %q", rest[0]),
+			`run "wgshift help" for the command list`)
 	}
 }
 
@@ -165,7 +165,7 @@ func extractDataDir(args []string) ([]string, string, error) {
 		switch {
 		case arg == "--data-dir":
 			if i+1 >= len(args) {
-				return nil, "", fmt.Errorf("flag --data-dir membutuhkan path")
+				return nil, "", fmt.Errorf("flag --data-dir requires a path")
 			}
 			i++
 			dataDir = args[i]
@@ -176,7 +176,7 @@ func extractDataDir(args []string) ([]string, string, error) {
 			continue
 		}
 		if dataDir == "" {
-			return nil, "", fmt.Errorf("flag --data-dir tidak boleh kosong")
+			return nil, "", fmt.Errorf("flag --data-dir cannot be empty")
 		}
 	}
 	return rest, dataDir, nil

@@ -213,7 +213,7 @@ func TestControl_FR008_RotateInProgressRejected(t *testing.T) {
 	if resp1.OK == nil || !*resp1.OK || resp1.ErrorCode != "" {
 		t.Fatalf("response pertama = %+v, want sukses", resp1)
 	}
-	if resp1.ActiveAddress != "2001:db8:abcd:1210::1/64" {
+	if resp1.ActiveAddress != "2001:db8:abcd:1201::1/64" {
 		t.Fatalf("response pertama active = %q", resp1.ActiveAddress)
 	}
 	if ps := f.loadState(); ps.NextIndex != 2 {

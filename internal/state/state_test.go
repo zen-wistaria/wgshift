@@ -17,7 +17,7 @@ var testNow = time.Date(2026, 12, 29, 10, 0, 0, 0, time.UTC)
 
 func testPool(t *testing.T) pool.Pool {
 	t.Helper()
-	p, err := pool.New("2001:db8:abcd:1200::/56", 60, 64)
+	p, err := pool.New("2001:db8:abcd:1200::/60", 64)
 	if err != nil {
 		t.Fatalf("pool.New: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestState_E03_RoundTrip(t *testing.T) {
 // error[state_mismatch]; next_index bounds are enforced.
 func TestState_FR003_FingerprintMismatch(t *testing.T) {
 	p := testPool(t)
-	other, err := pool.New("2001:db8:aaaa::/56", 60, 64)
+	other, err := pool.New("2001:db8:aaaa::/60", 64)
 	if err != nil {
 		t.Fatalf("pool.New(other): %v", err)
 	}
@@ -160,7 +160,7 @@ func TestState_ValidationOnLoad(t *testing.T) {
 		{
 			name:    "unknown version",
 			content: `{"version":2,"config_fingerprint":"` + valid.ConfigFingerprint + `","next_index":1,"active_address":null,"updated_at":"2026-12-29T10:00:00Z"}`,
-			wantSub: "perbarui",
+			wantSub: "upgrade",
 		},
 		{
 			name:    "missing version",

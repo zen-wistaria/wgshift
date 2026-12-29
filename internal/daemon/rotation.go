@@ -25,7 +25,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if !d.running || d.session.State != state.SessionRunning || !d.active.IsValid() {
-		return "", &Error{Code: CodeNotRunning, Message: "tidak ada sesi run yang aktif"}
+		return "", &Error{Code: CodeNotRunning, Message: "no active run session"}
 	}
 	start := d.now()
 	oldAddr := d.active
@@ -56,7 +56,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	if err := d.deleteAddress(ctx, d.loopback, oldAddr); err != nil {
 		primary := &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("lepas alamat lama %s: %v", oldStr, err),
+			Message: fmt.Sprintf("detach old address %s: %v", oldStr, err),
 		}
 		return "", failed(CodeCleanupFailed, primary)
 	}
@@ -68,7 +68,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 		primary := &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("catat alamat baru %s di session: %v", newStr, err),
+			Message: fmt.Sprintf("record new address %s in session: %v", newStr, err),
 		}
 		d.rollbackRotation(ctx, nil, oldAddr, prevSession, primary)
 		return "", failed(CodeCleanupFailed, primary)
@@ -76,7 +76,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	if err := d.addAddress(ctx, d.loopback, newAddr); err != nil {
 		primary := &Error{
 			Code:    CodeAddrAddFailed,
-			Message: fmt.Sprintf("pasang alamat baru %s di %s: %v", newStr, d.loopback, err),
+			Message: fmt.Sprintf("attach new address %s on %s: %v", newStr, d.loopback, err),
 		}
 		d.rollbackRotation(ctx, nil, oldAddr, prevSession, primary)
 		return "", failed(CodeAddrAddFailed, primary)
@@ -88,7 +88,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 		primary := &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("simpan session rotasi: %v", err),
+			Message: fmt.Sprintf("save rotation session: %v", err),
 		}
 		d.rollbackRotation(ctx, &newAddr, oldAddr, prevSession, primary)
 		return "", failed(CodeCleanupFailed, primary)
@@ -101,7 +101,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	if err := state.SavePoolState(d.statePath, updated); err != nil {
 		primary := &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("simpan state pool rotasi: %v", err),
+			Message: fmt.Sprintf("save rotation pool state: %v", err),
 		}
 		d.rollbackRotation(ctx, &newAddr, oldAddr, prevSession, primary)
 		return "", failed(CodeCleanupFailed, primary)
@@ -131,15 +131,15 @@ func (d *Daemon) rollbackRotation(ctx context.Context, newAddr *netip.Prefix, ol
 	var errs []string
 	if newAddr != nil {
 		if err := d.deleteAddress(rollbackCtx, d.loopback, *newAddr); err != nil {
-			errs = append(errs, fmt.Sprintf("lepas alamat baru %s: %v", *newAddr, err))
+			errs = append(errs, fmt.Sprintf("detach new address %s: %v", *newAddr, err))
 		}
 	}
 	if err := d.addAddress(rollbackCtx, d.loopback, oldAddr); err != nil {
-		errs = append(errs, fmt.Sprintf("pasang kembali alamat lama %s: %v", oldAddr, err))
+		errs = append(errs, fmt.Sprintf("reattach old address %s: %v", oldAddr, err))
 	}
 	d.session = cloneRunSession(prev)
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
-		errs = append(errs, fmt.Sprintf("pulihkan session: %v", err))
+		errs = append(errs, fmt.Sprintf("restore session: %v", err))
 	}
 	if len(errs) > 0 {
 		primary.Message = fmt.Sprintf("%s; rollback: %s", primary.Message, strings.Join(errs, "; "))

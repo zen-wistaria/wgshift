@@ -33,17 +33,17 @@ func NewPoolState(fingerprint string, now time.Time) PoolState {
 func (s PoolState) Validate() error {
 	if s.Version != StateVersion {
 		return errf(CodeInvalidState,
-			"versi state tidak didukung: %d; perbarui wgshift", s.Version)
+			"unsupported state version: %d; upgrade wgshift", s.Version)
 	}
 	if !isSHA256Hex(s.ConfigFingerprint) {
 		return errf(CodeInvalidState,
-			"config_fingerprint harus 64 karakter heksadesimal SHA-256")
+			"config_fingerprint must be 64 hex characters (SHA-256)")
 	}
 	if s.ActiveAddress != nil && !validActiveAddress(*s.ActiveAddress) {
-		return errf(CodeInvalidState, "active_address tidak valid: %q", *s.ActiveAddress)
+		return errf(CodeInvalidState, "invalid active_address: %q", *s.ActiveAddress)
 	}
 	if !validTimestamp(s.UpdatedAt) {
-		return errf(CodeInvalidState, "updated_at bukan RFC 3339 UTC: %q", s.UpdatedAt)
+		return errf(CodeInvalidState, "updated_at must be RFC 3339 UTC: %q", s.UpdatedAt)
 	}
 	return nil
 }
@@ -57,7 +57,7 @@ func (s PoolState) CheckFingerprint(expected string) error {
 	}
 	if s.ConfigFingerprint != expected {
 		return errf(CodeStateMismatch,
-			"state pool tidak cocok dengan config; jalankan reset")
+			"pool state does not match config; run reset")
 	}
 	return nil
 }
@@ -73,7 +73,7 @@ func (s PoolState) ValidateFor(p pool.Pool) error {
 	}
 	if s.NextIndex > p.Size() {
 		return errf(CodeInvalidState,
-			"next_index %d melebihi ukuran pool %d", s.NextIndex, p.Size())
+			"next_index %d exceeds pool size %d", s.NextIndex, p.Size())
 	}
 	return nil
 }
@@ -85,7 +85,7 @@ func LoadPoolState(path string) (PoolState, error) {
 	var s PoolState
 	if err := readJSONFile(path, &s); err != nil {
 		if errors.Is(err, errInvalidJSON) {
-			return PoolState{}, errf(CodeInvalidState, "state tidak valid: %v", err)
+			return PoolState{}, errf(CodeInvalidState, "invalid state: %v", err)
 		}
 		return PoolState{}, err
 	}

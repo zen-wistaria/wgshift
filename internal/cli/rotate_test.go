@@ -98,7 +98,7 @@ func TestRotate_NonAdminDenied(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	assertTreeUnchanged(t, dir, map[string]string{})
@@ -111,7 +111,7 @@ func TestRotate_NotRunning(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[not_running]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -135,7 +135,7 @@ func TestRotate_InProgress(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[rotate_in_progress]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -154,7 +154,7 @@ func TestRotate_TimeoutCleansControl(t *testing.T) {
 		rotatePoll:    2 * time.Millisecond,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[timeout]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -166,9 +166,9 @@ func TestRotate_TimeoutCleansControl(t *testing.T) {
 func TestRotate_SuccessPipeAndTTY(t *testing.T) {
 	const (
 		oldAddr = "2001:db8:abcd:1200::1/64"
-		newAddr = "2001:db8:abcd:1210::1/64"
+		newAddr = "2001:db8:abcd:1201::1/64"
 	)
-	wantResult := "Rotasi selesai: " + newAddr + " (terpakai 2/16, next_index=2)\n"
+	wantResult := "Rotation complete: " + newAddr + " (used 2/16, next_index=2)\n"
 
 	t.Run("pipe prints result only", func(t *testing.T) {
 		dir := t.TempDir()
@@ -219,7 +219,7 @@ func TestRotate_SuccessPipeAndTTY(t *testing.T) {
 		if res.code != 0 || res.stderr != "" {
 			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 		}
-		want := "INFO menunggu respons rotate (maks 10 dtk)\n" + wantResult
+		want := "INFO waiting for rotate response (max 10s)\n" + wantResult
 		if res.stdout != want {
 			t.Errorf("stdout = %q, want %q", res.stdout, want)
 		}
@@ -236,7 +236,7 @@ func TestRotate_SuccessPipeAndTTY(t *testing.T) {
 		if err != nil {
 			t.Fatalf("NewControlRequest: %v", err)
 		}
-		stale, err := state.NewControlResponse(otherReq, true, "2001:db8:abcd:1230::1/64", "", cliTime)
+		stale, err := state.NewControlResponse(otherReq, true, "2001:db8:abcd:1202::1/64", "", cliTime)
 		if err != nil {
 			t.Fatalf("NewControlResponse: %v", err)
 		}
@@ -277,7 +277,7 @@ func TestRotate_ErrorResponses(t *testing.T) {
 				t.Fatalf("server: %v", err)
 			}
 			if res.code != 1 || !strings.Contains(res.stderr, "error["+code+"]:") ||
-				!strings.Contains(res.stderr, "saran:") {
+				!strings.Contains(res.stderr, "hint:") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {

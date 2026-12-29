@@ -27,8 +27,7 @@ func baseConfig(routes ...config.RouteConfig) config.Config {
 	}
 	return config.Config{
 		Version:           config.ConfigVersion,
-		Prefix:            "2001:db8:abcd:1200::/56",
-		PoolPrefixLen:     60,
+		Prefix:            "2001:db8:abcd:1200::/60",
 		LoopbackPrefixLen: 64,
 		Interface:         "wg0",
 		IntervalSeconds:   600,
@@ -46,7 +45,7 @@ func saveConfig(t *testing.T, dir string, cfg config.Config) {
 
 func poolFor(t *testing.T, cfg config.Config) pool.Pool {
 	t.Helper()
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		t.Fatalf("pool.New: %v", err)
 	}

@@ -81,15 +81,15 @@ type Daemon struct {
 // New validates options and builds a Daemon without touching the OS or files.
 func New(opts Options) (*Daemon, error) {
 	if opts.DataDir == "" {
-		return nil, errors.New("data dir wajib diisi")
+		return nil, errors.New("data dir is required")
 	}
 	if opts.Runner == nil {
-		return nil, errors.New("runner wajib diisi")
+		return nil, errors.New("runner is required")
 	}
 	if err := opts.Config.Validate(); err != nil {
 		return nil, err
 	}
-	p, err := pool.New(opts.Config.Prefix, opts.Config.PoolPrefixLen, opts.Config.LoopbackPrefixLen)
+	p, err := pool.New(opts.Config.Prefix, opts.Config.LoopbackPrefixLen)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +163,7 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.running {
-		return &Error{Code: state.CodeRunActive, Message: "sesi run lain sedang aktif"}
+		return &Error{Code: state.CodeRunActive, Message: "another run session is active"}
 	}
 	lock := state.NewLock(d.lockPath)
 	if err := lock.Acquire(); err != nil {
@@ -179,17 +179,17 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 
 	exists, err := d.runner.InterfaceExists(d.cfg.Interface)
 	if err != nil {
-		return d.interfaceError("periksa interface", err)
+		return d.interfaceError("check interface", err)
 	}
 	if !exists {
 		return &Error{
 			Code:    CodeInterfaceMissing,
-			Message: fmt.Sprintf("interface %s tidak ditemukan", d.cfg.Interface),
+			Message: fmt.Sprintf("interface %s not found", d.cfg.Interface),
 		}
 	}
 	loopback, err := d.runner.LoopbackInterface()
 	if err != nil {
-		return d.interfaceError("cari interface loopback", err)
+		return d.interfaceError("find loopback interface", err)
 	}
 	d.loopback = loopback
 
@@ -209,11 +209,35 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 	if err := d.reconcile(ctx); err != nil {
 		return err
 	}
-	alloc, err := d.pool.Allocate(d.poolState.NextIndex)
-	if err != nil {
-		return err
+	var alloc pool.Allocation
+	reuse := false
+	if d.poolState.ActiveAddress != nil {
+		if d.poolState.NextIndex == 0 {
+			return &Error{Code: state.CodeInvalidState, Message: "active_address present with next_index 0"}
+		}
+		index := d.poolState.NextIndex - 1
+		want, err := d.pool.Address(index)
+		if err != nil {
+			return err
+		}
+		addr, err := netip.ParsePrefix(*d.poolState.ActiveAddress)
+		if err != nil || addr.String() != want.String() {
+			return &Error{Code: state.CodeInvalidState,
+				Message: fmt.Sprintf("active_address %q does not match pool index %d", *d.poolState.ActiveAddress, index)}
+		}
+		subnet, err := d.pool.Subnet(index)
+		if err != nil {
+			return err
+		}
+		alloc = pool.Allocation{Index: index, Subnet: subnet, Address: addr}
+		reuse = true
+	} else {
+		alloc, err = d.pool.Allocate(d.poolState.NextIndex)
+		if err != nil {
+			return err
+		}
 	}
-	return d.beginSession(ctx, alloc)
+	return d.beginSession(ctx, alloc, reuse)
 }
 
 func (d *Daemon) interfaceError(action string, err error) error {
@@ -223,7 +247,7 @@ func (d *Daemon) interfaceError(action string, err error) error {
 	return &Error{Code: CodeInterfaceMissing, Message: fmt.Sprintf("%s: %v", action, err)}
 }
 
-func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error {
+func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse bool) error {
 	session := state.NewRunSession(d.pid, d.now())
 	addrStr := alloc.Address.String()
 	if err := session.SetActiveAddress(addrStr); err != nil {
@@ -241,7 +265,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error 
 		}
 		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed,
-				Message: fmt.Sprintf("catat route %s dev %s: %v", owned.Dst, owned.Dev, err)}, false)
+				Message: fmt.Sprintf("record route %s dev %s: %v", owned.Dst, owned.Dev, err)}, false)
 		}
 		rr, err := runnerRouteFromOwned(owned)
 		if err != nil {
@@ -253,7 +277,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error 
 			d.session.RemoveOwnedRoute(owned.Dst, owned.Dev)
 			primary := &Error{
 				Code:    CodeRouteAddFailed,
-				Message: fmt.Sprintf("tambah route %s dev %s: %v", owned.Dst, owned.Dev, err),
+				Message: fmt.Sprintf("add route %s dev %s: %v", owned.Dst, owned.Dev, err),
 			}
 			return d.abortStartup(ctx, primary, false)
 		}
@@ -262,7 +286,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error 
 	if err := d.addAddress(ctx, d.loopback, alloc.Address); err != nil {
 		primary := &Error{
 			Code:    CodeAddrAddFailed,
-			Message: fmt.Sprintf("pasang alamat %s di %s: %v", addrStr, d.loopback, err),
+			Message: fmt.Sprintf("attach address %s on %s: %v", addrStr, d.loopback, err),
 		}
 		return d.abortStartup(ctx, primary, false)
 	}
@@ -276,15 +300,17 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error 
 	d.session.LastRotationAt = state.FormatTime(d.now())
 	d.session.LastRotationReason = state.RotationStartup
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
-		return d.abortStartup(ctx, persistedError("simpan session running", err), true)
+		return d.abortStartup(ctx, persistedError("save running session", err), true)
 	}
 
 	updated := d.poolState
-	updated.NextIndex = alloc.Index + 1
+	if !reuse {
+		updated.NextIndex = alloc.Index + 1
+	}
 	updated.ActiveAddress = &addrStr
 	updated.UpdatedAt = state.FormatTime(d.now())
 	if err := state.SavePoolState(d.statePath, updated); err != nil {
-		return d.abortStartup(ctx, persistedError("simpan state pool", err), true)
+		return d.abortStartup(ctx, persistedError("save pool state", err), true)
 	}
 	d.poolState = updated
 	d.active = alloc.Address
@@ -335,14 +361,14 @@ func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied
 		d.markCleanupFailed(remaining)
 		return &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("rollback gagal; %d item tersisa: %v", remaining, primary),
+			Message: fmt.Sprintf("rollback failed; %d items remain: %v", remaining, primary),
 		}
 	}
 	if err := state.DeleteRunSession(d.sessionPath); err != nil {
 		d.markCleanupFailed(0)
 		return &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("hapus session setelah rollback: %v (%v)", err, primary),
+			Message: fmt.Sprintf("delete session after rollback: %v (%v)", err, primary),
 		}
 	}
 	return primary
@@ -428,7 +454,7 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 			Field{"remaining_items", strconv.Itoa(remaining)})
 		return &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("rekonsiliasi sesi basi gagal; %d item tersisa", remaining),
+			Message: fmt.Sprintf("stale session reconciliation failed; %d items remain", remaining),
 		}
 	}
 	if err := state.DeleteRunSession(d.sessionPath); err != nil {
@@ -439,7 +465,7 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 		d.event(LevelErr, EventCleanupFailed,
 			Field{"error_code", CodeCleanupFailed},
 			Field{"remaining_items", "0"})
-		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("hapus session basi: %v", err)}
+		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("delete stale session: %v", err)}
 	}
 	d.event(LevelInfo, EventReconciliationCompleted,
 		Field{"removed_address", removedAddr},
@@ -447,8 +473,9 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 	return nil
 }
 
-// Stop releases the active address and owned routes, preserves next_index,
-// deletes the session file on clean cleanup, and releases the lock (FR-005).
+// Stop releases the active address and owned routes, preserves next_index and
+// active_address for reuse on the next start, deletes the session file on
+// clean cleanup, and releases the lock (FR-005).
 func (d *Daemon) Stop(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -463,16 +490,13 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	}
 
 	removedAddr := "-"
-	addressOK := true
 	remaining := 0
 	if d.session.ActiveAddress != nil {
 		addrStr := *d.session.ActiveAddress
 		p, err := netip.ParsePrefix(addrStr)
 		if err != nil {
-			addressOK = false
 			remaining++
 		} else if err := d.deleteAddress(stopCtx, d.loopback, p); err != nil {
-			addressOK = false
 			remaining++
 		} else {
 			removedAddr = addrStr
@@ -493,24 +517,10 @@ func (d *Daemon) Stop(ctx context.Context) error {
 		removedRoutes++
 	}
 
-	var stateErr error
-	if addressOK && d.poolState.ActiveAddress != nil {
-		updated := d.poolState
-		updated.ActiveAddress = nil
-		updated.UpdatedAt = state.FormatTime(d.now())
-		if err := state.SavePoolState(d.statePath, updated); err != nil {
-			stateErr = fmt.Errorf("simpan state pool setelah cleanup: %w", err)
-		} else {
-			d.poolState = updated
-		}
-	}
-	if remaining > 0 || stateErr != nil {
+	if remaining > 0 {
 		d.markCleanupFailed(remaining)
 		d.finishLock()
-		msg := fmt.Sprintf("cleanup gagal; %d item tersisa", remaining)
-		if stateErr != nil {
-			msg = fmt.Sprintf("%s; %v", msg, stateErr)
-		}
+		msg := fmt.Sprintf("cleanup failed; %d items remain", remaining)
 		return &Error{Code: CodeCleanupFailed, Message: msg}
 	}
 	if err := state.DeleteRunSession(d.sessionPath); err != nil {
@@ -518,7 +528,7 @@ func (d *Daemon) Stop(ctx context.Context) error {
 		d.finishLock()
 		return &Error{
 			Code:    CodeCleanupFailed,
-			Message: fmt.Sprintf("hapus session setelah cleanup: %v", err),
+			Message: fmt.Sprintf("delete session after cleanup: %v", err),
 		}
 	}
 	d.event(LevelInfo, EventCleanupCompleted,
@@ -528,7 +538,7 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	_ = d.cleanupControl()
 	if err := d.releaseLockLocked(); err != nil {
 		d.finishLock()
-		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("lepas lock sesi: %v", err)}
+		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("release session lock: %v", err)}
 	}
 	d.running = false
 	d.active = netip.Prefix{}

@@ -2,19 +2,19 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.3 |
+| Versi | 0.4 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
 | Terakhir diperbarui | 2026-12-29 |
 | Target rilis | Fase 1: setelah gate Fase 0 lulus |
-| Bahasa dokumen | Bahasa Indonesia (ID teknis, nama file, dan kode error dalam bahasa Inggris) |
+| Bahasa dokumen | Bahasa Indonesia (ID teknis, nama file, dan output/error CLI dalam bahasa Inggris) |
 
 ## 1. Ringkasan
 
 - **Apa:** CLI Go untuk memakai prefix IPv6 yang di-route WireGuard sebagai pool alamat, memasang satu alamat aktif di loopback, dan merotasinya secara terjadwal atau manual.
-- **Untuk siapa:** Operator mesin Windows/Linux yang sudah tersambung ke WireGuard dan menerima route IPv6 (contoh `/56`).
-- **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route.
+- **Untuk siapa:** Operator mesin Windows/Linux yang sudah tersambung ke WireGuard dan menerima route IPv6 (contoh `/60`).
+- **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route milik aplikasi tertinggal setelah penghentian normal (M-3).
 - **Lingkup Fase 1:** Profil persisten, route persisten yang ditambahkan saat `run` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis/manual, `status`, `reset`, dan rekonsiliasi sesi basi.
 
@@ -26,7 +26,7 @@
 | Cara saat ini | Menjalankan perintah `ip` atau `netsh` manual untuk memasang alamat di loopback, menambah route, dan mencatat alamat terpakai di catatan terpisah |
 | Biaya masalah | Estimasi 3–5 menit per rotasi manual dan risiko alamat terpakai ulang tanpa disadari (estimasi, A-1) |
 | Bukti | Brief pemilik proyek 2026-12-29; belum ada pengukuran lapangan atau wawancara tambahan |
-| Kenapa sekarang | Prefix routed `/56` menyediakan banyak subnet, tetapi memilih, memasang, dan menandai pemakaian secara manual tidak dapat diulang dengan konsisten di Windows dan Linux |
+| Kenapa sekarang | Prefix routed (mis. `/60` berisi 16 subnet `/64`) menyediakan banyak subnet, tetapi memilih, memasang, dan menandai pemakaian secara manual tidak dapat diulang dengan konsisten di Windows dan Linux |
 
 ## 3. Pengguna, Peran & Pekerjaan
 
@@ -85,10 +85,10 @@ flowchart LR
   G --> H[Ctrl+C / SIGTERM]
   H --> I[Lepas alamat + route, lock dilepas]
 ```
-1. Operator mengisi prefix routed, panjang prefix pool, panjang prefix loopback, interface WireGuard, dan interval — FR-001.
+1. Operator mengisi prefix routed utama (sekaligus blok pool, mis. `/60`), panjang prefix loopback (mis. `/64`), interface WireGuard, dan interval — FR-001.
 2. Operator menambah route persisten yang diperlukan — FR-002.
 3. `run` memeriksa hak admin, lock, konfigurasi, dan interface, lalu menambah route dan alamat pertama — FR-004, FR-003.
-4. Saat aplikasi ditutup, alamat dan route milik sesi dilepas; tanda terpakai tetap disimpan — FR-005.
+4. Saat aplikasi ditutup, alamat dan route milik sesi dilepas dari OS; tanda terpakai dan `active_address` tetap disimpan sehingga `run` berikutnya memakai ulang alamat aktif yang sama sampai `rotate` atau `reset` — FR-005.
 
 ### J-2 Rotasi otomatis dan manual
 ```mermaid
@@ -121,19 +121,19 @@ flowchart LR
 ```
 1. Rotasi berikutnya gagal dengan `error[pool_exhausted]` tanpa mengubah alamat aktif — FR-003, FR-008.
 2. Operator menghentikan `run`, lalu menjalankan `reset` — FR-005, FR-010.
-3. Setelah konfirmasi, tanda terpakai dikosongkan dan rotasi berikutnya mulai dari indeks 0 — FR-010.
+3. Setelah konfirmasi, tanda terpakai dan `active_address` dikosongkan; `run` berikutnya mulai dari indeks 0 — FR-010.
 
 ## 7. Kebutuhan Fungsional
 
 ### Modul: Konfigurasi
 
 **FR-001 — Profil konfigurasi persisten** · Must · Fase 0
-Ketika operator menjalankan `wgshift config set` dengan prefix routed, panjang prefix pool, panjang prefix loopback, interface WireGuard, dan interval yang valid, sistem harus menyimpan profil secara atomik dan menampilkan ringkasannya.
-- AC1 Diberikan belum ada config, ketika operator menjalankan `config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m`, maka `config.json` tersimpan dan `config show` menampilkan nilai yang sama.
-- AC2 Diberikan `--pool-prefix 56` untuk prefix routed `/56`, ketika `config set` dijalankan, maka sistem menolak dengan `error[invalid_config]`, exit code 2, dan config lama tidak berubah.
-- AC3 Diberikan `next_index` bernilai 3 di `state.json`, ketika operator mengubah `--prefix`, `--pool-prefix`, atau `--loopback-prefix`, maka sistem menolak dengan `error[pool_in_use]` dan meminta `reset` lebih dulu; mengubah `--interval` tetap diizinkan.
+Ketika operator menjalankan `wgshift config set` dengan prefix routed utama (blok pool), panjang prefix loopback, interface WireGuard, dan interval yang valid, sistem harus menyimpan profil secara atomik dan menampilkan ringkasannya.
+- AC1 Diberikan belum ada config, ketika operator menjalankan `config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`, maka `config.json` tersimpan tanpa field `pool_prefix_len`, dan `config show` menampilkan prefix `/60`, loopback prefix `/64`, serta pool size `16 subnets`.
+- AC2 Diberikan `--prefix 2001:db8:abcd:1200::/60 --loopback-prefix 60`, ketika `config set` dijalankan, maka sistem menolak dengan `error[invalid_config]`, exit code 2, dan config lama tidak berubah karena `loopback_prefix_len` harus lebih panjang dari prefix.
+- AC3 Diberikan `next_index` bernilai 3 di `state.json`, ketika operator mengubah `--prefix` atau `--loopback-prefix`, maka sistem menolak dengan `error[pool_in_use]` dan meminta `reset` lebih dulu; mengubah `--interval` tetap diizinkan.
 - AC4 Diberikan `--interval 0`, ketika `config set` dijalankan, maka rotasi otomatis tersimpan nonaktif; nilai negatif atau di bawah 1 detik ditolak dengan `error[invalid_config]`.
-- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState · Catatan: `config set` pertama wajib mengisi semua field; pemanggilan berikutnya boleh parsial. Validasi: `prefix_len < pool_prefix_len ≤ loopback_prefix_len ≤ 128`, `pool_prefix_len - prefix_len ≤ 32`, prefix routed harus unicast dan kanonik.
+- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState · Catatan: `config set` pertama wajib mengisi semua field; pemanggilan berikutnya boleh parsial. Validasi: prefix routed harus unicast dan kanonik, `prefix_len < loopback_prefix_len ≤ 128`, dan `loopback_prefix_len - prefix_len ≤ 32`. Ukuran pool adalah `2^(loopback_prefix_len - prefix_len)` subnet, mis. `/60` dengan loopback `/64` menghasilkan 16 subnet.
 
 **FR-002 — Pengelolaan route persisten** · Must · Fase 0
 Ketika operator menambah, melihat, atau menghapus route pada profil, sistem harus memvalidasi tujuan, interface, gateway, dan metric lalu menyimpan perubahan secara atomik bersama config.
@@ -145,23 +145,24 @@ Ketika operator menambah, melihat, atau menghapus route pada profil, sistem haru
 
 **FR-003 — Alokasi alamat IPv6 dan penandaan terpakai** · Must · Fase 0
 Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool berindeks terendah yang belum ditandai terpakai, membentuk alamat `subnet::1` dengan prefix length loopback, dan menandai subnet terpakai hanya setelah alamat berhasil terpasang di loopback.
-- AC1 Diberikan prefix `2001:db8:abcd:1200::/56`, pool `/60`, dan loopback `/64`, ketika dua alokasi berturut-turut berhasil, maka alamatnya `2001:db8:abcd:1200::1/64` lalu `2001:db8:abcd:1210::1/64`, dan `next_index` menjadi 2.
-- AC2 Diberikan loopback `/62`, ketika dua alokasi berturut-turut berhasil, maka alamat terpasang `2001:db8:abcd:1200::1/62` lalu `2001:db8:abcd:1210::1/62`.
-- AC3 Diberikan `next_index` sama dengan ukuran pool (16 untuk `/56` ke `/60`), ketika alokasi diminta, maka sistem mengembalikan `error[pool_exhausted]` dan tidak mengubah alamat aktif maupun `next_index`.
+- AC1 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/64`, ketika dua alokasi berturut-turut berhasil, maka alamatnya `2001:db8:abcd:1200::1/64` lalu `2001:db8:abcd:1201::1/64`, dan `next_index` menjadi 2.
+- AC2 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/62`, ketika dua alokasi berturut-turut berhasil, maka alamat terpasang `2001:db8:abcd:1200::1/62` lalu `2001:db8:abcd:1204::1/62`.
+- AC3 Diberikan `next_index` sama dengan ukuran pool (16 untuk `/60` ke `/64`), ketika alokasi diminta, maka sistem mengembalikan `error[pool_exhausted]` dan tidak mengubah alamat aktif maupun `next_index`.
 - AC4 Diberikan pemasangan alamat baru ke OS gagal, ketika alokasi dijalankan, maka `next_index` tidak bertambah dan alamat lama tetap aktif.
-- Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah kursor maju; karena tidak ada operasi lepas-satu-alamat, subnet terpakai selalu `0..next_index-1`. Alamat lama dilepas sebelum alamat baru dipasang; bila pemasangan baru gagal, alamat lama dipasang kembali.
+- Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah kursor maju; karena tidak ada operasi lepas-satu-alamat, subnet terpakai selalu `0..next_index-1`. Alamat lama dilepas sebelum alamat baru dipasang; bila pemasangan baru gagal, alamat lama dipasang kembali. Saat `run` dimulai dan `PoolState.active_address` sudah ada, alamat itu dipakai ulang tanpa menaikkan `next_index`; hanya `rotate` (manual atau otomatis) yang mengalokasikan indeks berikutnya.
 
 **FR-004 — Sesi `run`: penerapan route dan alamat** · Must · Fase 0
 Ketika operator menjalankan `wgshift run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di loopback, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
-- AC1 Diberikan config valid dengan 1 route, ketika `run` dijalankan, maka route tersebut ada di tabel route OS, alamat `2001:db8:abcd:1200::1/64` ada di loopback, `RunSession` berstatus `running`, dan `status` menampilkan 1/16 terpakai.
+- AC1 Diberikan config valid dengan 1 route dan state awal kosong, ketika `run` dijalankan, maka route tersebut ada di tabel route OS, alamat `2001:db8:abcd:1200::1/64` ada di loopback, `RunSession` berstatus `running`, dan `status` menampilkan `1/16` terpakai.
 - AC2 Diberikan route kedua gagal ditambahkan, ketika `run` dijalankan, maka route pertama yang sudah ditambahkan dihapus kembali, alamat loopback tidak berubah, `next_index` tidak bertambah, dan proses keluar dengan exit code 1 serta `error[route_add_failed]`.
 - AC3 Diberikan sesi `run` lain masih aktif, ketika `run` dijalankan lagi, maka sistem menolak dengan `error[run_active]` sebelum mengubah route atau alamat.
 - AC4 Diberikan config belum ada, ketika `run` dijalankan, maka sistem keluar dengan `error[config_missing]` dan menampilkan contoh `config set`; tidak ada perubahan pada OS.
+- AC5 Diberikan `PoolState` berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64` setelah stop bersih, ketika `run` dijalankan lagi, maka alamat yang sama dipasang kembali di loopback, `next_index` tetap 1, dan `rotate` berikutnya memakai `2001:db8:abcd:1201::1/64`.
 - Layar: S-02 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState, E-04 RunSession · Catatan: setiap route yang akan ditambahkan dicatat lebih dulu di `RunSession` (write-ahead) agar dapat di-rollback atau direkonsiliasi. Route yang sudah ada sebelumnya menyebabkan penambahan gagal dan seluruh sesi di-rollback.
 
 **FR-005 — Penghentian bersih dan pelepasan sumber daya** · Must · Fase 0
-Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer, melepas alamat aktif dari loopback, menghapus hanya route yang ditambahkan sesi, melepas lock, dan mempertahankan tanda pool terpakai.
-- AC1 Diberikan sesi aktif dengan 1 alamat dan 1 route milik sesi, ketika SIGTERM diterima, maka alamat dan route tidak ada lagi di OS, `RunSession` dihapus, `next_index` tetap, dan proses keluar dengan exit code 0 dalam ≤ 5 detik.
+Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer, melepas alamat aktif dari loopback, menghapus hanya route yang ditambahkan sesi, melepas lock, dan mempertahankan tanda pool terpakai beserta `active_address` agar dapat dipakai ulang.
+- AC1 Diberikan sesi aktif dengan 1 alamat dan 1 route milik sesi, ketika SIGTERM diterima, maka alamat dan route tidak ada lagi di OS, `RunSession` dihapus, `next_index` dan `active_address` di `PoolState` tetap, dan proses keluar dengan exit code 0 dalam ≤ 5 detik. `run` berikutnya memasang kembali `active_address` tanpa menaikkan `next_index`.
 - AC2 Diberikan penghapusan salah satu route gagal, ketika sesi berhenti, maka alamat tetap dilepas, route yang gagal dicatat di `RunSession` dengan status `cleanup_failed`, proses keluar dengan exit code 1 dan `error[cleanup_failed]`.
 - AC3 Diberikan permintaan `rotate` masuk saat sesi sedang berhenti, ketika `rotate` dijalankan, maka permintaan ditolak dengan `error[not_running]` atau `error[shutting_down]` dan tidak ada rotasi.
 - AC4 Diberikan route lain yang tidak tercatat sebagai milik sesi ada di tabel OS, ketika sesi berhenti, maka route tersebut tidak disentuh.
@@ -197,21 +198,21 @@ Sistem harus menyediakan perintah `wgshift status` yang menampilkan konfigurasi 
 - AC1 Diberikan sesi `run` aktif dengan 2 subnet terpakai dari 16, ketika `status` dijalankan, maka output menampilkan status `running`, PID, alamat aktif, `2/16`, interval, dan route milik sesi.
 - AC2 Diberikan sesi berhenti bersih setelah 2 rotasi, ketika `status` dijalankan, maka output menampilkan status `stopped`, alamat aktif `-`, dan `2/16`.
 - AC3 Diberikan `RunSession` basi ditemukan saat lock bebas, ketika `status` dijalankan, maka output menampilkan `recovery_needed` beserta alamat/route sisa dan exit code 0.
-- AC4 Diberikan config belum ada, ketika `status` dijalankan, maka sistem keluar dengan `error[config_missing]` dan saran menjalankan `config set`.
+- AC4 Diberikan config belum ada, ketika `status` dijalankan, maka sistem keluar dengan `error[config_missing]` dan hint menjalankan `config set`.
 - Layar: S-04 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession
 
 **FR-010 — Reset pool terpakai** · Must · Fase 1
-Ketika operator menjalankan `wgshift reset` dan sesi `run` tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route milik sesi basi, lalu mengosongkan tanda terpakai sehingga alokasi berikutnya mulai dari indeks 0.
+Ketika operator menjalankan `wgshift reset` dan sesi `run` tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route milik sesi basi, lalu mengosongkan tanda terpakai dan `active_address` sehingga alokasi berikutnya mulai dari indeks 0.
 - AC1 Diberikan sesi `run` masih aktif, ketika `reset --yes` dijalankan, maka sistem menolak dengan `error[run_active]`, exit code 1, dan pool tidak berubah.
-- AC2 Diberikan terminal interaktif dan 3 subnet terpakai, ketika `reset` dijalankan lalu operator menjawab `n`, maka pool tetap 3/16; ketika dijalankan lagi tanpa `--yes` di mode non-interaktif, maka proses keluar dengan `error[confirmation_required]` dan exit code 2.
-- AC3 Diberikan 3 subnet terpakai dan sesi berhenti bersih, ketika `reset --yes` dijalankan, maka `next_index` menjadi 0; `run` berikutnya memasang `2001:db8:abcd:1200::1/64` dan `status` menampilkan `1/16`.
+- AC2 Diberikan terminal interaktif dan 3 subnet terpakai, ketika `reset` dijalankan lalu operator menjawab `n`, maka pool tetap 3/16; jawaban `y`/`yes` melanjutkan; ketika dijalankan lagi tanpa `--yes` di mode non-interaktif, maka proses keluar dengan `error[confirmation_required]` dan exit code 2.
+- AC3 Diberikan 3 subnet terpakai dan sesi berhenti bersih, ketika `reset --yes` dijalankan, maka `next_index` menjadi 0 dan `active_address` menjadi null; `run` berikutnya memasang `2001:db8:abcd:1200::1/64` dan `status` menampilkan `1/16`.
 - AC4 Diberikan `RunSession` basi dengan alamat/route sisa, ketika `reset --yes` dijalankan dan pembersihan sisa gagal, maka sistem keluar dengan `error[cleanup_failed]`, pool tidak dikosongkan, dan sisa sesi tetap tercatat.
 - Layar: S-05 · Entitas: E-03 PoolState, E-04 RunSession · Catatan: `reset` tidak memerlukan `run` aktif, tetapi menolak bila lock sesi sedang dipegang.
 
 **FR-011 — Rekonsiliasi sesi basi** · Must · Fase 1
 Jika sesi sebelumnya berakhir tidak normal sehingga lock bebas tetapi `RunSession` masih mencatat alamat atau route, maka `run` atau `reset` berikutnya harus membersihkan alamat dan route milik sesi itu terlebih dahulu sebelum melanjutkan.
-- AC1 Diberikan proses `run` dihentikan paksa saat sesi aktif, ketika `run` dijalankan lagi, maka alamat dan route sisa dihapus lebih dulu, lalu alokasi berikutnya memakai indeks setelah alamat yang sudah tercatat terpakai.
-- AC2 Diberikan proses dihentikan paksa di tengah rotasi sebelum state terbarui, ketika `run` dijalankan lagi, maka alamat yang sempat terpasang dibersihkan dan indeks yang belum tercatat dapat dialokasikan ulang tanpa alamat ganda.
+- AC1 Diberikan proses `run` dihentikan paksa saat sesi aktif, ketika `run` dijalankan lagi, maka alamat dan route sisa dihapus lebih dulu, lalu sesi memakai ulang `active_address` yang tercatat di `PoolState` tanpa menaikkan `next_index`; `rotate` berikutnya memakai indeks setelahnya.
+- AC2 Diberikan proses dihentikan paksa di tengah rotasi sebelum state terbarui, ketika `run` dijalankan lagi, maka alamat baru yang sempat tercatat di sesi dibersihkan, sesi dimulai dengan `active_address` sebelumnya, dan indeks yang belum tercatat dapat dialokasikan ulang saat `rotate` berikutnya tanpa alamat ganda.
 - AC3 Diberikan tidak ada `RunSession` basi, ketika `run` dijalankan, maka langkah rekonsiliasi tidak menjalankan perintah jaringan apa pun dan sesi langsung masuk tahap preflight.
 - AC4 Diberikan pembersihan sisa gagal saat rekonsiliasi, ketika `run` dijalankan, maka sesi berhenti dengan `error[cleanup_failed]` sebelum menambah route atau alamat baru.
 - Layar: S-02, S-04, S-05 · Entitas: E-03 PoolState, E-04 RunSession
@@ -246,9 +247,8 @@ Semua file berada di direktori data sistem: Linux `/var/lib/wgshift` untuk confi
 | Field | Type | Required | Constraints / default | PII | Notes |
 |---|---|---|---|---|---|
 | version | integer | ya | `1` | tidak | versi skema |
-| prefix | string | ya | CIDR IPv6 kanonik, unicast, panjang `routed_len` | tidak | contoh `2001:db8:abcd:1200::/56` |
-| pool_prefix_len | integer | ya | `routed_len < pool_prefix_len ≤ loopback_prefix_len ≤ 128`; `pool_prefix_len - routed_len ≤ 32` | tidak | contoh `60` |
-| loopback_prefix_len | integer | ya | `pool_prefix_len ≤ nilai ≤ 128` | tidak | contoh `64` atau `62` |
+| prefix | string | ya | CIDR IPv6 kanonik, unicast; prefix routed sekaligus blok pool, panjang `prefix_len` | tidak | contoh `2001:db8:abcd:1200::/60` |
+| loopback_prefix_len | integer | ya | `prefix_len < nilai ≤ 128`; `nilai - prefix_len ≤ 32` | tidak | contoh `64` atau `62`; ukuran pool `2^(loopback_prefix_len - prefix_len)` |
 | interface | string | ya | 1–255 karakter, tanpa karakter kontrol; harus ada di OS saat `run` | tidak | nama interface WireGuard, mis. `wg0` |
 | interval_seconds | integer | ya | `0` atau `≥ 1` | tidak | `0` = rotasi otomatis nonaktif |
 | routes | array E-02 | ya | 0–64 elemen; unik per `(dst, dev)` | tidak | |
@@ -270,9 +270,9 @@ Soft delete: tidak; penghapusan dilakukan lewat `config route remove` dengan ide
 | Field | Type | Required | Constraints / default | PII | Notes |
 |---|---|---|---|---|---|
 | version | integer | ya | `1` | tidak | versi skema |
-| config_fingerprint | string | ya | SHA-256 hex dari `prefix|pool_prefix_len|loopback_prefix_len` kanonik | tidak | mendeteksi perubahan ruang alamat |
-| next_index | integer | ya | `0..pool_size`; `pool_size = 2^(pool_prefix_len - routed_len)` | tidak | jumlah subnet terpakai = `next_index` |
-| active_address | string | tidak | CIDR IPv6, atau null | tidak | alamat yang terakhir berhasil diterapkan |
+| config_fingerprint | string | ya | SHA-256 hex dari `prefix|loopback_prefix_len` kanonik | tidak | mendeteksi perubahan ruang alamat |
+| next_index | integer | ya | `0..pool_size`; `pool_size = 2^(loopback_prefix_len - prefix_len)` | tidak | jumlah subnet terpakai = `next_index`; tidak naik saat `run` memakai ulang alamat |
+| active_address | string | tidak | CIDR IPv6, atau null | tidak | alamat yang terakhir berhasil diterapkan; dipertahankan setelah stop untuk dipakai ulang `run` berikutnya; dikosongkan oleh `reset` |
 | updated_at | string | ya | RFC 3339 UTC | tidak | |
 
 Aturan: jika `config_fingerprint` tidak cocok dengan config saat ini dan `next_index > 0`, `run` gagal dengan `error[state_mismatch]` dan meminta `reset`. Penulisan atomik: tulis file sementara di direktori yang sama, `fsync`, lalu rename.
@@ -306,11 +306,11 @@ File request/response dibatasi maksimum 4 KiB; pesan dengan ukuran lebih besar a
 
 ## 10. Kontrak API & Integrasi
 
-Style: CLI lokal, bukan HTTP. Output data ke stdout; error ke stderr dengan format `error[kode]: pesan` dan baris saran opsional. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
+Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berbahasa Inggris; dokumen dan komentar kode memakai Bahasa Indonesia. Output data ke stdout; error ke stderr dengan format `error[kode]: message`, baris `hint: ...` opsional yang sejajar dengan kolom pesan, dan satu baris kosong di akhir blok error. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
 
 | ID | Aksi | Tujuan | Peran | Request | Response | Error | FR |
 |---|---|---|---|---|---|---|---|
-| API-01 | `config set` | Membuat atau mengubah profil | P-1 | flag `--prefix`, `--pool-prefix`, `--loopback-prefix`, `--interface`, `--interval` (wajib semua saat pertama) | ringkasan config, exit 0 | `invalid_config`, `pool_in_use`, `permission_denied` | FR-001, FR-006 |
+| API-01 | `config set` | Membuat atau mengubah profil | P-1 | flag `--prefix`, `--loopback-prefix`, `--interface`, `--interval` (wajib semua saat pertama) | ringkasan config, exit 0 | `invalid_config`, `pool_in_use`, `permission_denied` | FR-001, FR-006 |
 | API-02 | `config show` | Menampilkan profil tersimpan | P-1 | tidak ada | tabel config, exit 0 | `config_missing`, `permission_denied` | FR-001 |
 | API-03 | `config route add` | Menambah route persisten | P-1 | `--dst`, `--dev`, `--via` opsional, `--metric` opsional | ringkasan route, exit 0 | `invalid_route`, `route_exists`, `route_limit`, `permission_denied` | FR-002, FR-006 |
 | API-04 | `config route remove` | Menghapus route persisten | P-1 | `--dst`, `--dev` | konfirmasi, exit 0 | `route_not_found`, `permission_denied` | FR-002, FR-006 |
@@ -353,7 +353,7 @@ Tidak ada antarmuka grafis. Setiap permukaan CLI wajib menangani empat state das
 | NFR-005 | Keamanan input | 100% input divalidasi sebelum mencapai OS; 0 perintah shell; 0 dari 20 payload injeksi (mis. nama interface `wg0; rm -rf /`, gateway berisi spasi dan `;`) lolos validasi | Unit test adversarial dan tinjauan pemakaian `exec.CommandContext` tanpa shell |
 | NFR-006 | Kompatibilitas | Binary untuk `windows/amd64`, `linux/amd64`, `linux/arm64`; dukungan resmi Windows 10/11 22H2+ dan Linux dengan iproute2 (Q-3); CI matrix lulus 100% di `windows-latest` dan `ubuntu-latest` | Build matrix dan integration test CI |
 | NFR-007 | Observabilitas | 100% perubahan route/alamat dan rotasi menghasilkan 1 baris log UTC RFC 3339 berisi event, reason, alamat lama/baru, hasil, dan kode error; log rotasi tertulis ≤ 100 ms setelah operasi selesai | Pemeriksaan log di integration test dan skema field |
-| NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
+| NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut dalam bahasa Inggris dengan baris `hint:` sejajar pesan dan baris kosong di akhir blok; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
 | NFR-009 | Privasi & jaringan | 0 koneksi jaringan keluar yang dibuat aplikasi (hanya perintah OS lokal `ip`/`netsh`); 0 byte data pengguna dikirim keluar; 0 secret atau PII disimpan | Tinjauan dependensi dan audit kode |
 | NFR-010 | Skalabilitas | Mendukung 64 route per profil dan ruang pool hingga 2^32 subnet (selisih panjang prefix routed dan pool ≤ 32); alokasi O(1) terhadap ukuran pool | Unit test prefix `/32` + pool `/64` (4.294.967.296 subnet) dan 64 route |
 
@@ -442,7 +442,7 @@ Inventaris PII: tidak ada. Secret: tidak ada; file konfigurasi WireGuard tidak p
 
 | Event | Pemicu | Properti | Dipakai untuk metrik |
 |---|---|---|---|
-| `config_updated` | `config set` atau perubahan route berhasil | prefix, pool_prefix_len, loopback_prefix_len, interval_seconds, route_count | — |
+| `config_updated` | `config set` atau perubahan route berhasil | prefix, loopback_prefix_len, interval_seconds, route_count | — |
 | `session_started` | `run` memperoleh lock dan lolos preflight | pid, prefix | — |
 | `reconciliation_completed` | Sesi basi berhasil dibersihkan | removed_address, removed_routes | M-3 |
 | `session_ready` | Route dan alamat awal terpasang | active_address, prefix_len, used_count, pool_size | M-1 |
@@ -468,7 +468,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 ## 17. Rilis, Migrasi & Operasi
 
 - **Rilis:** Fase 0 dibangun dan diuji di Windows + Linux sampai gate spike lulus; Fase 1 diuji di mesin operator selama 7 hari sebelum dianggap stabil. Tidak ada feature flag; binary baru menggantikan binary lama.
-- **Migrasi data:** belum ada data lama. Skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file.
+- **Migrasi data:** skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file. Perubahan skema 0.4 menghapus `pool_prefix_len`/`--pool-prefix`: config lama tidak dimigrasikan otomatis; operator harus menghentikan `run`, menjalankan `reset --yes` untuk menyelaraskan state/fingerprint, lalu `config set` ulang dengan `--prefix` sebagai blok pool utama (mis. `/60`) dan `--loopback-prefix` (mis. `64`).
 - **Pelatihan / onboarding:** README berisi urutan `config set` → `config route add` → `run` → `rotate` → `reset`, contoh untuk Windows (`wg0` diganti nama interface WireGuard sebenarnya) dan Linux, serta cara menjalankan sebagai admin/root.
 - **Dukungan:** operator adalah pemilik mesin; tidak ada on-call. Log stdout dan kode error menjadi bahan diagnosis.
 - **Rollback:** hentikan `run` (Ctrl+C) agar alamat dan route dilepas; hapus binary dan direktori data bila ingin bersih total. Konfigurasi WireGuard tidak disentuh aplikasi.
@@ -479,7 +479,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | ID | Risiko | Likelihood | Impact | Mitigasi | Owner |
 |---|---|---|---|---|---|
 | R-1 | Windows menolak alamat global IPv6 dengan prefix `/62` di Loopback Pseudo-Interface, atau alamat tidak dipakai untuk koneksi keluar | M | H | Spike Fase 0 di Windows 10/11 dengan WireGuard nyata untuk `/62` dan `/64` sebelum FR-003/FR-004 dibangun; Q-1 harus terjawab sebelum Fase 1 | Operator + Eng |
-| R-2 | Source address selection memilih alamat global/ULA di interface WireGuard, bukan alamat loopback | M | H | Uji koneksi keluar nyata di Fase 0 (Q-2); dokumentasikan prasyarat interface WireGuard hanya link-local; bila gagal, evaluasi NG-2 untuk Fase 2 | Operator + Eng |
+| R-2 | Source address selection memilih alamat global/ULA di interface WireGuard, atau server melakukan NAT66, sehingga exit IP tidak sama dengan alamat loopback aktif | M | H | Uji egress nyata dengan `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 (Q-2, Q-5); prasyarat server me-route prefix pool kembali ke klien tanpa NAT66 dan interface WireGuard hanya link-local; bila gagal, evaluasi policy routing atau NG-2 untuk Fase 2 | Operator + Eng |
 | R-3 | Perbedaan sintaks atau nama interface `netsh` antar versi/bahasa Windows | M | M | Gunakan `netsh interface ipv6` dengan argumen terpisah dan `store=active`; deteksi loopback lewat flag `net.Interfaces()`, bukan nama; integration test di Windows runner dan mesin uji | Eng |
 | R-4 | Penghapusan route salah sasaran saat stop atau rollback | L | H | Hanya route yang tercatat di `owned_routes` yang dihapus; tulis catatan sebelum menambah route; bila route sudah tidak ada, anggap bersih; route lain tidak disentuh | Eng |
 | R-5 | Proses mati mendadak meninggalkan alamat/route atau state tidak sinkron | M | M | `RunSession` write-ahead, lock advisory, rekonsiliasi saat `run`/`reset`, penulisan atomik, tes crash-injection 100 iterasi | Eng |
@@ -491,11 +491,11 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | ID | Asumsi | Cara validasi | Kapan |
 |---|---|---|---|
 | A-1 | Rotasi manual saat ini membutuhkan 3–5 menit dan dicatat terpisah | Ukur waktu 3 rotasi manual oleh operator | Awal Fase 0 |
-| A-2 | Tunnel WireGuard sudah tersambung dan server sudah me-route prefix `/56` ke mesin klien sebelum CLI dijalankan | Konfirmasi operator dan cek tabel route sebelum `run` | Awal Fase 0 |
-| A-3 | Interface WireGuard tidak punya alamat global/ULA yang bersaing dengan alamat loopback untuk source selection | Uji `curl -6` dengan WireGuard nyata; lihat Q-2 | Gate Fase 0 |
+| A-2 | Tunnel WireGuard sudah tersambung dan server sudah me-route prefix utama (mis. `/60`, sekaligus blok pool) kembali ke mesin klien sebelum CLI dijalankan | Konfirmasi operator dan cek tabel route sebelum `run` | Awal Fase 0 |
+| A-3 | Interface WireGuard tidak punya alamat global/ULA yang bersaing dengan alamat loopback untuk source selection, dan server meneruskan prefix pool tanpa NAT66 ke alamat lain | Uji `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 dengan WireGuard nyata; lihat Q-2 dan Q-5 | Gate Fase 0 |
 | A-4 | Target resmi: Windows 10/11 22H2+ (amd64) dan Linux dengan iproute2 (amd64/arm64) | Konfirmasi operator; CI matrix dan pilot di mesin nyata | Sebelum Fase 1 |
 | A-5 | Satu operator admin, satu profil, satu sesi `run` per mesin | Tinjauan kebutuhan dan penggunaan pilot | Sebelum Fase 1 |
-| A-6 | Prefix routed dari penyedia tetap selama sesi; bila berubah, operator menghentikan `run`, `reset`, lalu memperbarui config | Prosedur di README dan uji perubahan prefix | Sebelum Fase 1 |
+| A-6 | Prefix routed/blok pool dari penyedia tetap selama sesi; bila berubah, operator menghentikan `run`, `reset`, lalu memperbarui config | Prosedur di README dan uji perubahan prefix | Sebelum Fase 1 |
 | A-7 | Program yang membuka koneksi keluar memakai source address selection OS tanpa binding manual ke alamat loopback | Uji koneksi nyata di Fase 0; bila tidak, buka kembali NG-2 | Gate Fase 0 |
 
 ## 20. Pertanyaan Terbuka
@@ -504,6 +504,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 |---|---|---|---|---|
 | Q-1 | Apakah Windows 10/11 menerima alamat global IPv6 `/62` dan `/64` di Loopback Pseudo-Interface dan memakai alamat itu untuk koneksi keluar? Jika `/62` ditolak, apa fallback yang dipilih operator? | Operator + Eng | Sebelum Fase 1 (gate Fase 0) | FR-003, FR-004 |
 | Q-2 | Alamat apa saja yang ada di interface WireGuard target (hanya link-local, atau ada ULA/global), dan apakah source selection OS memilih alamat loopback tanpa policy routing tambahan? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007 |
+| Q-5 | Apakah server WireGuard sudah me-route prefix pool kembali ke klien dan meneruskan paket tanpa NAT66 sehingga exit IP sama dengan alamat aktif hasil rotasi? Bagaimana hasil `ping -6 -S <alamat-aktif>` dan layanan echo IPv6? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007, G-1 |
 | Q-3 | Apakah dukungan resmi cukup Windows 10/11 22H2+ dan Linux dengan iproute2 (amd64/arm64), atau ada versi/distro lain yang wajib diuji? | Operator | Awal Fase 1 | NFR-006 |
 | Q-4 | Apakah Fase 2 memerlukan `run` sebagai service (systemd/Windows Service) atau cukup dijalankan manual dari terminal? | Operator | Awal Fase 2 | NG-5 |
 
@@ -527,16 +528,15 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 
 | Istilah | Makna (dipakai konsisten di UI dan kode) |
 |---|---|
-| Prefix routed | Prefix IPv6 unicast yang di-route server WireGuard ke mesin klien, mis. `2001:db8:abcd:1200::/56` |
-| Prefix pool | Prefix lebih panjang (`pool_prefix_len`, mis. `/60`) di dalam prefix routed; setiap subnet pool menjadi satu calon alamat |
-| Prefix length loopback | Panjang prefix yang dipasang pada alamat di loopback (`loopback_prefix_len`, mis. `/64` atau `/62`) |
-| Subnet pool | Satu blok `/pool_prefix_len` di dalam prefix routed, diidentifikasi indeks `0..pool_size-1` |
+| Prefix routed | Prefix IPv6 unicast yang di-route server WireGuard ke mesin klien; disimpan sebagai field `prefix` dan sekaligus menjadi blok pool utama, mis. `2001:db8:abcd:1200::/60` |
+| Prefix length loopback | Panjang prefix yang dipasang pada alamat di loopback (`loopback_prefix_len`, mis. `/64` atau `/62`); harus lebih panjang dari prefix dan selisihnya ≤ 32 |
+| Subnet pool | Satu blok `/loopback_prefix_len` di dalam `prefix`, diidentifikasi indeks `0..pool_size-1`; ukuran pool `2^(loopback_prefix_len - prefix_len)` (mis. `/60` ke `/64` = 16 subnet) |
 | Alamat aktif | Alamat `subnet::1/loopback_prefix_len` yang sedang terpasang di loopback |
-| `next_index` | Jumlah subnet pool yang sudah terpakai; kursor untuk alokasi berikutnya; `0` setelah `reset` |
+| `next_index` | Jumlah subnet pool yang sudah terpakai; kursor untuk alokasi berikutnya; `0` setelah `reset`; tidak naik saat `run` memakai ulang `active_address` |
 | Sesi `run` | Satu proses `wgshift run` yang memegang lock, memiliki route yang ditambahkan, dan alamat aktif |
 | Route milik sesi | Route yang berhasil ditambahkan oleh sesi `run` dan dicatat di `owned_routes`; hanya route ini yang dilepas saat stop |
-| Rotasi | Mengganti alamat aktif dengan alamat dari subnet berikutnya yang belum terpakai |
-| Reset | Membersihkan sisa sesi basi lalu mengosongkan `next_index` sehingga alokasi kembali ke indeks 0 |
+| Rotasi | Mengganti alamat aktif dengan alamat dari subnet berikutnya yang belum terpakai dan menaikkan `next_index`; `run` baru setelah stop memakai ulang alamat aktif sampai `rotate` berikutnya |
+| Reset | Membersihkan sisa sesi basi lalu mengosongkan `next_index` dan `active_address` sehingga alokasi kembali ke indeks 0 |
 | Sesi basi | `RunSession` yang masih ada padahal lock sudah bebas, biasanya akibat proses mati mendadak |
 | Rekonsiliasi | Pembersihan alamat dan route milik sesi basi sebelum `run` atau `reset` melanjutkan |
 | `pool_exhausted` | Kondisi `next_index` sama dengan ukuran pool sehingga tidak ada subnet baru untuk dialokasikan |
@@ -546,6 +546,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.1 | Draf awal dari brief operator dan keputusan wawancara | Agen (prd-studio) |
 | 2026-12-29 | 0.2 | Melengkapi daftar kode error dengan `pool_in_use`, `interface_missing`, dan `unknown_command` yang sudah dirujuk di PRD/DESIGN | Agen |
 | 2026-12-29 | 0.3 | Ganti nama produk dan modul menjadi `wgshift`, path data mengikuti nama baru, dan `wgshift` tanpa argumen menampilkan bantuan | Agen |
+| 2026-12-29 | 0.4 | Sederhanakan config menjadi `prefix` (blok pool, mis. `/60`) + `loopback_prefix_len` (mis. `/64`); alamat aktif dipakai ulang setelah stop sampai `rotate`/`reset`; rotasi berurutan per subnet loopback; output CLI berbahasa Inggris dengan `hint:` sejajar dan baris kosong di akhir blok error; tambah prasyarat verifikasi egress/NAT66 | Agen |
 
 
 

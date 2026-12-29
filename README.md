@@ -1,9 +1,12 @@
 # wgshift
 
 CLI native Windows/Linux untuk merotasi alamat IPv6 dari prefix yang di-route
-lewat WireGuard ke interface loopback. Setiap subnet pool dipakai berurutan,
-tanda terpakai disimpan persisten, dan route yang ditambahkan sesi `run`
-dilepas kembali saat sesi berhenti.
+lewat WireGuard ke interface loopback. Prefix utama (mis. `/60`) dibagi menjadi
+subnet `/loopback-prefix` (mis. 16 subnet `/64`); setiap rotasi memakai subnet
+berikutnya secara berurutan, tanda terpakai disimpan persisten, dan route yang
+ditambahkan sesi `run` dilepas kembali saat sesi berhenti. Alamat aktif dipakai
+ulang saat `run` dijalankan lagi setelah stop, sampai operator menjalankan
+`rotate` atau `reset`.
 
 Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 `docs/product/DESIGN.md`, dan rencana kerja di `docs/product/TASKS.md`.
@@ -11,7 +14,12 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 ## Prasyarat
 
 - Windows 10/11 22H2+ (amd64) atau Linux dengan iproute2 (amd64/arm64).
-- Tunnel WireGuard sudah tersambung dan server me-route prefix routed ke mesin.
+- Tunnel WireGuard sudah tersambung dan server me-route prefix utama (mis.
+  `/60`) kembali ke mesin klien.
+- Untuk egress IPv6 yang benar-benar memakai alamat aktif, server harus
+  meneruskan prefix tersebut tanpa NAT66 ke alamat lain, dan mesin klien harus
+  memilih alamat loopback aktif sebagai source address (lihat bagian Verifikasi
+  Egress di bawah).
 - Hak administrator (Windows) atau root (Linux) untuk perintah yang
   menyentuh config, state, atau jaringan. `version`, `help`, dan `status`
   (bila file data dapat dibaca) tetap bisa dijalankan tanpa hak tersebut.
@@ -44,10 +52,11 @@ GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
 
 ## Urutan Pemakaian
 
-Contoh memakai prefix routed `2001:db8:abcd:1200::/56`, pool `/60` (16 subnet),
-loopback `/64`, dan interface WireGuard `wg0`. Ganti `wg0` dengan nama
-interface WireGuard yang sebenarnya (`ip link` di Linux atau
-`netsh interface show interface` di Windows).
+Contoh memakai prefix utama `2001:db8:abcd:1200::/60` (16 subnet `/64`),
+loopback `/64`, dan interface WireGuard `wg0`. Pilih prefix utama sebagai blok
+yang di-route server ke mesin dan cukup besar untuk dibagi ke panjang prefix
+loopback. Ganti `wg0` dengan nama interface WireGuard yang sebenarnya (`ip link`
+di Linux atau `netsh interface show interface` di Windows).
 
 Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 (kecuali `version`, `help`, dan `status` bila file terbaca).
@@ -56,8 +65,7 @@ Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 
 ```bash
 sudo wgshift config set \
-  --prefix 2001:db8:abcd:1200::/56 \
-  --pool-prefix 60 \
+  --prefix 2001:db8:abcd:1200::/60 \
   --loopback-prefix 64 \
   --interface wg0 \
   --interval 10m
@@ -72,7 +80,7 @@ sudo wgshift config show
 Jalankan PowerShell/cmd sebagai Administrator:
 
 ```powershell
-wgshift.exe config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m
+wgshift.exe config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m
 wgshift.exe config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
 wgshift.exe config route list
 wgshift.exe config show
@@ -98,9 +106,11 @@ sudo wgshift rotate
 
 `run` memasang route dari config lebih dulu, lalu alamat `subnet::1/<loopback>`
 pada loopback. Saat berhenti, hanya alamat aktif dan route milik sesi yang
-dilepas; `next_index` dan tanda terpakai dipertahankan. Jika interval > 0,
-rotasi otomatis berjalan setiap interval dan timer dijadwalkan ulang setelah
-setiap rotasi sukses (otomatis maupun manual).
+dilepas dari OS; `next_index`, tanda terpakai, dan `active_address` di state
+dipertahankan sehingga `run` berikutnya memakai ulang alamat yang sama tanpa
+menaikkan `next_index`. Alamat baru hanya dipilih lewat `rotate` (manual atau
+otomatis). Jika interval > 0, rotasi otomatis berjalan setiap interval dan
+timer dijadwalkan ulang setelah setiap rotasi sukses (otomatis maupun manual).
 
 ### Status dan reset
 
@@ -111,14 +121,54 @@ sudo wgshift reset --yes    # tanpa prompt (wajib di mode non-TTY)
 ```
 
 `reset` menolak bila sesi `run` masih aktif, membersihkan sisa sesi basi lebih
-dulu, lalu mengosongkan `next_index` sehingga alokasi berikutnya dimulai dari
-indeks 0. Di mode non-TTY tanpa `--yes`, perintah keluar dengan
-`error[confirmation_required]` (exit 2).
+dulu, lalu mengosongkan `next_index` dan `active_address` sehingga alokasi
+berikutnya dimulai dari indeks 0 dan alamat pertama. Di mode non-TTY tanpa
+`--yes`, perintah keluar dengan `error[confirmation_required]` (exit 2).
+Prompt interaktif menerima `y` atau `yes` (tidak peka huruf besar).
+
+### Verifikasi Egress dan Source Address
+
+Agar alamat keluar (exit IP) sama dengan alamat aktif hasil rotasi, pastikan dua
+sisi berikut sudah benar sebelum sesi dijalankan:
+
+- **Sisi server WireGuard:** prefix utama (mis. `/60`) di-route kembali ke
+  alamat WireGuard klien, forwarding IPv6 aktif, dan tidak ada NAT66 yang
+  mengganti source address ke alamat lain. Tanyakan ke pengelola server bila
+  prefix belum di-route balik atau trafik di-NAT.
+- **Sisi klien:** alamat loopback aktif harus dipilih sebagai source address
+  untuk koneksi keluar. Interface WireGuard sebaiknya hanya memiliki alamat
+  link-local agar tidak memenangkan source address selection; bila perlu,
+  gunakan policy routing atau pemeriksaan source di luar `wgshift` (Fase 1 tidak
+  mengatur policy routing).
+
+Uji setelah `run` atau `rotate`:
+
+```bash
+ping -6 -S 2001:db8:abcd:1201::1 2001:4860:4860::8888
+```
+
+Ganti alamat setelah `-S` dengan alamat aktif dari `wgshift status` atau output
+`rotate`, lalu bandingkan alamat keluar dengan layanan echo IPv6. Di Windows,
+jalankan pemeriksaan yang sama dari PowerShell/cmd sebagai Administrator.
+Jika server melakukan NAT66 atau klien memilih alamat interface WireGuard,
+keluar akan memakai alamat lain meski alamat loopback sudah terpasang.
+
+### Migrasi dari Skema Lama
+
+Skema config sekarang hanya memakai `prefix` (blok pool utama) dan
+`loopback_prefix_len`; field lama `pool_prefix_len` dan flag `--pool-prefix`
+tidak lagi dipakai dan tidak dimigrasikan otomatis. Bila `config.json` masih
+berisi skema lama: hentikan `run`, jalankan `wgshift reset --yes`, lalu jalankan
+ulang `config set` dengan prefix utama yang baru (blok pool sebelumnya, mis.
+`/60`) dan `--loopback-prefix 64`.
 
 ## Format Output dan Kode Keluar
 
+- Semua output CLI, pesan error, dan hint berbahasa Inggris (dokumen dan
+  komentar proyek tetap Bahasa Indonesia).
 - stdout hanya berisi data/event; error ke stderr dengan format
-  `error[kode]: pesan` dan baris `saran:` opsional.
+  `error[kode]: pesan` diikuti baris `hint:` opsional yang sejajar dengan kolom
+  pesan, lalu satu baris kosong di akhir blok error.
 - Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi.
 - Warna hanya aktif bila stdout TTY, `NO_COLOR` tidak diset, dan `TERM` bukan
   `dumb`; status selalu memiliki label teks.

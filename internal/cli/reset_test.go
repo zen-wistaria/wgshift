@@ -47,7 +47,7 @@ func TestReset_NonAdminDeniedBeforeReads(t *testing.T) {
 		},
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -83,8 +83,8 @@ func TestReset_RunActive(t *testing.T) {
 	dir := t.TempDir()
 	cfg := baseConfig()
 	saveConfig(t, dir, cfg)
-	savePoolState(t, dir, cfg, 3, "2001:db8:abcd:1220::1/64")
-	saveSession(t, dir, newTestSession(t, 4821, "2001:db8:abcd:1220::1/64"))
+	savePoolState(t, dir, cfg, 3, "2001:db8:abcd:1202::1/64")
+	saveSession(t, dir, newTestSession(t, 4821, "2001:db8:abcd:1202::1/64"))
 	acquireLock(t, dir)
 	before := snapshotTree(t, dir)
 	res := invokeWithOpts([]string{"reset", "--yes", "--data-dir", dir}, runOptions{
@@ -96,7 +96,7 @@ func TestReset_RunActive(t *testing.T) {
 		},
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[run_active]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -139,11 +139,11 @@ func TestReset_PromptAnswers(t *testing.T) {
 	}{
 		{"lowercase y", "y\n", true},
 		{"uppercase y", "Y\n", true},
-		{"ya", "ya\n", true},
+		{"yes", "yes\n", true},
 		{"n cancels", "n\n", false},
 		{"uppercase n", "N\n", false},
 		{"empty defaults n", "\n", false},
-		{"yes is not accepted", "yes\n", false},
+		{"ya is not accepted", "ya\n", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestReset_PromptAnswers(t *testing.T) {
 			if res.code != 0 || res.stderr != "" {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
-			prompt := "Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N] "
+			prompt := "Reset pool 3/16 used? All usage marks will be cleared. [y/N] "
 			if !strings.HasPrefix(res.stdout, prompt) {
 				t.Fatalf("stdout missing prompt %q: %q", prompt, res.stdout)
 			}
@@ -173,7 +173,7 @@ func TestReset_PromptAnswers(t *testing.T) {
 				t.Fatalf("LoadPoolState: %v", err)
 			}
 			if tt.accept {
-				want := prompt + "\nPool direset: 0/16 terpakai, next_index=0\n"
+				want := prompt + "\nPool reset: 0/16 used, next_index=0\n"
 				if res.stdout != want {
 					t.Errorf("stdout = %q, want %q", res.stdout, want)
 				}
@@ -184,7 +184,7 @@ func TestReset_PromptAnswers(t *testing.T) {
 					t.Errorf("pool state metadata = %+v", ps)
 				}
 			} else {
-				want := prompt + "\nReset dibatalkan; pool tetap 3/16\n"
+				want := prompt + "\nReset cancelled; pool remains 3/16\n"
 				if res.stdout != want {
 					t.Errorf("stdout = %q, want %q", res.stdout, want)
 				}
@@ -214,7 +214,7 @@ func TestReset_YesNonTTYNoPrompt(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
-	want := "Pool direset: 0/16 terpakai, next_index=0\n"
+	want := "Pool reset: 0/16 used, next_index=0\n"
 	if res.stdout != want {
 		t.Errorf("stdout = %q, want %q", res.stdout, want)
 	}
@@ -249,7 +249,7 @@ func TestReset_NoConfig(t *testing.T) {
 
 func TestReset_StaleSessionCleanup(t *testing.T) {
 	const (
-		active   = "2001:db8:abcd:1230::1/64"
+		active   = "2001:db8:abcd:1203::1/64"
 		loopback = "Loopback Pseudo-Interface 1"
 	)
 	dir := t.TempDir()
@@ -273,7 +273,7 @@ func TestReset_StaleSessionCleanup(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
-	wantOut := "Pool direset: 0/16 terpakai, next_index=0\n"
+	wantOut := "Pool reset: 0/16 used, next_index=0\n"
 	if res.stdout != wantOut {
 		t.Errorf("stdout = %q, want %q", res.stdout, wantOut)
 	}
@@ -347,7 +347,7 @@ func TestReset_StaleRouteOnly(t *testing.T) {
 }
 
 func TestReset_StaleCleanupNotFoundIgnored(t *testing.T) {
-	const active = "2001:db8:abcd:1240::1/64"
+	const active = "2001:db8:abcd:1204::1/64"
 	dir := t.TempDir()
 	cfg := baseConfig()
 	saveConfig(t, dir, cfg)
@@ -398,7 +398,7 @@ func TestReset_StaleCleanupFailureLeavesPoolAndSession(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			const active = "2001:db8:abcd:1250::1/64"
+			const active = "2001:db8:abcd:1205::1/64"
 			dir := t.TempDir()
 			cfg := baseConfig()
 			saveConfig(t, dir, cfg)
@@ -416,7 +416,7 @@ func TestReset_StaleCleanupFailureLeavesPoolAndSession(t *testing.T) {
 				},
 			})
 			if res.code != 1 || !strings.Contains(res.stderr, "error[cleanup_failed]:") ||
-				!strings.Contains(res.stderr, "saran:") {
+				!strings.Contains(res.stderr, "hint:") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {
@@ -451,8 +451,8 @@ func TestReset_CorruptStateOrSession(t *testing.T) {
 			dir := t.TempDir()
 			cfg := baseConfig()
 			saveConfig(t, dir, cfg)
-			savePoolState(t, dir, cfg, 3, "2001:db8:abcd:1260::1/64")
-			saveSession(t, dir, newTestSession(t, 8181, "2001:db8:abcd:1260::1/64"))
+			savePoolState(t, dir, cfg, 3, "2001:db8:abcd:1206::1/64")
+			saveSession(t, dir, newTestSession(t, 8181, "2001:db8:abcd:1206::1/64"))
 			path := tt.corrupt(dir)
 			if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
 				t.Fatalf("WriteFile: %v", err)
@@ -466,7 +466,7 @@ func TestReset_CorruptStateOrSession(t *testing.T) {
 				},
 			})
 			if res.code != 1 || !strings.Contains(res.stderr, "error["+tt.wantCode+"]:") ||
-				!strings.Contains(res.stderr, "saran:") {
+				!strings.Contains(res.stderr, "hint:") {
 				t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 			}
 			if res.stdout != "" {
@@ -481,7 +481,7 @@ func TestReset_StateMismatchRepaired(t *testing.T) {
 	dir := t.TempDir()
 	cfg := baseConfig()
 	saveConfig(t, dir, cfg)
-	other, err := pool.New("2001:db8:abcd:1200::/56", 64, 64)
+	other, err := pool.New("2001:db8:aaaa::/60", 64)
 	if err != nil {
 		t.Fatalf("pool.New: %v", err)
 	}
@@ -521,7 +521,7 @@ func TestReset_StateNextIndexExceedsPool(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[invalid_state]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {

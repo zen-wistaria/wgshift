@@ -29,21 +29,21 @@ func resetCommand(args []string, ctx commandContext) int {
 	flags.BoolVar(&yes, "yes", false, "")
 	if err := parseFlags(flags, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`gunakan "wgshift reset [--yes]"`)
+			`use "wgshift reset [--yes]"`)
 	}
 	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
 	if err != nil {
-		return renderReadError(ctx.stderr, err, "lock sesi")
+		return renderReadError(ctx.stderr, err, "session lock")
 	}
 	if held {
-		return writeCLIError(ctx.stderr, state.CodeRunActive, "sesi run masih aktif",
+		return writeCLIError(ctx.stderr, state.CodeRunActive, "a run session is still active",
 			configErrorHint(state.CodeRunActive))
 	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
@@ -65,7 +65,7 @@ func resetCommand(args []string, ctx commandContext) int {
 	if !yes {
 		if !ctx.opts.stdinIsTTY() {
 			return writeCLIError(ctx.stderr, codeConfirmationRequired,
-				"reset membutuhkan konfirmasi di terminal interaktif",
+				"reset requires confirmation in an interactive terminal",
 				configErrorHint(codeConfirmationRequired))
 		}
 		if err := WriteResetPrompt(ctx.stdout, int(used), int(total)); err != nil {
@@ -79,7 +79,7 @@ func resetCommand(args []string, ctx commandContext) int {
 			}
 		}
 		if !ParseResetAnswer(answer) {
-			if _, err := fmt.Fprintf(ctx.stdout, "Reset dibatalkan; pool tetap %d/%d\n", used, total); err != nil {
+			if _, err := fmt.Fprintf(ctx.stdout, "Reset cancelled; pool remains %d/%d\n", used, total); err != nil {
 				return 1
 			}
 			return 0
@@ -91,13 +91,13 @@ func resetCommand(args []string, ctx commandContext) int {
 	if err := state.SavePoolState(ctx.statePath(), state.NewPoolState(p.Fingerprint(), ctx.now())); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
 			return writeCLIError(ctx.stderr, config.CodePermissionDenied,
-				fmt.Sprintf("tidak dapat menulis state: %v", err),
+				fmt.Sprintf("cannot write state: %v", err),
 				configErrorHint(config.CodePermissionDenied))
 		}
 		return writeCLIError(ctx.stderr, "cleanup_failed",
-			fmt.Sprintf("simpan state pool: %v", err), configErrorHint("cleanup_failed"))
+			fmt.Sprintf("save pool state: %v", err), configErrorHint("cleanup_failed"))
 	}
-	if _, err := fmt.Fprintf(ctx.stdout, "Pool direset: 0/%d terpakai, next_index=0\n", total); err != nil {
+	if _, err := fmt.Fprintf(ctx.stdout, "Pool reset: 0/%d used, next_index=0\n", total); err != nil {
 		return 1
 	}
 	return 0
@@ -112,7 +112,7 @@ func cleanupStaleSession(ctx commandContext) int {
 		}
 		if errors.Is(err, fs.ErrPermission) {
 			return writeCLIError(ctx.stderr, config.CodePermissionDenied,
-				fmt.Sprintf("tidak dapat membaca session: %v", err),
+				fmt.Sprintf("cannot read session: %v", err),
 				configErrorHint(config.CodePermissionDenied))
 		}
 		code := errorCode(err)
@@ -158,12 +158,12 @@ func cleanupStaleSession(ctx commandContext) int {
 	}
 	if remaining > 0 {
 		return writeCLIError(ctx.stderr, "cleanup_failed",
-			fmt.Sprintf("pembersihan sesi basi gagal; %d item tersisa", remaining),
+			fmt.Sprintf("stale session cleanup failed; %d items remain", remaining),
 			configErrorHint("cleanup_failed"))
 	}
 	if err := state.DeleteRunSession(sessPath); err != nil {
 		return writeCLIError(ctx.stderr, "cleanup_failed",
-			fmt.Sprintf("hapus session basi: %v", err), configErrorHint("cleanup_failed"))
+			fmt.Sprintf("delete stale session: %v", err), configErrorHint("cleanup_failed"))
 	}
 	return 0
 }

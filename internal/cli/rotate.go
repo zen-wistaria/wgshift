@@ -25,23 +25,23 @@ func rotateCommand(args []string, ctx commandContext) int {
 	flags := flag.NewFlagSet("rotate", flag.ContinueOnError)
 	if err := parseFlags(flags, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`perintah "rotate" tidak menerima argumen`)
+			`command "rotate" accepts no arguments`)
 	}
 	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
 	if err != nil {
-		return renderReadError(ctx.stderr, err, "lock sesi")
+		return renderReadError(ctx.stderr, err, "session lock")
 	}
 	if !held {
 		return writeCLIError(ctx.stderr, daemon.CodeNotRunning,
-			"tidak ada sesi run yang aktif", configErrorHint(daemon.CodeNotRunning))
+			"no active run session", configErrorHint(daemon.CodeNotRunning))
 	}
 	reqPath := state.ControlRequestPath(ctx.dataDir)
 	respPath := state.ControlResponsePath(ctx.dataDir)
 	if _, err := os.Stat(reqPath); err == nil {
 		return writeCLIError(ctx.stderr, daemon.CodeRotateInProgress,
-			"permintaan rotate lain masih diproses", configErrorHint(daemon.CodeRotateInProgress))
+			"another rotate request is still being processed", configErrorHint(daemon.CodeRotateInProgress))
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return renderReadError(ctx.stderr, err, "request kontrol")
+		return renderReadError(ctx.stderr, err, "control request")
 	}
 	req, err := state.NewControlRequest(ctx.now())
 	if err != nil {
@@ -50,7 +50,7 @@ func rotateCommand(args []string, ctx commandContext) int {
 	if err := state.WriteControlRequest(reqPath, req); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
 			return writeCLIError(ctx.stderr, config.CodePermissionDenied,
-				fmt.Sprintf("tidak dapat menulis request kontrol: %v", err),
+				fmt.Sprintf("cannot write control request: %v", err),
 				configErrorHint(config.CodePermissionDenied))
 		}
 		code := errorCode(err)
@@ -69,7 +69,7 @@ func rotateCommand(args []string, ctx commandContext) int {
 	for {
 		resp, ready, err := readRotateResponse(respPath, req.ID)
 		if err != nil {
-			return renderReadError(ctx.stderr, err, "response kontrol")
+			return renderReadError(ctx.stderr, err, "control response")
 		}
 		if ready {
 			return handleRotateResponse(ctx, resp)
@@ -77,7 +77,7 @@ func rotateCommand(args []string, ctx commandContext) int {
 		now := time.Now()
 		if !now.Before(deadline) {
 			return writeCLIError(ctx.stderr, codeTimeout,
-				fmt.Sprintf("tidak ada respons rotate dalam %s", formatRotateTimeout(ctx.opts.rotateTimeout)),
+				fmt.Sprintf("no rotate response within %s", formatRotateTimeout(ctx.opts.rotateTimeout)),
 				configErrorHint(codeTimeout))
 		}
 		wait := ctx.opts.rotatePoll
@@ -117,7 +117,7 @@ func handleRotateResponse(ctx commandContext, resp state.ControlMessage) int {
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
@@ -139,23 +139,20 @@ func handleRotateResponse(ctx commandContext, resp state.ControlMessage) int {
 func rotateFailureMessage(code string) string {
 	switch code {
 	case pool.CodePoolExhausted:
-		return "semua subnet pool sudah terpakai"
+		return "all pool subnets are already used"
 	case daemon.CodeNotRunning:
-		return "tidak ada sesi run yang aktif"
+		return "no active run session"
 	case daemon.CodeShuttingDown:
-		return "sesi run sedang berhenti"
+		return "run session is shutting down"
 	case daemon.CodeRotateInProgress:
-		return "permintaan rotate lain masih diproses"
+		return "another rotate request is still being processed"
 	case config.CodePermissionDenied:
-		return "permintaan rotate ditolak: hak akses kurang"
+		return "rotate request denied: insufficient privileges"
 	default:
-		return fmt.Sprintf("permintaan rotate gagal: %s", code)
+		return fmt.Sprintf("rotate request failed: %s", code)
 	}
 }
 
 func formatRotateTimeout(d time.Duration) string {
-	if d%time.Second == 0 {
-		return fmt.Sprintf("%d detik", int64(d/time.Second))
-	}
 	return d.String()
 }

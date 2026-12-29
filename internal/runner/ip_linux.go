@@ -22,7 +22,7 @@ func CheckPrivilege() error { return checkEuid(os.Geteuid()) }
 
 func checkEuid(euid int) error {
 	if euid != 0 {
-		return &Error{Code: CodePermissionDenied, Message: "perintah jaringan membutuhkan hak root"}
+		return &Error{Code: CodePermissionDenied, Message: "network commands require root privileges"}
 	}
 	return nil
 }

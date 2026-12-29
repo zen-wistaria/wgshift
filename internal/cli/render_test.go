@@ -25,13 +25,13 @@ func TestEventLine_T002_NFR007(t *testing.T) {
 	fields := []EventField{
 		{Key: "reason", Value: "auto"},
 		{Key: "old", Value: "2001:db8:abcd:1200::1/64"},
-		{Key: "new", Value: "2001:db8:abcd:1210::1/64"},
+		{Key: "new", Value: "2001:db8:abcd:1201::1/64"},
 		{Key: "next_index", Value: "2"},
 		{Key: "duration_ms", Value: "412"},
 		{Key: "note", Value: "two words"},
 		{Key: "empty", Value: ""},
 	}
-	const wantTail = ` duration_ms=412 empty="" new=2001:db8:abcd:1210::1/64 next_index=2 note="two words" old=2001:db8:abcd:1200::1/64 reason=auto` + "\n"
+	const wantTail = ` duration_ms=412 empty="" new=2001:db8:abcd:1201::1/64 next_index=2 note="two words" old=2001:db8:abcd:1200::1/64 reason=auto` + "\n"
 
 	t.Run("plain mode sorted", func(t *testing.T) {
 		var buf bytes.Buffer
@@ -91,12 +91,12 @@ func TestEventLine_T002_NFR007(t *testing.T) {
 func TestErrorBlock_T002_NFR008(t *testing.T) {
 	t.Run("plain with hint", func(t *testing.T) {
 		var buf bytes.Buffer
-		err := WriteError(&buf, Style{}, "pool_exhausted", "semua 16 subnet pool sudah terpakai", `hentikan run lalu jalankan "wgshift reset"`)
+		err := WriteError(&buf, Style{}, "pool_exhausted", "all 16 pool subnets are already used", `stop run then run "wgshift reset"`)
 		if err != nil {
 			t.Fatalf("WriteError error: %v", err)
 		}
-		want := "error[pool_exhausted]: semua 16 subnet pool sudah terpakai\n" +
-			"saran: hentikan run lalu jalankan \"wgshift reset\"\n"
+		want := "error[pool_exhausted]: all 16 pool subnets are already used\n" +
+			"hint:                  stop run then run \"wgshift reset\"\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}
@@ -107,10 +107,10 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 
 	t.Run("plain without hint", func(t *testing.T) {
 		var buf bytes.Buffer
-		if err := WriteError(&buf, Style{}, "not_running", "tidak ada sesi run yang aktif", ""); err != nil {
+		if err := WriteError(&buf, Style{}, "not_running", "no active run session", ""); err != nil {
 			t.Fatalf("WriteError error: %v", err)
 		}
-		want := "error[not_running]: tidak ada sesi run yang aktif\n"
+		want := "error[not_running]: no active run session\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}
@@ -118,12 +118,12 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 
 	t.Run("color destructive only on error prefix", func(t *testing.T) {
 		var buf bytes.Buffer
-		err := WriteError(&buf, testColorStyle(), "run_active", "sesi run masih aktif (pid 4821)", "hentikan dengan Ctrl+C, lalu jalankan ulang perintah ini")
+		err := WriteError(&buf, testColorStyle(), "run_active", "run session is still active (pid 4821)", "stop it with Ctrl+C then retry this command")
 		if err != nil {
 			t.Fatalf("WriteError error: %v", err)
 		}
-		want := "\x1b[31merror\x1b[0m[run_active]: sesi run masih aktif (pid 4821)\n" +
-			"saran: hentikan dengan Ctrl+C, lalu jalankan ulang perintah ini\n"
+		want := "\x1b[31merror\x1b[0m[run_active]: run session is still active (pid 4821)\n" +
+			"hint:              stop it with Ctrl+C then retry this command\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("error block = %q, want %q", got, want)
 		}
@@ -142,10 +142,10 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 		}
 		for _, code := range codes {
 			var buf bytes.Buffer
-			if err := WriteError(&buf, Style{}, code, "pesan", "saran perbaikan"); err != nil {
+			if err := WriteError(&buf, Style{}, code, "message", "fix hint"); err != nil {
 				t.Fatalf("WriteError(%s) error: %v", code, err)
 			}
-			want := "error[" + code + "]: pesan\nsaran: saran perbaikan\n"
+			want := "error[" + code + "]: message\nhint:" + strings.Repeat(" ", len("error["+code+"]:")+1-len("hint:")) + "fix hint\n\n"
 			if got := buf.String(); got != want {
 				t.Errorf("code %s block = %q, want %q", code, got, want)
 			}
@@ -158,17 +158,17 @@ func TestErrorBlock_T002_NFR008(t *testing.T) {
 
 func TestSummaryRows_T002_NFR008(t *testing.T) {
 	rows := []SummaryRow{
-		{Label: "prefix", Value: "2001:db8:abcd:1200::/56"},
-		{Label: "pool", Value: "/60 (16 subnet)"},
+		{Label: "prefix", Value: "2001:db8:abcd:1200::/60"},
 		{Label: "loopback prefix", Value: "/64"},
+		{Label: "pool size", Value: "16 subnets"},
 		{Label: "interface", Value: "wg0"},
 		{Label: "interval", Value: "10m0s"},
 		{Label: "active", Value: ""},
 	}
 	want := "" +
-		"  prefix            2001:db8:abcd:1200::/56\n" +
-		"  pool              /60 (16 subnet)\n" +
+		"  prefix            2001:db8:abcd:1200::/60\n" +
 		"  loopback prefix   /64\n" +
+		"  pool size         16 subnets\n" +
 		"  interface         wg0\n" +
 		"  interval          10m0s\n" +
 		"  active            -\n"
@@ -182,7 +182,7 @@ func TestSummaryRows_T002_NFR008(t *testing.T) {
 	if strings.ContainsRune(buf.String(), '\x1b') {
 		t.Errorf("summary emitted ESC in plain mode")
 	}
-	if !strings.Contains(buf.String(), "2001:db8:abcd:1200::/56") {
+	if !strings.Contains(buf.String(), "2001:db8:abcd:1200::/60") {
 		t.Errorf("summary truncated IPv6 value")
 	}
 
@@ -198,7 +198,7 @@ func TestSummaryRows_T002_NFR008(t *testing.T) {
 	})
 
 	t.Run("long ipv6 not truncated", func(t *testing.T) {
-		addr := "2001:db8:abcd:1210:ffff:ffff:ffff:ffff/128"
+		addr := "2001:db8:abcd:1201:ffff:ffff:ffff:ffff/128"
 		var buf bytes.Buffer
 		if err := WriteSummary(&buf, []SummaryRow{{Label: "active", Value: addr}}); err != nil {
 			t.Fatalf("WriteSummary error: %v", err)
@@ -246,7 +246,7 @@ func TestTable_T002_NFR008(t *testing.T) {
 			{Header: "owner"},
 		}
 		rows := [][]string{
-			{"2001:db8:abcd:1200::/56", "wg0", "fe80::1", "100", owner},
+			{"2001:db8:abcd:1200::/60", "wg0", "fe80::1", "100", owner},
 		}
 		var buf bytes.Buffer
 		if err := WriteTable(&buf, cols, rows, 80); err != nil {
@@ -270,7 +270,7 @@ func TestTable_T002_NFR008(t *testing.T) {
 				}
 			}
 		}
-		for _, want := range []string{"dst", "dev", "via", "metric", "owner", "2001:db8:abcd:1200::/56", "wg0", "fe80::1", "100"} {
+		for _, want := range []string{"dst", "dev", "via", "metric", "owner", "2001:db8:abcd:1200::/60", "wg0", "fe80::1", "100"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("wrapped table missing %q in %q", want, out)
 			}
@@ -283,7 +283,7 @@ func TestTable_T002_NFR008(t *testing.T) {
 	})
 
 	t.Run("long token wrapped not truncated", func(t *testing.T) {
-		token := "2001:db8:abcd:1210::1/64"
+		token := "2001:db8:abcd:1201::1/64"
 		var buf bytes.Buffer
 		if err := WriteTable(&buf, []TableColumn{{Header: "active"}}, [][]string{{token}}, 10); err != nil {
 			t.Fatalf("WriteTable error: %v", err)
@@ -303,7 +303,7 @@ func TestTable_T002_NFR008(t *testing.T) {
 	})
 
 	t.Run("wrap text preserves characters", func(t *testing.T) {
-		text := "alpha beta gamma 2001:db8:abcd:1210::1/64"
+		text := "alpha beta gamma 2001:db8:abcd:1201::1/64"
 		var gotRunes, wantRunes []rune
 		for _, line := range wrapText(text, 12) {
 			for _, r := range line {
@@ -328,7 +328,7 @@ func TestResetPrompt_T002_FR010(t *testing.T) {
 	if err := WriteResetPrompt(&buf, 3, 16); err != nil {
 		t.Fatalf("WriteResetPrompt error: %v", err)
 	}
-	want := "Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N] "
+	want := "Reset pool 3/16 used? All usage marks will be cleared. [y/N] "
 	if got := buf.String(); got != want {
 		t.Errorf("prompt = %q, want %q", got, want)
 	}
@@ -342,15 +342,13 @@ func TestResetPrompt_T002_FR010(t *testing.T) {
 	}{
 		{"y", true},
 		{"Y", true},
-		{"ya", true},
-		{"YA", true},
-		{" ya ", true},
+		{"yes", true},
 		{"y\n", true},
 		{"n", false},
 		{"N", false},
 		{"", false},
 		{"   ", false},
-		{"yes", false},
+		{"ya", false},
 		{"tidak", false},
 		{"1", false},
 		{"y n", false},
@@ -371,10 +369,10 @@ func TestRotateOutput_T002_FR008(t *testing.T) {
 		if buf.Len() != 0 {
 			t.Errorf("non-TTY wait line = %q, want empty", buf.String())
 		}
-		if err := WriteRotateResult(&buf, "2001:db8:abcd:1210::1/64", 2, 16, 2); err != nil {
+		if err := WriteRotateResult(&buf, "2001:db8:abcd:1201::1/64", 2, 16, 2); err != nil {
 			t.Fatalf("WriteRotateResult error: %v", err)
 		}
-		want := "Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)\n"
+		want := "Rotation complete: 2001:db8:abcd:1201::1/64 (used 2/16, next_index=2)\n"
 		if got := buf.String(); got != want {
 			t.Errorf("rotate result = %q, want %q", got, want)
 		}
@@ -388,7 +386,7 @@ func TestRotateOutput_T002_FR008(t *testing.T) {
 		if err := WriteRotateWait(&buf, testColorStyle()); err != nil {
 			t.Fatalf("WriteRotateWait error: %v", err)
 		}
-		want := "\x1b[34mINFO\x1b[0m menunggu respons rotate (maks 10 dtk)\n"
+		want := "\x1b[34mINFO\x1b[0m waiting for rotate response (max 10s)\n"
 		if got := buf.String(); got != want {
 			t.Errorf("wait line = %q, want %q", got, want)
 		}
@@ -400,7 +398,7 @@ func TestRotateOutput_T002_FR008(t *testing.T) {
 		if err := WriteRotateWait(&buf, style); err != nil {
 			t.Fatalf("WriteRotateWait error: %v", err)
 		}
-		want := "INFO menunggu respons rotate (maks 10 dtk)\n"
+		want := "INFO waiting for rotate response (max 10s)\n"
 		if got := buf.String(); got != want {
 			t.Errorf("wait line = %q, want %q", got, want)
 		}
@@ -411,12 +409,12 @@ func TestRotateOutput_T002_FR008(t *testing.T) {
 
 	t.Run("rotate error support", func(t *testing.T) {
 		var buf bytes.Buffer
-		err := WriteError(&buf, testColorStyle(), "timeout", "tidak ada respons rotate dalam 10 detik", "periksa sesi run lalu coba lagi")
+		err := WriteError(&buf, testColorStyle(), "timeout", "no rotate response within 10 seconds", "check the run session then try again")
 		if err != nil {
 			t.Fatalf("WriteError error: %v", err)
 		}
-		want := "\x1b[31merror\x1b[0m[timeout]: tidak ada respons rotate dalam 10 detik\n" +
-			"saran: periksa sesi run lalu coba lagi\n"
+		want := "\x1b[31merror\x1b[0m[timeout]: no rotate response within 10 seconds\n" +
+			"hint:           check the run session then try again\n\n"
 		if got := buf.String(); got != want {
 			t.Errorf("rotate error = %q, want %q", got, want)
 		}

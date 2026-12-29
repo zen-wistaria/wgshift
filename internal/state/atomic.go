@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-var errInvalidJSON = errors.New("JSON tidak valid")
+var errInvalidJSON = errors.New("invalid JSON")
 
 // writeJSONAtomic marshals v and writes it atomically: temp file in the same
 // directory, fsync, close, then rename over the destination (E-03, NFR-002).
@@ -24,11 +24,11 @@ func writeJSONAtomic(path string, v any) error {
 func writeFileAtomic(path string, data []byte) (err error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("buat direktori %s: %w", dir, err)
+		return fmt.Errorf("create directory %s: %w", dir, err)
 	}
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
-		return fmt.Errorf("buat file sementara untuk %s: %w", path, err)
+		return fmt.Errorf("create temporary file for %s: %w", path, err)
 	}
 	tmpPath := tmp.Name()
 	defer func() {
@@ -39,13 +39,13 @@ func writeFileAtomic(path string, data []byte) (err error) {
 	}()
 
 	if _, err = tmp.Write(data); err != nil {
-		return fmt.Errorf("tulis %s: %w", path, err)
+		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if err = tmp.Sync(); err != nil {
 		return fmt.Errorf("sync %s: %w", path, err)
 	}
 	if err = tmp.Close(); err != nil {
-		return fmt.Errorf("tutup %s: %w", path, err)
+		return fmt.Errorf("close %s: %w", path, err)
 	}
 	if err = os.Rename(tmpPath, path); err != nil {
 		return fmt.Errorf("rename %s: %w", path, err)
@@ -59,7 +59,7 @@ func writeFileAtomic(path string, data []byte) (err error) {
 func readJSONFile(path string, v any) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("baca %s: %w", path, err)
+		return fmt.Errorf("read %s: %w", path, err)
 	}
 	if err := json.Unmarshal(data, v); err != nil {
 		return fmt.Errorf("%w: %v", errInvalidJSON, err)

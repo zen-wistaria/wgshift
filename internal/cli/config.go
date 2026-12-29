@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"wgshift/internal/config"
+	"wgshift/internal/pool"
 	"wgshift/internal/state"
 )
 
@@ -29,8 +30,8 @@ func (c commandContext) now() time.Time     { return c.opts.now().UTC() }
 
 func runConfig(args []string, ctx commandContext) int {
 	if len(args) == 0 {
-		return writeCLIError(ctx.stderr, "unknown_command", "subperintah config wajib diisi",
-			`jalankan "wgshift help" untuk daftar perintah`)
+		return writeCLIError(ctx.stderr, "unknown_command", "config subcommand is required",
+			`run "wgshift help" for the command list`)
 	}
 	switch args[0] {
 	case "set":
@@ -47,15 +48,15 @@ func runConfig(args []string, ctx commandContext) int {
 		return runConfigRoute(args[1:], ctx)
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
-			fmt.Sprintf("subperintah config tidak dikenal %q", args[0]),
-			`jalankan "wgshift help" untuk daftar perintah`)
+			fmt.Sprintf("unknown config subcommand %q", args[0]),
+			`run "wgshift help" for the command list`)
 	}
 }
 
 func runConfigRoute(args []string, ctx commandContext) int {
 	if len(args) == 0 {
-		return writeCLIError(ctx.stderr, "unknown_command", "subperintah config route wajib diisi",
-			`gunakan "wgshift config route add|remove|list"`)
+		return writeCLIError(ctx.stderr, "unknown_command", "config route subcommand is required",
+			`use "wgshift config route add|remove|list"`)
 	}
 	switch args[0] {
 	case "add":
@@ -75,8 +76,8 @@ func runConfigRoute(args []string, ctx commandContext) int {
 		return runRouteList(args[1:], ctx)
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
-			fmt.Sprintf("subperintah route tidak dikenal %q", args[0]),
-			`gunakan "wgshift config route add|remove|list"`)
+			fmt.Sprintf("unknown route subcommand %q", args[0]),
+			`use "wgshift config route add|remove|list"`)
 	}
 }
 
@@ -87,7 +88,7 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("argumen tidak dikenal: %s", strings.Join(fs.Args(), " "))
+		return fmt.Errorf("unknown arguments: %s", strings.Join(fs.Args(), " "))
 	}
 	return nil
 }
@@ -101,9 +102,8 @@ func visited(fs *flag.FlagSet) map[string]bool {
 func runConfigSet(args []string, ctx commandContext) int {
 	fs := flag.NewFlagSet("config set", flag.ContinueOnError)
 	var prefix, iface, intervalStr string
-	var poolPrefix, loopbackPrefix int
+	var loopbackPrefix int
 	fs.StringVar(&prefix, "prefix", "", "")
-	fs.IntVar(&poolPrefix, "pool-prefix", 0, "")
 	fs.IntVar(&loopbackPrefix, "loopback-prefix", 0, "")
 	fs.StringVar(&iface, "interface", "", "")
 	fs.StringVar(&intervalStr, "interval", "", "")
@@ -115,9 +115,6 @@ func runConfigSet(args []string, ctx commandContext) int {
 	in := config.SetInput{}
 	if seen["prefix"] {
 		in.Prefix = &prefix
-	}
-	if seen["pool-prefix"] {
-		in.PoolPrefixLen = &poolPrefix
 	}
 	if seen["loopback-prefix"] {
 		in.LoopbackPrefixLen = &loopbackPrefix
@@ -137,7 +134,7 @@ func runConfigSet(args []string, ctx commandContext) int {
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	if _, err := fmt.Fprintln(ctx.stdout, "Menyimpan config..."); err != nil {
+	if _, err := fmt.Fprintln(ctx.stdout, "Saving config..."); err != nil {
 		return 1
 	}
 	if err := writeConfigSummary(ctx.stdout, ctx.configPath(), cfg); err != nil {
@@ -149,13 +146,13 @@ func runConfigSet(args []string, ctx commandContext) int {
 func parseIntervalSeconds(s string) (int, error) {
 	d, err := time.ParseDuration(s)
 	if err != nil {
-		return 0, fmt.Errorf("interval tidak valid: %q", s)
+		return 0, fmt.Errorf("invalid interval: %q", s)
 	}
 	if d < 0 {
-		return 0, fmt.Errorf("interval tidak boleh negatif: %s", s)
+		return 0, fmt.Errorf("interval must not be negative: %s", s)
 	}
 	if d > 0 && (d < time.Second || d%time.Second != 0) {
-		return 0, fmt.Errorf("interval harus 0 atau minimal 1 detik (bilangan bulat): %s", s)
+		return 0, fmt.Errorf("interval must be 0 or a whole number of seconds (at least 1s): %s", s)
 	}
 	return int(d / time.Second), nil
 }
@@ -164,7 +161,7 @@ func runConfigShow(args []string, ctx commandContext) int {
 	fs := flag.NewFlagSet("config show", flag.ContinueOnError)
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`perintah "config show" tidak menerima argumen`)
+			`command "config show" accepts no arguments`)
 	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
@@ -180,10 +177,14 @@ func writeConfigSummary(w io.Writer, configPath string, cfg config.Config) error
 	if _, err := fmt.Fprintf(w, "Config: %s\n\n", configPath); err != nil {
 		return err
 	}
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
+	if err != nil {
+		return err
+	}
 	rows := []SummaryRow{
 		{Label: "prefix", Value: cfg.Prefix},
-		{Label: "pool prefix", Value: fmt.Sprintf("/%d", cfg.PoolPrefixLen)},
 		{Label: "loopback prefix", Value: fmt.Sprintf("/%d", cfg.LoopbackPrefixLen)},
+		{Label: "pool size", Value: fmt.Sprintf("%d subnets", p.Size())},
 		{Label: "interface", Value: cfg.Interface},
 		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
 		{Label: "routes", Value: strconv.Itoa(len(cfg.Routes))},
@@ -210,18 +211,18 @@ func runRouteAdd(args []string, ctx commandContext) int {
 	seen := visited(fs)
 	if !seen["dst"] || !seen["dev"] {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
-			"flag --dst dan --dev wajib diisi", configErrorHint(config.CodeInvalidRoute))
+			"flags --dst and --dev are required", configErrorHint(config.CodeInvalidRoute))
 	}
 	if seen["metric"] && (metric < 1 || metric > 9999) {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
-			fmt.Sprintf("metric route harus 1..9999: %d", metric),
+			fmt.Sprintf("route metric must be 1..9999: %d", metric),
 			configErrorHint(config.CodeInvalidRoute))
 	}
 	route := config.RouteConfig{Dst: dst, Dev: dev, Via: via, Metric: metric}
 	if _, err := config.AddRoute(ctx.configPath(), route, ctx.now()); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	if _, err := fmt.Fprintln(ctx.stdout, "Route ditambahkan:"); err != nil {
+	if _, err := fmt.Fprintln(ctx.stdout, "Route added:"); err != nil {
 		return 1
 	}
 	if err := WriteSummary(ctx.stdout, routeSummaryRows(route)); err != nil {
@@ -250,18 +251,18 @@ func runRouteRemove(args []string, ctx commandContext) int {
 	fs.StringVar(&dev, "dev", "", "")
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute, err.Error(),
-			`contoh: wgshift config route remove --dst ::/0 --dev wg0`)
+			`example: wgshift config route remove --dst ::/0 --dev wg0`)
 	}
 	seen := visited(fs)
 	if !seen["dst"] || !seen["dev"] {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
-			"flag --dst dan --dev wajib diisi",
-			`contoh: wgshift config route remove --dst ::/0 --dev wg0`)
+			"flags --dst and --dev are required",
+			`example: wgshift config route remove --dst ::/0 --dev wg0`)
 	}
 	if _, err := config.RemoveRoute(ctx.configPath(), dst, dev, ctx.now()); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	_, err := fmt.Fprintf(ctx.stdout, "Route dihapus: %s dev %s\n", dst, dev)
+	_, err := fmt.Fprintf(ctx.stdout, "Route removed: %s dev %s\n", dst, dev)
 	if err != nil {
 		return 1
 	}
@@ -272,7 +273,7 @@ func runRouteList(args []string, ctx commandContext) int {
 	fs := flag.NewFlagSet("config route list", flag.ContinueOnError)
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute, err.Error(),
-			`perintah "config route list" tidak menerima argumen`)
+			`command "config route list" accepts no arguments`)
 	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
@@ -301,8 +302,8 @@ func runRouteList(args []string, ctx commandContext) int {
 
 func permissionDenied(stderr io.Writer) int {
 	return writeCLIError(stderr, config.CodePermissionDenied,
-		"perintah ini membutuhkan hak administrator/root",
-		`jalankan perintah sebagai administrator/root (sudo di Linux atau terminal Administrator di Windows)`)
+		"this command requires administrator/root privileges",
+		`run the command as administrator/root (sudo on Linux or an Administrator terminal on Windows)`)
 }
 
 func writeCLIError(stderr io.Writer, code, message, hint string) int {
@@ -338,47 +339,47 @@ func errorCode(err error) string {
 func configErrorHint(code string) string {
 	switch code {
 	case config.CodeConfigMissing:
-		return `jalankan "wgshift config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m"`
+		return `run "wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m"`
 	case config.CodePoolInUse:
-		return `jalankan "wgshift reset" lebih dulu untuk mengosongkan tanda pool`
+		return `run "wgshift reset" first to clear the pool usage marks`
 	case config.CodeRouteExists:
-		return `periksa daftar route dengan "wgshift config route list"`
+		return `check routes with "wgshift config route list"`
 	case config.CodeRouteNotFound:
-		return `periksa daftar route dengan "wgshift config route list"`
+		return `check routes with "wgshift config route list"`
 	case config.CodeRouteLimit:
-		return `hapus route yang tidak dipakai dengan "wgshift config route remove"`
+		return `remove unused routes with "wgshift config route remove"`
 	case config.CodePermissionDenied:
-		return `jalankan perintah sebagai administrator/root`
+		return `run the command as administrator/root`
 	case config.CodeInvalidRoute:
-		return `contoh: wgshift config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`
+		return `example: wgshift config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`
 	case config.CodeInvalidConfig:
-		return `contoh: wgshift config set --prefix 2001:db8:abcd:1200::/56 --pool-prefix 60 --loopback-prefix 64 --interface wg0 --interval 10m`
+		return `example: wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`
 	case "state_mismatch":
-		return `jalankan "wgshift reset" untuk menyelaraskan state pool dengan config`
+		return `run "wgshift reset" to align pool state with config`
 	case "invalid_state":
-		return `periksa file state/session di direktori data, lalu jalankan "wgshift reset" bila perlu`
+		return `check the state/session files in the data directory, then run "wgshift reset" if needed`
 	case "run_active":
-		return `hentikan sesi run (Ctrl+C atau SIGTERM) lalu jalankan ulang perintah ini`
+		return `stop the run session (Ctrl+C or SIGTERM) then retry this command`
 	case "not_running":
-		return `jalankan "wgshift run" lebih dulu`
+		return `run "wgshift run" first`
 	case "shutting_down":
-		return `tunggu sesi run selesai berhenti lalu coba lagi`
+		return `wait for the run session to finish stopping then try again`
 	case "rotate_in_progress":
-		return `tunggu permintaan rotate sebelumnya selesai lalu coba lagi`
+		return `wait for the previous rotate request to finish then try again`
 	case "pool_exhausted":
-		return `hentikan run lalu jalankan "wgshift reset"`
+		return `stop run then run "wgshift reset"`
 	case "confirmation_required":
-		return `jalankan "wgshift reset --yes" untuk melanjutkan tanpa prompt`
+		return `run "wgshift reset --yes" to continue without a prompt`
 	case "interface_missing":
-		return `periksa nama interface dengan "wgshift config set --interface <nama>"`
+		return `check the interface name with "wgshift config set --interface <name>"`
 	case "route_add_failed":
-		return `periksa route yang sudah ada di tabel route OS lalu coba lagi`
+		return `check for an existing route in the OS routing table then try again`
 	case "addr_add_failed":
-		return `periksa alamat loopback di OS lalu coba lagi`
+		return `check the loopback address in the OS then try again`
 	case "cleanup_failed":
-		return `periksa alamat/route yang tersisa di OS lalu jalankan ulang perintah ini`
+		return `check remaining addresses/routes in the OS then rerun this command`
 	case "timeout":
-		return `periksa sesi run lalu coba lagi`
+		return `check the run session then try again`
 	default:
 		return ""
 	}

@@ -36,7 +36,7 @@ func TestRun_NonAdminDeniedBeforeState(t *testing.T) {
 		},
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[permission_denied]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if res.stdout != "" {
@@ -82,7 +82,7 @@ func TestRun_PreflightErrors(t *testing.T) {
 		dir := t.TempDir()
 		cfg := baseConfig()
 		saveConfig(t, dir, cfg)
-		other, err := pool.New("2001:db8:abcd:1200::/56", 64, 64)
+		other, err := pool.New("2001:db8:aaaa::/60", 64)
 		if err != nil {
 			t.Fatalf("pool.New other: %v", err)
 		}
@@ -101,7 +101,7 @@ func TestRun_PreflightErrors(t *testing.T) {
 			},
 		})
 		if res.code != 1 || !strings.Contains(res.stderr, "error[state_mismatch]:") ||
-			!strings.Contains(res.stderr, "saran:") {
+			!strings.Contains(res.stderr, "hint:") {
 			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 		}
 		assertTreeUnchanged(t, dir, before)
@@ -143,7 +143,7 @@ func TestRun_InterfaceMissingAndPrivilege(t *testing.T) {
 			},
 		})
 		if res.code != 1 || !strings.Contains(res.stderr, "error[interface_missing]:") ||
-			!strings.Contains(res.stderr, "saran:") {
+			!strings.Contains(res.stderr, "hint:") {
 			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 		}
 		if res.stdout != "" {
@@ -215,7 +215,7 @@ func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 	}
 	for _, want := range []string{
 		"time=2026-12-29T10:15:30Z level=INFO event=session_started",
-		"prefix=2001:db8:abcd:1200::/56",
+		"prefix=2001:db8:abcd:1200::/60",
 		"event=session_ready",
 		"active_address=2001:db8:abcd:1200::1/64",
 		"used_count=1",
@@ -239,8 +239,8 @@ func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 	if ps.NextIndex != 1 {
 		t.Errorf("next_index = %d, want 1 (preserved after clean stop)", ps.NextIndex)
 	}
-	if ps.ActiveAddress != nil {
-		t.Errorf("active_address = %q, want nil after clean stop", *ps.ActiveAddress)
+	if ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200::1/64" {
+		t.Errorf("active_address = %v, want preserved for reuse after clean stop", ps.ActiveAddress)
 	}
 	if _, err := os.Stat(state.SessionPath(dir)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("session file exists after clean stop: %v", err)
@@ -281,7 +281,7 @@ func TestRun_DaemonErrorMapped(t *testing.T) {
 		signalContext:  canceledSignalContext(),
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[route_add_failed]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if !strings.Contains(res.stdout, "event=session_started") {
@@ -299,7 +299,7 @@ func TestRun_ConfigMissingDoesNotCreateDataDir(t *testing.T) {
 		now:     fixedNow,
 	})
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
-		!strings.Contains(res.stderr, "saran:") {
+		!strings.Contains(res.stderr, "hint:") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {

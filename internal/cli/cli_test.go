@@ -24,7 +24,7 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 			name:       "help",
 			args:       []string{"help"},
 			wantCode:   0,
-			wantStdout: "Pemakaian:",
+			wantStdout: "Usage:",
 		},
 		{
 			name:       "unknown command",
@@ -36,7 +36,7 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 			name:       "no command",
 			args:       nil,
 			wantCode:   0,
-			wantStdout: "Pemakaian:",
+			wantStdout: "Usage:",
 		},
 	}
 	for _, tt := range tests {

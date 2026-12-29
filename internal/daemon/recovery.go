@@ -27,7 +27,7 @@ func CleanupStale(ctx context.Context, opts Options) (retErr error) {
 		if err := lock.Release(); err != nil && retErr == nil {
 			retErr = &Error{
 				Code:    CodeCleanupFailed,
-				Message: fmt.Sprintf("lepas lock sesi: %v", err),
+				Message: fmt.Sprintf("release session lock: %v", err),
 			}
 		}
 	}()
@@ -42,7 +42,7 @@ func CleanupStale(ctx context.Context, opts Options) (retErr error) {
 	if sess.ActiveAddress != nil {
 		loopback, err := d.runner.LoopbackInterface()
 		if err != nil {
-			return d.interfaceError("cari interface loopback", err)
+			return d.interfaceError("find loopback interface", err)
 		}
 		d.loopback = loopback
 	}

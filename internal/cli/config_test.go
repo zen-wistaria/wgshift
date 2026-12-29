@@ -48,8 +48,7 @@ func runCLI(t *testing.T, args []string, admin bool, now time.Time) cliRun {
 func baseSetArgs(dataDir string) []string {
 	return []string{
 		"config", "set",
-		"--prefix", "2001:db8:abcd:1200::/56",
-		"--pool-prefix", "60",
+		"--prefix", "2001:db8:abcd:1200::/60",
 		"--loopback-prefix", "64",
 		"--interface", "wg0",
 		"--interval", "10m",
@@ -86,13 +85,13 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", res.stderr)
 	}
 	wantSummary := fmt.Sprintf("Config: %s\n\n"+
-		"  prefix            2001:db8:abcd:1200::/56\n"+
-		"  pool prefix       /60\n"+
+		"  prefix            2001:db8:abcd:1200::/60\n"+
 		"  loopback prefix   /64\n"+
+		"  pool size         16 subnets\n"+
 		"  interface         wg0\n"+
 		"  interval          10m0s\n"+
 		"  routes            0\n", configPath)
-	want := "Menyimpan config...\n" + wantSummary
+	want := "Saving config...\n" + wantSummary
 	if res.stdout != want {
 		t.Errorf("config set stdout:\n%q\nwant:\n%q", res.stdout, want)
 	}
@@ -113,7 +112,6 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		Version           int    `json:"version"`
 		IntervalSeconds   int    `json:"interval_seconds"`
 		UpdatedAt         string `json:"updated_at"`
-		PoolPrefixLen     int    `json:"pool_prefix_len"`
 		LoopbackPrefixLen int    `json:"loopback_prefix_len"`
 	}
 	if err := json.Unmarshal(raw, &persisted); err != nil {
@@ -121,7 +119,7 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 	}
 	if persisted.Version != 1 || persisted.IntervalSeconds != 600 ||
 		persisted.UpdatedAt != "2026-12-29T10:15:30Z" ||
-		persisted.PoolPrefixLen != 60 || persisted.LoopbackPrefixLen != 64 {
+		persisted.LoopbackPrefixLen != 64 {
 		t.Errorf("persisted = %+v", persisted)
 	}
 }
@@ -130,8 +128,7 @@ func TestConfigCLI_SetRequiresAllFlagsFirst(t *testing.T) {
 	dir := t.TempDir()
 	res := runCLI(t, []string{
 		"config", "set",
-		"--prefix", "2001:db8:abcd:1200::/56",
-		"--pool-prefix", "60",
+		"--prefix", "2001:db8:abcd:1200::/60",
 		"--loopback-prefix", "64",
 		"--interface", "wg0",
 		"--data-dir", dir,
@@ -145,7 +142,7 @@ func TestConfigCLI_SetRequiresAllFlagsFirst(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[invalid_config]:") {
 		t.Errorf("stderr missing invalid_config: %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "saran:") || !strings.Contains(res.stderr, "config set") {
+	if !strings.Contains(res.stderr, "hint:") || !strings.Contains(res.stderr, "config set") {
 		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if _, err := os.Stat(config.ConfigPath(dir)); !os.IsNotExist(err) {
@@ -162,9 +159,9 @@ func TestConfigCLI_PartialSetAndTimestamps(t *testing.T) {
 		t.Fatalf("partial set exit = %d, stderr = %q", res.code, res.stderr)
 	}
 	want := fmt.Sprintf("Config: %s\n\n"+
-		"  prefix            2001:db8:abcd:1200::/56\n"+
-		"  pool prefix       /60\n"+
+		"  prefix            2001:db8:abcd:1200::/60\n"+
 		"  loopback prefix   /64\n"+
+		"  pool size         16 subnets\n"+
 		"  interface         wg1\n"+
 		"  interval          0s\n"+
 		"  routes            0\n", config.ConfigPath(dir))
@@ -176,7 +173,7 @@ func TestConfigCLI_PartialSetAndTimestamps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Interface != "wg1" || cfg.IntervalSeconds != 0 || cfg.Prefix != "2001:db8:abcd:1200::/56" {
+	if cfg.Interface != "wg1" || cfg.IntervalSeconds != 0 || cfg.Prefix != "2001:db8:abcd:1200::/60" {
 		t.Errorf("cfg = %+v", cfg)
 	}
 	if cfg.UpdatedAt != "2026-12-29T11:00:00Z" {
@@ -189,14 +186,14 @@ func TestConfigCLI_SetInvalidValues(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "pool equals routed", args: []string{"--pool-prefix", "56"}},
+		{name: "loopback equals prefix", args: []string{"--loopback-prefix", "60"}},
 		{name: "interval negative", args: []string{"--interval", "-1s"}},
 		{name: "interval sub-second", args: []string{"--interval", "500ms"}},
 		{name: "interval fractional", args: []string{"--interval", "1.5s"}},
 		{name: "interval invalid", args: []string{"--interval", "sepuluh"}},
-		{name: "prefix noncanonical", args: []string{"--prefix", "2001:db8:abcd:1200::1/56"}},
+		{name: "prefix noncanonical", args: []string{"--prefix", "2001:db8:abcd:1200::1/60"}},
 		{name: "interface control char", args: []string{"--interface", "wg0\n"}},
-		{name: "pool not int", args: []string{"--pool-prefix", "abc"}},
+		{name: "loopback not int", args: []string{"--loopback-prefix", "abc"}},
 		{name: "unknown flag", args: []string{"--bogus", "1"}},
 		{name: "extra arg", args: []string{"extra"}},
 	}
@@ -217,8 +214,8 @@ func TestConfigCLI_SetInvalidValues(t *testing.T) {
 			if !strings.Contains(res.stderr, "error[invalid_config]:") {
 				t.Errorf("stderr = %q", res.stderr)
 			}
-			if !strings.Contains(res.stderr, "saran:") {
-				t.Errorf("stderr missing saran: %q", res.stderr)
+			if !strings.Contains(res.stderr, "hint:") {
+				t.Errorf("stderr missing hint: %q", res.stderr)
 			}
 			if after := snapshotFile(t, config.ConfigPath(dir)); !bytes.Equal(before, after) {
 				t.Errorf("config.json changed after invalid set")
@@ -239,7 +236,7 @@ func TestConfigCLI_ShowMissing(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[config_missing]:") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "saran:") || !strings.Contains(res.stderr, "config set") {
+	if !strings.Contains(res.stderr, "hint:") || !strings.Contains(res.stderr, "config set") {
 		t.Errorf("stderr missing config set hint: %q", res.stderr)
 	}
 }
@@ -251,7 +248,7 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed_CLI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		t.Fatalf("pool.New: %v", err)
 	}
@@ -263,8 +260,7 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed_CLI(t *testing.T) {
 	before := snapshotFile(t, config.ConfigPath(dir))
 
 	for _, change := range [][]string{
-		{"--prefix", "2001:db8:abcd:1300::/56"},
-		{"--pool-prefix", "62"},
+		{"--prefix", "2001:db8:abcd:1210::/60"},
 		{"--loopback-prefix", "62"},
 	} {
 		args := append([]string{"config", "set"}, change...)
@@ -295,7 +291,7 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed_CLI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.IntervalSeconds != 1200 || cfg.Prefix != "2001:db8:abcd:1200::/56" {
+	if cfg.IntervalSeconds != 1200 || cfg.Prefix != "2001:db8:abcd:1200::/60" {
 		t.Errorf("cfg = %+v", cfg)
 	}
 	if cfg.UpdatedAt != "2026-12-29T11:00:00Z" {
@@ -316,7 +312,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("route add exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	wantAdd := "Route ditambahkan:\n" +
+	wantAdd := "Route added:\n" +
 		"  dst               ::/0\n" +
 		"  dev               wg0\n" +
 		"  via               fe80::1\n" +
@@ -388,7 +384,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("route remove exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	if res.stdout != "Route dihapus: ::/0 dev wg0\n" {
+	if res.stdout != "Route removed: ::/0 dev wg0\n" {
 		t.Errorf("route remove stdout = %q", res.stdout)
 	}
 	cfg, err = config.Load(configPath)
@@ -413,8 +409,8 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[route_not_found]:") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "saran:") {
-		t.Errorf("stderr missing saran: %q", res.stderr)
+	if !strings.Contains(res.stderr, "hint:") {
+		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if after := snapshotFile(t, configPath); !bytes.Equal(before, after) {
 		t.Errorf("config.json changed after missing remove")
@@ -457,8 +453,8 @@ func TestRoute_Validation_CLI(t *testing.T) {
 			if !strings.Contains(res.stderr, "error[invalid_route]:") {
 				t.Errorf("stderr = %q", res.stderr)
 			}
-			if !strings.Contains(res.stderr, "saran:") {
-				t.Errorf("stderr missing saran: %q", res.stderr)
+			if !strings.Contains(res.stderr, "hint:") {
+				t.Errorf("stderr missing hint: %q", res.stderr)
 			}
 			if after := snapshotFile(t, configPath); !bytes.Equal(before, after) {
 				t.Errorf("config.json changed after invalid route")
@@ -482,8 +478,7 @@ func TestRoute_Limit_CLI(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Config{
 		Version:           config.Version,
-		Prefix:            "2001:db8:abcd:1200::/56",
-		PoolPrefixLen:     60,
+		Prefix:            "2001:db8:abcd:1200::/60",
 		LoopbackPrefixLen: 64,
 		Interface:         "wg0",
 		IntervalSeconds:   600,
@@ -510,8 +505,8 @@ func TestRoute_Limit_CLI(t *testing.T) {
 	if !strings.Contains(res.stderr, "error[route_limit]:") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-	if !strings.Contains(res.stderr, "saran:") {
-		t.Errorf("stderr missing saran: %q", res.stderr)
+	if !strings.Contains(res.stderr, "hint:") {
+		t.Errorf("stderr missing hint: %q", res.stderr)
 	}
 	if after := snapshotFile(t, config.ConfigPath(dir)); !bytes.Equal(before, after) {
 		t.Errorf("config.json changed after route_limit")
@@ -548,7 +543,7 @@ func TestRoute_ListEmpty(t *testing.T) {
 
 func TestPrivilege_NonAdminDenied(t *testing.T) {
 	commands := [][]string{
-		{"config", "set", "--prefix", "2001:db8:abcd:1200::/56", "--pool-prefix", "60", "--loopback-prefix", "64", "--interface", "wg0", "--interval", "10m"},
+		{"config", "set", "--prefix", "2001:db8:abcd:1200::/60", "--loopback-prefix", "64", "--interface", "wg0", "--interval", "10m"},
 		{"config", "show"},
 		{"config", "route", "add", "--dst", "::/0", "--dev", "wg0"},
 		{"config", "route", "remove", "--dst", "::/0", "--dev", "wg0"},
@@ -569,8 +564,8 @@ func TestPrivilege_NonAdminDenied(t *testing.T) {
 			if !strings.Contains(res.stderr, "error[permission_denied]:") {
 				t.Errorf("stderr = %q", res.stderr)
 			}
-			if !strings.Contains(res.stderr, "saran:") {
-				t.Errorf("stderr missing saran: %q", res.stderr)
+			if !strings.Contains(res.stderr, "hint:") {
+				t.Errorf("stderr missing hint: %q", res.stderr)
 			}
 			entries, err := os.ReadDir(dir)
 			if err != nil {
@@ -638,8 +633,8 @@ func TestCLI_DataDirAnywhere(t *testing.T) {
 		other := t.TempDir()
 		res := runCLI(t, []string{
 			"config", "set", "--data-dir", other,
-			"--prefix", "2001:db8:abcd:1200::/56",
-			"--pool-prefix", "60", "--loopback-prefix", "64",
+			"--prefix", "2001:db8:abcd:1200::/60",
+			"--loopback-prefix", "64",
 			"--interface", "wg0", "--interval", "10m",
 		}, true, cliTime)
 		if res.code != 0 {

@@ -43,7 +43,7 @@ type fixture struct {
 
 func newFixture(t *testing.T, cfg config.Config) *fixture {
 	t.Helper()
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		t.Fatalf("pool.New: %v", err)
 	}
@@ -53,8 +53,7 @@ func newFixture(t *testing.T, cfg config.Config) *fixture {
 func testConfig(routes ...config.RouteConfig) config.Config {
 	return config.Config{
 		Version:           config.ConfigVersion,
-		Prefix:            "2001:db8:abcd:1200::/56",
-		PoolPrefixLen:     60,
+		Prefix:            "2001:db8:abcd:1200::/60",
 		LoopbackPrefixLen: 64,
 		Interface:         "wg0",
 		IntervalSeconds:   0,
@@ -323,7 +322,7 @@ func TestRun_StartAndApply(t *testing.T) {
 	}
 	started, _ := f.findEvent(EventSessionStarted)
 	if started.level != LevelInfo || started.fields["pid"] != "4242" ||
-		started.fields["prefix"] != "2001:db8:abcd:1200::/56" {
+		started.fields["prefix"] != "2001:db8:abcd:1200::/60" {
 		t.Fatalf("session_started = %+v", started)
 	}
 	ready, _ := f.findEvent(EventSessionReady)
@@ -524,8 +523,8 @@ func TestRun_CleanShutdown(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 	ps := f.loadState()
-	if ps.NextIndex != 1 || ps.ActiveAddress != nil {
-		t.Fatalf("state after stop = %+v", ps)
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200::1/64" {
+		t.Fatalf("state after stop = %+v, want active address preserved for reuse", ps)
 	}
 	ev, ok := f.findEvent(EventCleanupCompleted)
 	if !ok {
@@ -583,8 +582,8 @@ func TestRun_ContextCancel(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 	ps := f.loadState()
-	if ps.NextIndex != 1 || ps.ActiveAddress != nil {
-		t.Fatalf("state after cancel = %+v", ps)
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200::1/64" {
+		t.Fatalf("state after cancel = %+v, want active address preserved", ps)
 	}
 	calls := f.fake.Calls()
 	if countOp(calls, runner.OpDeleteAddress) != 1 || countOp(calls, runner.OpDeleteRoute) != 1 {
@@ -631,8 +630,8 @@ func TestRun_CleanupFailure(t *testing.T) {
 	}
 	f.assertLockFree()
 	ps := f.loadState()
-	if ps.NextIndex != 1 || ps.ActiveAddress != nil {
-		t.Fatalf("state after cleanup failure = %+v", ps)
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200::1/64" {
+		t.Fatalf("state after cleanup failure = %+v, want active address preserved", ps)
 	}
 	ev, ok := f.findEvent(EventCleanupFailed)
 	if !ok {
@@ -690,8 +689,8 @@ func TestRun_CleanupAlreadyAbsentTolerated(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 	ps := f.loadState()
-	if ps.NextIndex != 1 || ps.ActiveAddress != nil {
-		t.Fatalf("state = %+v", ps)
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1200::1/64" {
+		t.Fatalf("state = %+v, want active address preserved", ps)
 	}
 	if _, ok := f.findEvent(EventCleanupCompleted); !ok {
 		t.Fatalf("cleanup_completed missing; events=%v", f.eventNames())
@@ -727,8 +726,8 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
 		t.Fatalf("stale DeleteRoute = %+v", calls[3].Route)
 	}
-	if calls[5].Addr.String() != "2001:db8:abcd:1210::1/64" {
-		t.Fatalf("new address = %v, want index 1", calls[5].Addr)
+	if calls[5].Addr.String() != oldAddr {
+		t.Fatalf("reattached address = %v, want reused active address %s", calls[5].Addr, oldAddr)
 	}
 	names := f.eventNames()
 	if fmt.Sprint(names) != fmt.Sprint([]string{EventSessionStarted, EventReconciliationCompleted, EventSessionReady}) {
@@ -739,8 +738,8 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 		t.Fatalf("reconciliation_completed = %+v", ev)
 	}
 	ps := f.loadState()
-	if ps.NextIndex != 2 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1210::1/64" {
-		t.Fatalf("state = %+v", ps)
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != oldAddr {
+		t.Fatalf("state = %+v, want active address reused", ps)
 	}
 	sess := f.loadSession()
 	if sess.State != state.SessionRunning || len(sess.OwnedRoutes) != 1 || sess.OwnedRoutes[0].Dst != "::/0" {
@@ -844,16 +843,16 @@ func TestRotate_SuccessAndShutdown(t *testing.T) {
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want old deleted before new attached", got)
 	}
-	if calls[0].Addr.String() != "2001:db8:abcd:1200::1/64" || calls[1].Addr.String() != "2001:db8:abcd:1210::1/64" {
+	if calls[0].Addr.String() != "2001:db8:abcd:1200::1/64" || calls[1].Addr.String() != "2001:db8:abcd:1201::1/64" {
 		t.Fatalf("addresses = %v -> %v", calls[0].Addr, calls[1].Addr)
 	}
 	ps := f.loadState()
-	if ps.NextIndex != 2 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1210::1/64" {
-		t.Fatalf("state = %+v", ps)
+	if ps.NextIndex != 2 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1201::1/64" {
+		t.Fatalf("state = %+v, want active address rotated to index 1", ps)
 	}
 	sess := f.loadSession()
 	if sess.State != state.SessionRunning || sess.ActiveAddress == nil ||
-		*sess.ActiveAddress != "2001:db8:abcd:1210::1/64" ||
+		*sess.ActiveAddress != "2001:db8:abcd:1201::1/64" ||
 		sess.LastRotationReason != state.RotationManual ||
 		sess.LastRotationAt != "2026-12-29T10:00:00Z" {
 		t.Fatalf("session = %+v", sess)
@@ -865,7 +864,7 @@ func TestRotate_SuccessAndShutdown(t *testing.T) {
 	if ev.level != LevelInfo ||
 		ev.fields["reason"] != "manual" ||
 		ev.fields["old_address"] != "2001:db8:abcd:1200::1/64" ||
-		ev.fields["new_address"] != "2001:db8:abcd:1210::1/64" ||
+		ev.fields["new_address"] != "2001:db8:abcd:1201::1/64" ||
 		ev.fields["next_index"] != "2" ||
 		ev.fields["duration_ms"] != "0" {
 		t.Fatalf("rotation_succeeded = %+v", ev)
@@ -877,12 +876,12 @@ func TestRotate_SuccessAndShutdown(t *testing.T) {
 	}
 	calls = f.fake.Calls()
 	if len(calls) != 2 || calls[0].Op != runner.OpDeleteAddress ||
-		calls[0].Addr.String() != "2001:db8:abcd:1210::1/64" || calls[1].Op != runner.OpDeleteRoute {
+		calls[0].Addr.String() != "2001:db8:abcd:1201::1/64" || calls[1].Op != runner.OpDeleteRoute {
 		t.Fatalf("stop calls = %+v", calls)
 	}
 	ps = f.loadState()
-	if ps.NextIndex != 2 || ps.ActiveAddress != nil {
-		t.Fatalf("state after stop = %+v", ps)
+	if ps.NextIndex != 2 || ps.ActiveAddress == nil || *ps.ActiveAddress != "2001:db8:abcd:1201::1/64" {
+		t.Fatalf("state after stop = %+v, want active address preserved", ps)
 	}
 	f.assertNoSession()
 	f.assertLockFree()
@@ -913,7 +912,7 @@ func TestRotate_AttachFailureRestoresOld(t *testing.T) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
 	if calls[0].Addr.String() != "2001:db8:abcd:1200::1/64" ||
-		calls[1].Addr.String() != "2001:db8:abcd:1210::1/64" ||
+		calls[1].Addr.String() != "2001:db8:abcd:1201::1/64" ||
 		calls[2].Addr.String() != "2001:db8:abcd:1200::1/64" {
 		t.Fatalf("address order = %+v", calls)
 	}
@@ -997,8 +996,8 @@ func TestRotate_PoolExhausted(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 	ps = f.loadState()
-	if ps.NextIndex != 16 || ps.ActiveAddress != nil {
-		t.Fatalf("state after stop = %+v", ps)
+	if ps.NextIndex != 16 || ps.ActiveAddress == nil || *ps.ActiveAddress != active {
+		t.Fatalf("state after stop = %+v, want active address preserved", ps)
 	}
 }
 

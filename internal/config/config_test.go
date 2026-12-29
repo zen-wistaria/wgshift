@@ -30,8 +30,7 @@ func stringPtr(v string) *string { return &v }
 func validConfig() Config {
 	return Config{
 		Version:           Version,
-		Prefix:            "2001:db8:abcd:1200::/56",
-		PoolPrefixLen:     60,
+		Prefix:            "2001:db8:abcd:1200::/60",
 		LoopbackPrefixLen: 64,
 		Interface:         "wg0",
 		IntervalSeconds:   600,
@@ -42,8 +41,7 @@ func validConfig() Config {
 
 func validInput() SetInput {
 	return SetInput{
-		Prefix:            stringPtr("2001:db8:abcd:1200::/56"),
-		PoolPrefixLen:     intPtr(60),
+		Prefix:            stringPtr("2001:db8:abcd:1200::/60"),
 		LoopbackPrefixLen: intPtr(64),
 		Interface:         stringPtr("wg0"),
 		IntervalSeconds:   intPtr(600),
@@ -54,7 +52,7 @@ func writeStateInUse(t *testing.T, statePath string, nextIndex uint64) {
 	t.Helper()
 	fp := strings.Repeat("a", 64)
 	if cfg, err := Load(ConfigPath(filepath.Dir(statePath))); err == nil {
-		p, perr := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+		p, perr := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 		if perr != nil {
 			t.Fatalf("pool.New: %v", perr)
 		}
@@ -81,18 +79,17 @@ func TestConfigValidate(t *testing.T) {
 			},
 		},
 		{name: "bad version", mutate: func(c *Config) { c.Version = 2 }, wantCode: CodeInvalidConfig},
-		{name: "prefix host bits", mutate: func(c *Config) { c.Prefix = "2001:db8:abcd:1200::1/56" }, wantCode: CodeInvalidConfig},
-		{name: "prefix noncanonical", mutate: func(c *Config) { c.Prefix = "2001:0db8:abcd:1200::/56" }, wantCode: CodeInvalidConfig},
+		{name: "prefix host bits", mutate: func(c *Config) { c.Prefix = "2001:db8:abcd:1200::1/60" }, wantCode: CodeInvalidConfig},
+		{name: "prefix noncanonical", mutate: func(c *Config) { c.Prefix = "2001:0db8:abcd:1200::/60" }, wantCode: CodeInvalidConfig},
 		{name: "prefix ipv4", mutate: func(c *Config) { c.Prefix = "192.0.2.0/24" }, wantCode: CodeInvalidConfig},
-		{name: "prefix multicast", mutate: func(c *Config) { c.Prefix = "ff00::/56" }, wantCode: CodeInvalidConfig},
-		{name: "prefix unspecified", mutate: func(c *Config) { c.Prefix = "::/56" }, wantCode: CodeInvalidConfig},
-		{name: "prefix loopback", mutate: func(c *Config) { c.Prefix = "::1/56" }, wantCode: CodeInvalidConfig},
-		{name: "prefix link local", mutate: func(c *Config) { c.Prefix = "fe80::/56" }, wantCode: CodeInvalidConfig},
-		{name: "pool equal routed", mutate: func(c *Config) { c.PoolPrefixLen = 56 }, wantCode: CodeInvalidConfig},
-		{name: "pool below routed", mutate: func(c *Config) { c.PoolPrefixLen = 55 }, wantCode: CodeInvalidConfig},
-		{name: "pool above loopback", mutate: func(c *Config) { c.PoolPrefixLen = 65; c.LoopbackPrefixLen = 64 }, wantCode: CodeInvalidConfig},
+		{name: "prefix multicast", mutate: func(c *Config) { c.Prefix = "ff00::/60" }, wantCode: CodeInvalidConfig},
+		{name: "prefix unspecified", mutate: func(c *Config) { c.Prefix = "::/60" }, wantCode: CodeInvalidConfig},
+		{name: "prefix loopback", mutate: func(c *Config) { c.Prefix = "::1/60" }, wantCode: CodeInvalidConfig},
+		{name: "prefix link local", mutate: func(c *Config) { c.Prefix = "fe80::/60" }, wantCode: CodeInvalidConfig},
+		{name: "loopback equals prefix", mutate: func(c *Config) { c.LoopbackPrefixLen = 60 }, wantCode: CodeInvalidConfig},
+		{name: "loopback below prefix", mutate: func(c *Config) { c.LoopbackPrefixLen = 59 }, wantCode: CodeInvalidConfig},
 		{name: "loopback above 128", mutate: func(c *Config) { c.LoopbackPrefixLen = 129 }, wantCode: CodeInvalidConfig},
-		{name: "spread above 32", mutate: func(c *Config) { c.Prefix = "2001:db8::/48"; c.PoolPrefixLen = 81; c.LoopbackPrefixLen = 81 }, wantCode: CodeInvalidConfig},
+		{name: "spread above 32", mutate: func(c *Config) { c.Prefix = "2001:db8::/32"; c.LoopbackPrefixLen = 65 }, wantCode: CodeInvalidConfig},
 		{name: "empty interface", mutate: func(c *Config) { c.Interface = "" }, wantCode: CodeInvalidConfig},
 		{name: "interface control char", mutate: func(c *Config) { c.Interface = "wg0\n" }, wantCode: CodeInvalidConfig},
 		{name: "interface too long", mutate: func(c *Config) { c.Interface = strings.Repeat("i", 256) }, wantCode: CodeInvalidConfig},
@@ -195,8 +192,8 @@ func TestConfigSet_Valid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Set: %v", err)
 	}
-	if cfg.Version != 1 || cfg.Prefix != "2001:db8:abcd:1200::/56" ||
-		cfg.PoolPrefixLen != 60 || cfg.LoopbackPrefixLen != 64 ||
+	if cfg.Version != 1 || cfg.Prefix != "2001:db8:abcd:1200::/60" ||
+		cfg.LoopbackPrefixLen != 64 ||
 		cfg.Interface != "wg0" || cfg.IntervalSeconds != 600 {
 		t.Errorf("Set returned %+v", cfg)
 	}
@@ -224,7 +221,7 @@ func TestConfigSet_Valid(t *testing.T) {
 		t.Fatalf("unmarshal raw: %v", err)
 	}
 	for _, key := range []string{
-		"version", "prefix", "pool_prefix_len", "loopback_prefix_len",
+		"version", "prefix", "loopback_prefix_len",
 		"interface", "interval_seconds", "routes", "updated_at",
 	} {
 		if _, ok := fields[key]; !ok {
@@ -270,7 +267,6 @@ func TestConfigSet_RequiresAllFieldsFirst(t *testing.T) {
 	}{
 		{name: "all missing", make: func() SetInput { return SetInput{} }},
 		{name: "missing prefix", make: func() SetInput { in := validInput(); in.Prefix = nil; return in }},
-		{name: "missing pool", make: func() SetInput { in := validInput(); in.PoolPrefixLen = nil; return in }},
 		{name: "missing loopback", make: func() SetInput { in := validInput(); in.LoopbackPrefixLen = nil; return in }},
 		{name: "missing interface", make: func() SetInput { in := validInput(); in.Interface = nil; return in }},
 		{name: "missing interval", make: func() SetInput { in := validInput(); in.IntervalSeconds = nil; return in }},
@@ -308,7 +304,7 @@ func TestConfigSet_Partial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partial Set: %v", err)
 	}
-	if cfg.Prefix != "2001:db8:abcd:1200::/56" || cfg.PoolPrefixLen != 60 || cfg.LoopbackPrefixLen != 64 {
+	if cfg.Prefix != "2001:db8:abcd:1200::/60" || cfg.LoopbackPrefixLen != 64 {
 		t.Errorf("address fields lost on partial set: %+v", cfg)
 	}
 	if cfg.Interface != "wg1" || cfg.IntervalSeconds != 0 {
@@ -335,9 +331,9 @@ func TestConfigSet_RejectInvalid(t *testing.T) {
 		name   string
 		mutate func(*SetInput)
 	}{
-		{name: "pool equals routed", mutate: func(in *SetInput) { in.PoolPrefixLen = intPtr(56) }},
-		{name: "prefix not canonical", mutate: func(in *SetInput) { in.Prefix = stringPtr("2001:db8:abcd:1200::1/56") }},
-		{name: "prefix multicast", mutate: func(in *SetInput) { in.Prefix = stringPtr("ff00::/56") }},
+		{name: "loopback equals prefix", mutate: func(in *SetInput) { in.LoopbackPrefixLen = intPtr(60) }},
+		{name: "prefix not canonical", mutate: func(in *SetInput) { in.Prefix = stringPtr("2001:db8:abcd:1200::1/60") }},
+		{name: "prefix multicast", mutate: func(in *SetInput) { in.Prefix = stringPtr("ff00::/60") }},
 		{name: "negative interval", mutate: func(in *SetInput) { in.IntervalSeconds = intPtr(-1) }},
 		{name: "empty interface", mutate: func(in *SetInput) { in.Interface = stringPtr("") }},
 	}
@@ -387,8 +383,7 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed(t *testing.T) {
 		name string
 		in   SetInput
 	}{
-		{name: "prefix", in: SetInput{Prefix: stringPtr("2001:db8:abcd:1300::/56")}},
-		{name: "pool len", in: SetInput{PoolPrefixLen: intPtr(62)}},
+		{name: "prefix", in: SetInput{Prefix: stringPtr("2001:db8:abcd:1300::/60")}},
 		{name: "loopback len", in: SetInput{LoopbackPrefixLen: intPtr(62)}},
 	}
 	for _, tt := range changes {
@@ -408,7 +403,7 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed(t *testing.T) {
 	}
 
 	t.Run("same address values allowed", func(t *testing.T) {
-		in := SetInput{Prefix: stringPtr("2001:db8:abcd:1200::/56")}
+		in := SetInput{Prefix: stringPtr("2001:db8:abcd:1200::/60")}
 		if _, err := Set(configPath, statePath, in, laterTime()); err != nil {
 			t.Fatalf("Set same prefix: %v", err)
 		}
@@ -419,7 +414,7 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Set interval: %v", err)
 		}
-		if cfg.IntervalSeconds != 1200 || cfg.Prefix != "2001:db8:abcd:1200::/56" {
+		if cfg.IntervalSeconds != 1200 || cfg.Prefix != "2001:db8:abcd:1200::/60" {
 			t.Errorf("cfg = %+v", cfg)
 		}
 	})
@@ -443,11 +438,11 @@ func TestConfigSet_AddressChangeAllowedWhenPoolUnused(t *testing.T) {
 		t.Fatalf("initial Set: %v", err)
 	}
 	writeStateInUse(t, statePath, 0)
-	cfg, err := Set(configPath, statePath, SetInput{Prefix: stringPtr("2001:db8:abcd:1300::/56")}, laterTime())
+	cfg, err := Set(configPath, statePath, SetInput{Prefix: stringPtr("2001:db8:abcd:1300::/60")}, laterTime())
 	if err != nil {
 		t.Fatalf("Set with unused pool: %v", err)
 	}
-	if cfg.Prefix != "2001:db8:abcd:1300::/56" {
+	if cfg.Prefix != "2001:db8:abcd:1300::/60" {
 		t.Errorf("Prefix = %q", cfg.Prefix)
 	}
 }
@@ -481,7 +476,7 @@ func TestConfigLoadErrors(t *testing.T) {
 		t.Errorf("malformed Load code = %q, want %q", ErrorCode(err), CodeInvalidConfig)
 	}
 
-	if err := os.WriteFile(configPath, []byte(`{"version":1,"prefix":"2001:db8::/56","pool_prefix_len":56,"loopback_prefix_len":64,"interface":"wg0","interval_seconds":0,"routes":[],"updated_at":"2026-12-29T10:15:30Z"}`), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte(`{"version":1,"prefix":"2001:db8::/60","loopback_prefix_len":60,"interface":"wg0","interval_seconds":0,"routes":[],"updated_at":"2026-12-29T10:15:30Z"}`), 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 	if _, err := Load(configPath); ErrorCode(err) != CodeInvalidConfig {

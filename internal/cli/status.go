@@ -19,13 +19,13 @@ func statusCommand(args []string, ctx commandContext) int {
 	flags := flag.NewFlagSet("status", flag.ContinueOnError)
 	if err := parseFlags(flags, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`perintah "status" tidak menerima argumen`)
+			`command "status" accepts no arguments`)
 	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	p, err := pool.New(cfg.Prefix, cfg.PoolPrefixLen, cfg.LoopbackPrefixLen)
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
@@ -39,7 +39,7 @@ func statusCommand(args []string, ctx commandContext) int {
 	}
 	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
 	if err != nil {
-		return renderReadError(ctx.stderr, err, "lock sesi")
+		return renderReadError(ctx.stderr, err, "session lock")
 	}
 	var session *state.RunSession
 	sess, err := state.LoadRunSession(state.SessionPath(ctx.dataDir))
@@ -55,7 +55,7 @@ func statusCommand(args []string, ctx commandContext) int {
 	pid := ""
 	active := ""
 	recovery := "none"
-	// Route owner: a live or stale session owns its recorded routes ("sesi");
+	// Route owner: a live or stale session owns its recorded routes ("session");
 	// once stopped, no session owns anything, so configured routes are "config".
 	var routes [][]string
 	switch {
@@ -64,7 +64,7 @@ func statusCommand(args []string, ctx commandContext) int {
 		if session != nil {
 			pid = strconv.Itoa(session.PID)
 			active = derefAddress(session.ActiveAddress)
-			routes = ownedRouteRows(session.OwnedRoutes, "sesi")
+			routes = ownedRouteRows(session.OwnedRoutes, "session")
 		} else {
 			routes = configRouteRows(cfg.Routes)
 		}
@@ -79,15 +79,15 @@ func statusCommand(args []string, ctx commandContext) int {
 		if active == "" {
 			active = derefAddress(ps.ActiveAddress)
 		}
-		routes = ownedRouteRows(session.OwnedRoutes, "sesi")
+		routes = ownedRouteRows(session.OwnedRoutes, "session")
 	default:
 		routes = configRouteRows(cfg.Routes)
 	}
 
 	configRows := []SummaryRow{
 		{Label: "prefix", Value: cfg.Prefix},
-		{Label: "pool", Value: fmt.Sprintf("/%d (%d subnet)", cfg.PoolPrefixLen, p.Size())},
 		{Label: "loopback prefix", Value: fmt.Sprintf("/%d", cfg.LoopbackPrefixLen)},
+		{Label: "pool size", Value: fmt.Sprintf("%d subnets", p.Size())},
 		{Label: "interface", Value: cfg.Interface},
 		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
 	}

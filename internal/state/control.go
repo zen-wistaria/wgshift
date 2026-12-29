@@ -36,7 +36,7 @@ type ControlMessage struct {
 func NewControlID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("buat id kontrol: %w", err)
+		return "", fmt.Errorf("create control id: %w", err)
 	}
 	return hex.EncodeToString(b[:]), nil
 }
@@ -81,7 +81,7 @@ func (m ControlMessage) ValidateRequest() error {
 		return err
 	}
 	if m.OK != nil || m.ErrorCode != "" || m.ActiveAddress != "" || m.CompletedAt != "" {
-		return errf(CodeInvalidControl, "request kontrol memuat field response")
+		return errf(CodeInvalidControl, "control request contains response fields")
 	}
 	return nil
 }
@@ -93,25 +93,25 @@ func (m ControlMessage) ValidateResponse() error {
 		return err
 	}
 	if m.OK == nil {
-		return errf(CodeInvalidControl, "response kontrol wajib memuat ok")
+		return errf(CodeInvalidControl, "control response must contain ok")
 	}
 	if !validTimestamp(m.CompletedAt) {
-		return errf(CodeInvalidControl, "completed_at bukan RFC 3339 UTC: %q", m.CompletedAt)
+		return errf(CodeInvalidControl, "completed_at must be RFC 3339 UTC: %q", m.CompletedAt)
 	}
 	if *m.OK {
 		if m.ErrorCode != "" {
-			return errf(CodeInvalidControl, "response sukses tidak boleh memuat error_code")
+			return errf(CodeInvalidControl, "successful response must not contain error_code")
 		}
 		if m.ActiveAddress == "" || !validActiveAddress(m.ActiveAddress) {
-			return errf(CodeInvalidControl, "response sukses wajib memuat active_address IPv6 valid")
+			return errf(CodeInvalidControl, "successful response must contain a valid IPv6 active_address")
 		}
 		return nil
 	}
 	if m.ErrorCode == "" {
-		return errf(CodeInvalidControl, "response gagal wajib memuat error_code")
+		return errf(CodeInvalidControl, "failed response must contain error_code")
 	}
 	if m.ActiveAddress != "" && !validActiveAddress(m.ActiveAddress) {
-		return errf(CodeInvalidControl, "active_address response tidak valid: %q", m.ActiveAddress)
+		return errf(CodeInvalidControl, "invalid response active_address: %q", m.ActiveAddress)
 	}
 	return nil
 }
@@ -158,7 +158,7 @@ func ReadControlResponse(path string) (ControlMessage, error) {
 // expected (E-05 spoofing mitigation).
 func MatchControlID(expected string, msg ControlMessage) error {
 	if msg.ID != expected {
-		return errf(CodeInvalidControl, "id pesan kontrol tidak cocok")
+		return errf(CodeInvalidControl, "control message id does not match")
 	}
 	return nil
 }
@@ -185,7 +185,7 @@ func CleanupControl(reqPath, respPath string) error {
 			continue
 		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) && firstErr == nil {
-			firstErr = fmt.Errorf("hapus %s: %w", path, err)
+			firstErr = fmt.Errorf("remove %s: %w", path, err)
 		}
 	}
 	return firstErr
@@ -193,13 +193,13 @@ func CleanupControl(reqPath, respPath string) error {
 
 func validateControlCommon(m ControlMessage) error {
 	if !validControlID(m.ID) {
-		return errf(CodeInvalidControl, "id kontrol harus 32 karakter heksadesimal")
+		return errf(CodeInvalidControl, "control id must be 32 hex characters")
 	}
 	if m.Action != ActionRotate {
-		return errf(CodeInvalidControl, "action kontrol tidak dikenal: %q", m.Action)
+		return errf(CodeInvalidControl, "unknown control action: %q", m.Action)
 	}
 	if !validTimestamp(m.CreatedAt) {
-		return errf(CodeInvalidControl, "created_at bukan RFC 3339 UTC: %q", m.CreatedAt)
+		return errf(CodeInvalidControl, "created_at must be RFC 3339 UTC: %q", m.CreatedAt)
 	}
 	return nil
 }
@@ -227,7 +227,7 @@ func writeControlJSON(path string, msg ControlMessage, validate func() error) er
 	}
 	data = append(data, '\n')
 	if len(data) > MaxControlSize {
-		return errf(CodeInvalidControl, "pesan kontrol melebihi %d byte", MaxControlSize)
+		return errf(CodeInvalidControl, "control message exceeds %d bytes", MaxControlSize)
 	}
 	return writeFileAtomic(path, data)
 }
@@ -235,19 +235,19 @@ func writeControlJSON(path string, msg ControlMessage, validate func() error) er
 func readControlJSON(path string, v *ControlMessage) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("baca %s: %w", path, err)
+		return fmt.Errorf("read %s: %w", path, err)
 	}
 	defer f.Close()
 
 	data, err := io.ReadAll(io.LimitReader(f, MaxControlSize+1))
 	if err != nil {
-		return fmt.Errorf("baca %s: %w", path, err)
+		return fmt.Errorf("read %s: %w", path, err)
 	}
 	if len(data) > MaxControlSize {
-		return errf(CodeInvalidControl, "pesan kontrol melebihi %d byte", MaxControlSize)
+		return errf(CodeInvalidControl, "control message exceeds %d bytes", MaxControlSize)
 	}
 	if err := json.Unmarshal(data, v); err != nil {
-		return errf(CodeInvalidControl, "pesan kontrol bukan JSON valid: %v", err)
+		return errf(CodeInvalidControl, "control message is not valid JSON: %v", err)
 	}
 	return nil
 }

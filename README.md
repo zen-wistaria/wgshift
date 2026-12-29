@@ -24,11 +24,11 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
   sehingga source address selection OS memilih alamat dari prefix untuk tujuan
   global (lihat bagian Verifikasi Egress di bawah).
 - Hak administrator (Windows) atau root (Linux) untuk perintah yang
-  menyentuh config, state, atau jaringan. `version`, `help`, dan `status`
-  (bila file data dapat dibaca) tetap bisa dijalankan tanpa hak tersebut.
-  Di Windows, menjalankan `wgshift.exe` dari PowerShell/cmd biasa akan meminta
-  elevasi UAC otomatis untuk perintah yang membutuhkan admin; `help` dan
-  `version` tetap berjalan tanpa UAC.
+  menyentuh config, state, atau jaringan. `version`, `about`, `help`, dan
+  `status` (bila file data dapat dibaca) tetap bisa dijalankan tanpa hak
+  tersebut. Di Windows, menjalankan `wgshift.exe` dari PowerShell/cmd biasa
+  akan meminta elevasi UAC otomatis untuk perintah yang membutuhkan admin;
+  `help`, `version`, dan `about` tetap berjalan tanpa UAC.
 - Direktori data default:
   - Linux: `/var/lib/wgshift`
   - Windows: `%ProgramData%\wgshift`
@@ -42,10 +42,21 @@ data, misalnya saat pengujian.
 go build -o bin/wgshift ./cmd/wgshift
 ```
 
+Versi dan author dapat diisi saat build lewat `-ldflags -X`; keduanya
+ditampilkan oleh `wgshift about` (default `Version=0.1.0`, author
+`zen-wistaria`, lisensi MIT):
+
+```bash
+go build \
+  -ldflags "-X wgshift/internal/cli.Version=1.0.0 -X wgshift/internal/cli.Author=zen-wistaria" \
+  -o bin/wgshift ./cmd/wgshift
+```
+
 Windows PowerShell:
 
 ```powershell
 go build -o bin\wgshift.exe .\cmd\wgshift
+go build -ldflags "-X wgshift/internal/cli.Version=1.0.0 -X wgshift/internal/cli.Author=zen-wistaria" -o bin\wgshift.exe .\cmd\wgshift
 ```
 
 Cross-compile:
@@ -55,6 +66,12 @@ GOOS=windows GOARCH=amd64 go build ./cmd/wgshift
 GOOS=linux GOARCH=amd64 go build ./cmd/wgshift
 GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
 ```
+
+Push tag `v*` (mis. `v1.0.0`) untuk memicu `.github/workflows/release.yml`:
+workflow membangun `wgshift-windows-amd64.exe`, `wgshift-linux-amd64`, dan
+`wgshift-linux-arm64` dengan versi dari tag (tanpa awalan `v`) serta author dari
+variabel repository `AUTHOR` (fallback `zen-wistaria`), lalu menerbitkan GitHub
+Release beserta `SHA256SUMS`.
 
 ## Urutan Pemakaian
 
@@ -66,7 +83,7 @@ WireGuard yang sebenarnya (`ip link` di Linux atau `netsh interface show
 interface` di Windows).
 
 Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
-(kecuali `version`, `help`, dan `status` bila file terbaca).
+(kecuali `version`, `about`, `help`, dan `status` bila file terbaca).
 
 ### Linux
 
@@ -325,3 +342,7 @@ go test -tags=integration ./...   # butuh admin/root; mengubah alamat/route OS
 Integration test runner Linux/Windows berjalan di CI (`ubuntu-latest` dan
 `windows-latest`). Uji end-to-end dengan WireGuard nyata dan pilot 7 hari
 mengikuti checklist T-106 di `docs/product/TASKS.md`.
+
+## Lisensi
+
+MIT. Lihat [LICENSE](LICENSE).

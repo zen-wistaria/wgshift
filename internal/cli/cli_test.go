@@ -21,6 +21,12 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 			wantStdout: "wgshift " + Version,
 		},
 		{
+			name:       "about",
+			args:       []string{"about"},
+			wantCode:   0,
+			wantStdout: "license",
+		},
+		{
 			name:       "help",
 			args:       []string{"help"},
 			wantCode:   0,
@@ -53,6 +59,33 @@ func TestDispatchVersionAndHelp(t *testing.T) {
 				t.Errorf("stderr = %q, want substring %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+// API-15: about reports build metadata overridable via ldflags.
+func TestAbout_ShowsVersionAuthorLicense(t *testing.T) {
+	origVersion, origAuthor := Version, Author
+	defer func() { Version, Author = origVersion, origAuthor }()
+	Version = "1.2.3"
+	Author = "Test Author"
+	var stdout, stderr bytes.Buffer
+	code := runWith([]string{"about"}, &stdout, &stderr, runOptions{
+		isAdmin: func() bool { return false },
+	})
+	if code != 0 || stderr.Len() != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
+	}
+	out := stdout.String()
+	for _, want := range []string{
+		"wgshift", "version", "1.2.3", "author", "Test Author",
+		"license", "MIT", "description", "IPv6 prefix rotation",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("about missing %q:\n%s", want, out)
+		}
+	}
+	if strings.ContainsRune(out, '\x1b') {
+		t.Errorf("about contains ANSI escape: %q", out)
 	}
 }
 

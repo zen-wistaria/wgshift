@@ -641,8 +641,8 @@ func TestPrivilege_NonAdminDenied(t *testing.T) {
 		}
 	})
 
-	t.Run("version and help remain available", func(t *testing.T) {
-		for _, args := range [][]string{{"version"}, {"help"}} {
+	t.Run("version, about, and help remain available", func(t *testing.T) {
+		for _, args := range [][]string{{"version"}, {"about"}, {"help"}} {
 			res := runCLI(t, args, false, cliTime)
 			if res.code != 0 {
 				t.Errorf("%v exit = %d, want 0; stderr = %q", args, res.code, res.stderr)

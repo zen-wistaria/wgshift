@@ -15,8 +15,15 @@ import (
 	"wgshift/internal/runner"
 )
 
-// Version is the CLI version reported by `wgshift version`.
-const Version = "0.1.0"
+// Version and Author are reported by `version`/`about` and can be overridden
+// at build time with -ldflags "-X wgshift/internal/cli.Version=... -X ...Author=...".
+var (
+	Version = "0.1.0"
+	Author  = "zen-wistaria"
+)
+
+// License is reported by `wgshift about`.
+const License = "MIT"
 
 // runOptions holds injectable dependencies for tests.
 type runOptions struct {
@@ -139,6 +146,8 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	case "version":
 		fmt.Fprintf(stdout, "wgshift %s\n", Version)
 		return 0
+	case "about":
+		return aboutCommand(stdout)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usageText)
 		return 0

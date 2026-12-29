@@ -2,11 +2,11 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.12 |
+| Versi | 0.17 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
-| Terakhir diperbarui | 2026-12-29 |
+| Terakhir diperbarui | 2026-12-30 |
 | Target rilis | Fase 1: setelah gate Fase 0 lulus |
 | Bahasa dokumen | Bahasa Indonesia (ID teknis, nama file, dan output/error CLI dalam bahasa Inggris) |
 
@@ -253,11 +253,11 @@ Saat `auto_rotate_tokens` true, sesi aktif harus membaca total token harian Open
 - Layar: S-01, S-02, S-04 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession · Catatan: provider dipanggil lewat `exec.CommandContext` tanpa shell dengan timeout 5 detik; polling memakai timer 30 detik yang dapat diinjeksi; `config set` menerima `--auto-rotate-tokens` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token); `config show` dan `status` menampilkan `token rotate` dan `token threshold`; config lama dimuat dengan `false`/`0`; `auto_rotate_tokens: true` dengan threshold 0 ditolak `invalid_config`.
 
 **FR-014 — Elevasi UAC otomatis dan mode interaktif Windows** · Must · Fase 1
-Pada Windows, ketika `wgshift.exe` dijalankan tanpa hak administrator untuk perintah yang memerlukan admin (`config`, `start`, `stop`, `rotate`, `status`, `reset`) atau di-double-click tanpa argumen di TTY konsol, sistem harus meminta elevasi UAC dan menjalankan ulang perintah di proses elevated; bila disetujui, perintah satu-kali berjalan di jendela elevated dan menahan jendela sampai Enter agar output terlihat, lalu proses asli mengembalikan exit code-nya. Pada Windows TTY tanpa argumen, proses elevated membuka prompt interaktif `wgshift>`; `help`, `version`, dan pemanggilan non-TTY tanpa argumen tidak meminta UAC.
+Pada Windows, ketika `wgshift.exe` dijalankan tanpa hak administrator untuk perintah yang memerlukan admin (`config`, `start`, `stop`, `rotate`, `status`, `reset`) atau di-double-click tanpa argumen di TTY konsol, sistem harus meminta elevasi UAC dan menjalankan ulang perintah di proses elevated; bila disetujui, perintah satu-kali berjalan di jendela elevated dan menahan jendela sampai Enter agar output terlihat, lalu proses asli mengembalikan exit code-nya. Pada Windows TTY tanpa argumen, proses elevated membuka prompt interaktif `wgshift>`; `help`, `version`, `about`, dan pemanggilan non-TTY tanpa argumen tidak meminta UAC.
 - AC1 Diberikan Windows non-admin, ketika `wgshift.exe status` atau `start` dijalankan, maka UAC muncul; bila disetujui, perintah dieksekusi sebagai admin di jendela elevated, jendela perintah satu-kali menampilkan `Press Enter to close...` dan menunggu Enter, dan exit code proses elevated dikembalikan ke pemanggil.
 - AC2 Diberikan Windows non-admin, ketika UAC dibatalkan atau gagal, maka tidak ada perubahan state, route, alamat, atau file kontrol dan pemanggil keluar dengan `error[permission_denied]` exit code 1.
-- AC3 Diberikan Windows, ketika `wgshift.exe help` atau `version` dijalankan non-admin, atau `wgshift.exe` tanpa argumen dengan stdin/stdout bukan TTY, maka tidak ada UAC dan perilaku bantuan/usage biasa berlaku.
-- AC4 Diberikan `wgshift.exe` di-double-click (tanpa argumen, TTY konsol), ketika UAC disetujui, maka muncul prompt `wgshift> `; perintah `version`, `help`, `status`, `config ...`, `start`, `stop`, `rotate`, `reset` dapat dijalankan berurutan, error tidak menutup prompt, baris kosong diabaikan, `wgshift ` di depan perintah opsional, dan `exit`/`quit`/EOF keluar dengan exit code 0.
+- AC3 Diberikan Windows, ketika `wgshift.exe help`, `version`, atau `about` dijalankan non-admin, atau `wgshift.exe` tanpa argumen dengan stdin/stdout bukan TTY, maka tidak ada UAC dan perilaku bantuan/usage biasa berlaku.
+- AC4 Diberikan `wgshift.exe` di-double-click (tanpa argumen, TTY konsol), ketika UAC disetujui, maka muncul prompt `wgshift> `; perintah `version`, `about`, `help`, `status`, `config ...`, `start`, `stop`, `rotate`, `reset` dapat dijalankan berurutan, error tidak menutup prompt, baris kosong diabaikan, `wgshift ` di depan perintah opsional, dan `exit`/`quit`/EOF keluar dengan exit code 0.
 - AC5 Diberikan proses sudah elevated, ketika perintah dijalankan, maka tidak ada relaunch UAC; di Linux/OS lain perilaku `error[permission_denied]` FR-006 tetap tanpa elevasi otomatis.
 - Layar: S-06 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage · Catatan: Windows tidak mengizinkan proses menaikkan haknya sendiri; relaunch memakai `ShellExecuteExW` verb `runas` tanpa shell; output perintah elevated tidak mengikuti redirection stdout/stderr pemanggil non-admin; prompt interaktif hanya di Windows TTY tanpa argumen; `start` langsung kembali ke prompt dan sesi berjalan background; `stop` menghentikan sesi; prompt memakai token warna semantik dan polos pada `NO_COLOR`/non-TTY.
 
@@ -270,6 +270,14 @@ Ketika operator menjalankan `wgshift start` sebagai administrator/root dengan ko
 - AC5 Diberikan binary Windows hasil build, maka explorer menampilkan ikon dari `icon.png`; pada Linux tidak ada resource ikon yang ditautkan.
 - Layar: S-02, S-06 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage · Catatan: proses background dijalankan ulang dari executable yang sama dengan argumen internal `--wgshift-daemon` dan `--data-dir`; di Windows memakai `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP` + `HideWindow`, di Linux `Setsid`; stdout/stderr ditambahkan ke `daemon.log`; handshake memakai file atomik `start.result` yang dihapus setelah dibaca; timeout `start` 30 detik dan `stop` 15 detik.
 
+**FR-016 — `about`, metadata build, dan lisensi MIT** · Must · Fase 1
+Sistem harus menyediakan perintah `wgshift about` yang menampilkan nama proyek, versi, author, lisensi (`MIT`), dan deskripsi singkat; versi dan author dapat diisi saat build lewat `-ldflags -X wgshift/internal/cli.Version=...` dan `-X wgshift/internal/cli.Author=...`, dengan default author `zen-wistaria`. Repositori menyertakan berkas `LICENSE` MIT dan workflow rilis yang terpicu oleh tag `v*`.
+- AC1 Diberikan binary hasil build, ketika `wgshift about` dijalankan, maka stdout menampilkan `wgshift` dengan baris `version`, `author`, `license` = `MIT`, dan `description`, exit code 0, tanpa warna/ANSI dan tanpa admin.
+- AC2 Diberikan build dengan `-ldflags "-X wgshift/internal/cli.Version=1.0.0 -X wgshift/internal/cli.Author=zen-wistaria"`, ketika `wgshift version` dan `wgshift about` dijalankan, maka keduanya melaporkan `1.0.0` dan `about` melaporkan author tersebut; tanpa ldflags author default `zen-wistaria`.
+- AC3 Diberikan push tag `v1.0.0`, ketika workflow `.github/workflows/release.yml` berjalan, maka tiga binary target (`windows/amd64`, `linux/amd64`, `linux/arm64`) dibangun dengan versi `1.0.0` (tag tanpa awalan `v`) dan author dari variabel repository `AUTHOR` atau fallback `zen-wistaria`, lalu diunggah ke GitHub Release beserta `SHA256SUMS`.
+- AC4 Diberikan Windows non-admin, ketika `wgshift.exe about` dijalankan, maka tidak ada UAC dan output tampil biasa; `about` juga dapat dijalankan dari prompt interaktif `wgshift> `.
+- Layar: S-01 (bantuan) · Catatan: metadata berada di `internal/cli/cli.go` (`Version`, `Author`, `License`); `about` dan `version` tidak menyentuh config/state/jaringan.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -280,7 +288,7 @@ Ketika operator menjalankan `wgshift start` sebagai administrator/root dengan ko
 | `rotate` | ✓ | ✗ |
 | `status` | ✓ | Baca saja bila file state dapat dibaca (AC3 FR-006) |
 | `reset` | ✓ | ✗ |
-| `version`, `help` | ✓ | ✓ |
+| `version`, `about`, `help` | ✓ | ✓ |
 
 Di Windows, P-2 yang menjalankan perintah admin (termasuk `status`) akan diminta elevasi UAC sesuai FR-014; bila dibatalkan atau gagal berlaku `permission_denied`. Di Linux tidak ada elevasi otomatis.
 
@@ -381,6 +389,7 @@ Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berb
 | API-12 | `config block remove` | Menghapus host dari daftar block | P-1 | `--host <domain>` | `Host unblocked: <host>`, exit 0 | `config_missing`, `host_not_found`, `permission_denied` | FR-012, FR-006 |
 | API-13 | `config block list` | Menampilkan daftar host yang diblokir | P-1 | tidak ada | tabel `HOST`, exit 0 | `config_missing`, `permission_denied` | FR-012 |
 | API-14 | `stop` | Menghentikan sesi background | P-1 | tidak ada | `Session stopped`, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `cleanup_failed`, `timeout` | FR-006, FR-015 |
+| API-15 | `about` | Menampilkan nama proyek, versi, author, dan lisensi | P-1, P-2 | tidak ada | ringkasan `version`, `author`, `license` (MIT), `description`, exit 0 | tidak ada | FR-016 |
 
 Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `start_failed`, `timeout`, `unknown_command`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`.
 
@@ -597,6 +606,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-013 | Should | 1 | S-01, S-02, S-04 | E-01, E-03, E-04 | API-01, API-02, API-06, API-08 | `TestParseOpenCodeTokenUsage_FR013`, `TestRun_TokenRotate_Thresholds`, `TestRun_TokenRotate_StartupBaselineAndDayRollover`, `TestRun_TokenRotate_StatsFailureRetries`, `TestRun_TokenRotate_StopsWhenPoolExhausted`, `TestRun_TokenRotate_RetriesAfterNonPoolFailure` |
 | FR-015 | Must | 1 | S-02, S-06 | E-01, E-03, E-04, E-05 | API-06, API-14 | `TestStart_LaunchesBackgroundAndReportsSuccess`, `TestBackgroundSession_SuccessEventsAndCleanStop`, `TestStop_ControlSuccess`, `TestControl_FR015_StopRequest` |
 | FR-014 | Must | 1 | S-06 | Prompt interaktif Windows | `wgshift.exe` tanpa argumen (TTY) | P-1 | Menjalankan perintah berulang di jendela elevated setelah double-click | prompt `wgshift> `, output perintah, blok error | kosong (baris kosong diabaikan) · progres (`start`/`stop`) · error (tidak menutup prompt) · tanpa izin (UAC dibatalkan -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0) | FR-006, FR-014, FR-015 |
+| FR-016 | Must | 1 | — | — | API-15 | `TestAbout_ShowsVersionAuthorLicense`, `TestRunEntry_NoElevationForHelpVersion_FR014` |
 
 ## 22. Glosarium & Change Log
 
@@ -631,6 +641,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.9 | Tambah FR-012 block hosts IPv4: `blocked_hosts` di Config, `owned_hosts` di RunSession, `config block add/remove/list`, entri `0.0.0.0 <host> # wgshift-block` di file hosts OS selama sesi aktif aktif dan dilepas otomatis saat stop/rollback/rekonsiliasi/reset; kode error `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `host_block_failed`; Q-7 dijawab | Agen |
 | 2026-12-29 | 0.11 | Tambah FR-013 rotasi otomatis berbasis token OpenCode: provider `opencode stats --days 1 --json` tiap 30 detik (timeout 5 detik), hitungan exact seluruh counter token, config `auto_rotate_tokens`/`token_threshold_millions`, flag `--auto-rotate-tokens`/`--token-threshold <N>m`, rotasi `reason=token` tiap kelipatan ambang, baseline saat start/perubahan hari, WARN `token_stats_failed`; baris `token rotate`/`token threshold` di `config show` dan `status` | Agen |
 | 2026-12-29 | 0.12 | Tambah FR-014 elevasi UAC otomatis Windows (`ShellExecuteExW` verb `runas` untuk `config`/`run`/`rotate`/`status`/`reset` non-admin, `help`/`version` tanpa UAC) dan prompt interaktif `wgshift>` untuk double-click `wgshift.exe` di TTY tanpa argumen; jendela perintah elevated satu-kali menahan output sampai Enter | Agen |
+| 2026-12-30 | 0.17 | Tambah perintah `about` (versi, author, lisensi MIT, deskripsi), metadata build via `-ldflags -X` dengan default author `zen-wistaria`, berkas `LICENSE` MIT, dan workflow rilis GitHub Actions yang terpicu tag `v*` dengan author dari variabel `AUTHOR` (fallback `zen-wistaria`) | Agen |
 | 2026-12-30 | 0.16 | Memperjelas bantuan `config route add` bahwa `--via` opsional; tanpa `--via` route langsung lewat interface WireGuard | Agen |
 | 2026-12-30 | 0.15 | Mengembalikan format `error[unknown_command]`; bantuan `help` menampilkan opsi/command `config route` dan `config block` lengkap; subcommand `config set|show|route|block` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik tanpa elevasi | Agen |
 | 2026-12-30 | 0.14 | `config set --interval` menjadi opsional dengan default 0 (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token OpenCode; bantuan `help` diperluas dengan penjelasan opsi `config set` (`--prefix`, `--loopback-prefix`, `--interface`, `--interval`, `--auto-rotate-tokens`, `--token-threshold`) dan contoh | Agen |

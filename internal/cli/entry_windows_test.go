@@ -49,7 +49,7 @@ func TestRunEntry_NoElevationForHelpVersion_FR014(t *testing.T) {
 		t.Fatalf("launchElevated called for %q", args)
 		return 0, nil
 	}
-	for _, args := range [][]string{{"version"}, {"help"}, {"bogus"}} {
+	for _, args := range [][]string{{"version"}, {"about"}, {"help"}, {"bogus"}} {
 		var stdout, stderr bytes.Buffer
 		_ = runEntry(args, &stdout, &stderr, runOptions{
 			isAdmin: func() bool { return false },

@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build release binaries
+        shell: bash
+        env:
+          AUTHOR: ${{ vars.AUTHOR || 'zen-wistaria' }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          ldflags="-s -w -X 'wgshift/internal/cli.Version=${version}' -X 'wgshift/internal/cli.Author=${AUTHOR}'"
+          GOOS=windows GOARCH=amd64 go build -ldflags "$ldflags" -o dist/wgshift-windows-amd64.exe ./cmd/wgshift
+          GOOS=linux GOARCH=amd64 go build -ldflags "$ldflags" -o dist/wgshift-linux-amd64 ./cmd/wgshift
+          GOOS=linux GOARCH=arm64 go build -ldflags "$ldflags" -o dist/wgshift-linux-arm64 ./cmd/wgshift
+          (cd dist && sha256sum wgshift-windows-amd64.exe wgshift-linux-amd64 wgshift-linux-arm64 > SHA256SUMS)
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+          fi

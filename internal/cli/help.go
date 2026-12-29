@@ -35,6 +35,7 @@ Commands:
   status                       Show read-only status (API-08)
   reset [--yes]                Clear pool usage marks (API-09)
   version                      Show version
+  about                        Show version, author, and license
   help                         Show this help
 
 Run "wgshift config set|show|route|block help" for subcommand help.

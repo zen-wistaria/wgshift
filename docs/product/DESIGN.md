@@ -149,7 +149,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah, bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via` opsional yang bila dihilangkan me-route langsung lewat interface WireGuard, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah (termasuk `about`), bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via` opsional yang bila dihilangkan me-route langsung lewat interface WireGuard, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
 - States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]: unknown command "..."`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
@@ -163,6 +163,19 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 - Anatomi: judul bagian, baris `label` dua spasi `nilai`; tabel route memakai header `dst`, `dev`, `via`, `metric`, `owner`; tabel block hosts memakai header `HOST`.
 - States: kosong (pesan + contoh perintah; `config block list` tetap mencetak header `HOST` bila daftar kosong), terisi, error (`config_missing`), tanpa izin (`permission_denied`), domain (`running`, `stopped`, `recovery_needed`).
 - Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; kolom `owner` bernilai `session` untuk route milik sesi aktif/basi dan `config` untuk route dari profil konfigurasi; daftar host ditulis satu hostname per baris.
+
+### Ringkasan `about`
+- Anatomi: judul `wgshift`, lalu baris ringkasan `version`, `author`, `license`, `description` (format yang sama dengan ringkasan status).
+- Contoh:
+```
+wgshift
+  version           1.0.0
+  author            zen-wistaria
+  license           MIT
+  description       IPv6 prefix rotation for WireGuard
+```
+- States: normal (exit 0) · metadata dari build via `-ldflags -X wgshift/internal/cli.Version=...` dan `-X wgshift/internal/cli.Author=...`, default `Version=0.1.0`, `Author=zen-wistaria`, `License=MIT` · tanpa UAC, tanpa admin, tanpa menyentuh config/state/jaringan.
+- Aturan: polos tanpa warna/emoji, ASCII, lebar ≤ 100 kolom; versi rilis diambil dari tag `v*` tanpa awalan `v`.
 
 ### Blok Error
 - Anatomi: baris pertama `error[kode]: message` di stderr; baris kedua opsional `hint` dengan titik dua yang sejajar dengan titik dua `error[kode]:` diikuti langkah perbaikan; lalu satu baris kosong; exit code 0/1/2.
@@ -199,7 +212,7 @@ wgshift> exit
 
 ### Jendela Elevated Windows (FR-014)
 - Anatomi: perintah Windows yang membutuhkan admin dari proses non-admin diluncurkan ulang lewat UAC ke konsol baru; perintah satu-kali mencetak `Press Enter to close...` di stderr dan menunggu Enter sebelum jendela ditutup; proses asli mengembalikan exit code proses elevated.
-- States: sukses · error validasi/operasional (jendela tetap menampilkan output sampai Enter) · UAC dibatalkan/gagal (pemanggil: `error[permission_denied]: administrator elevation was cancelled` atau `administrator elevation failed: ...`, exit 1) · sudah elevated (tanpa relaunch) · `help`/`version`/non-TTY tanpa argumen (tanpa UAC).
+- States: sukses · error validasi/operasional (jendela tetap menampilkan output sampai Enter) · UAC dibatalkan/gagal (pemanggil: `error[permission_denied]: administrator elevation was cancelled` atau `administrator elevation failed: ...`, exit 1) · sudah elevated (tanpa relaunch) · `help`/`version`/`about`/non-TTY tanpa argumen (tanpa UAC).
 - Aturan: tanpa shell (`ShellExecuteExW` verb `runas`); output perintah elevated tetap di jendela baru dan tidak mengikuti redirection stdout/stderr pemanggil non-admin; prompt interaktif Windows tidak memakai hold perintah satu-kali karena jendelanya sudah persisten.
 
 ### Pemilih / Combobox
@@ -344,7 +357,7 @@ wgshift> exit
 ```
 - **Hierarki:** 1) prompt `wgshift> `, 2) output perintah (ringkasan, event, atau blok error), 3) prompt berikutnya sampai `exit`/`quit`/EOF.
 - **Komponen:** prompt interaktif Windows, blok bantuan, ringkasan status, blok error, pesan `start`/`stop`, event `daemon.log`.
-- **Konten realistis:** prompt `wgshift> `; perintah `version`, `help`, `status`, `config show`, `start`, `stop`, `rotate`, `reset`, `exit`.
+- **Konten realistis:** prompt `wgshift> `; perintah `version`, `about`, `help`, `status`, `config show`, `start`, `stop`, `rotate`, `reset`, `exit`.
 - **States:** kosong (baris kosong diabaikan) · progres (`start` membuka sesi background lalu kembali ke prompt; `stop` menghentikannya) · error (blok error tercetak dan prompt tetap terbuka) · no-permission (UAC dibatalkan sebelum prompt -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0).
 - **Responsif:** prompt hanya di Windows TTY tanpa argumen; input berbaris, mendukung kutip untuk argumen berspasi; output memakai aturan lebar dan pembungkusan yang sama dengan perintah biasa.
 - **FRs:** FR-006, FR-014.
@@ -380,7 +393,8 @@ wgshift> exit
 - **Pemetaan komponen:** fungsi render internal di `internal/cli/render.go` (event log, blok error, ringkasan, tabel, prompt) tanpa library UI pihak ketiga; `log/slog` untuk event sesi; editor file hosts OS di `internal/runner/hosts.go` diakses lewat interface `Runner.BlockHost`/`UnblockHost`; elevasi Windows dan prompt interaktif di `internal/cli/entry_windows.go`, `internal/cli/interactive.go`, `internal/cli/entry_other.go`.
 - **Aturan warna:** jangan memakai nilai hex langsung di kode tampilan; gunakan token semantik di atas. Jangan menambah warna atau emoji tanpa memperbarui DESIGN.md dan menjalankan ulang `contrast_check.py`.
 - **Output polos:** deteksi TTY memakai `os.File.Stat` (`ModeCharDevice`); jalur non-TTY tidak boleh menulis byte escape. `x/term` tidak ditambahkan.
-- **Elevasi Windows:** `ShellExecuteExW` dipanggil lewat lazy proc `shell32.dll` (`x/sys/windows`, tanpa dependensi baru) dengan verb `runas`; argumen di-escape `windows.EscapeArg`; tanpa shell. `help`/`version` dan pemanggilan non-TTY tanpa argumen melewati elevasi.
+- **Elevasi Windows:** `ShellExecuteExW` dipanggil lewat lazy proc `shell32.dll` (`x/sys/windows`, tanpa dependensi baru) dengan verb `runas`; argumen di-escape `windows.EscapeArg`; tanpa shell. `help`/`version`/`about` dan pemanggilan non-TTY tanpa argumen melewati elevasi.
+- **Metadata build & rilis:** `Version`, `Author`, dan `License` ada di `internal/cli/cli.go`; build mengisi `Version`/`Author` lewat `-ldflags -X`; workflow `.github/workflows/release.yml` terpicu tag `v*`, mengambil versi dari tag tanpa awalan `v` dan author dari variabel repository `AUTHOR` (fallback `zen-wistaria`), lalu menerbitkan GitHub Release dengan tiga binary target dan `SHA256SUMS`. Lisensi proyek MIT di `LICENSE`.
 - **Pratinjau:** tidak ada `style-preview.html`; pratinjau adalah menjalankan perintah CLI di terminal nyata.
 - **CLI visual QA** (setelah kode tampilan berubah):
   - [ ] Jalankan semua perintah di Windows Terminal, `cmd`, PowerShell, dan terminal Linux pada lebar 80 dan 120 kolom; tidak ada alamat IPv6 terpotong atau tabel rusak.
@@ -390,7 +404,7 @@ wgshift> exit
   - [ ] Periksa kontras warna di tema terminal terang dan gelap terhadap laporan §3.
   - [ ] Periksa `reset` interaktif: `n`, Enter, `y`, dan `yes` berperilaku benar; `--yes` tidak menampilkan prompt.
   - [ ] Periksa output `rotate` saat sesi tidak aktif, sukses, dan timeout; tidak ada spinner atau baris tunggu di output pipa.
-  - [ ] Di Windows non-admin: `wgshift.exe status` meminta UAC, jendela elevated menampilkan output lalu `Press Enter to close...`; batalkan UAC -> `error[permission_denied]` exit 1; `wgshift.exe help`/`version` tanpa UAC.
-  - [ ] Double-click `wgshift.exe`: UAC lalu prompt `wgshift> `; uji `help`, `status`, error perintah, `reset` (y/n), `start` + `stop`, `exit`.
+  - [ ] Di Windows non-admin: `wgshift.exe status` meminta UAC, jendela elevated menampilkan output lalu `Press Enter to close...`; batalkan UAC -> `error[permission_denied]` exit 1; `wgshift.exe help`/`version`/`about` tanpa UAC.
+  - [ ] Double-click `wgshift.exe`: UAC lalu prompt `wgshift> `; uji `help`, `about`, `status`, error perintah, `reset` (y/n), `start` + `stop`, `exit`.
 - **UI-1 (top loading bar), UI-2 (dialog konfirmasi peramban), dan Select/Combobox:** tidak berlaku untuk CLI native; navigasi halaman dan elemen peramban tidak ada di produk ini.
 

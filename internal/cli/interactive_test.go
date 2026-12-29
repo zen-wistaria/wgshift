@@ -31,6 +31,7 @@ func TestCommandNeedsElevation_FR014(t *testing.T) {
 		{[]string{"config", "route", "add"}, true},
 		{[]string{"config", "block", "list"}, true},
 		{[]string{"version"}, false},
+		{[]string{"about"}, false},
 		{[]string{"help"}, false},
 		{[]string{"-h"}, false},
 		{[]string{"bogus"}, false},

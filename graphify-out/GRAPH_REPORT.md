@@ -1,17 +1,17 @@
 # Graph Report - wg-out-change  (2026-12-29)
 
 ## Corpus Check
-- 79 files · ~78,732 words
+- 84 files · ~82,560 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 911 nodes · 3836 edges · 31 communities (22 shown, 9 thin omitted)
-- Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 818 edges (avg confidence: 0.85)
+- 938 nodes · 3913 edges · 32 communities (22 shown, 10 thin omitted)
+- Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 838 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3f787d0b`
+- Built from commit: `646757f7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -38,7 +38,7 @@
 - Error
 - time.Time
 - Error
-- net/netip.Prefix
+- context.Context
 - NetshRunner
 - .BlockHost
 - state/control.go
@@ -46,6 +46,7 @@
 - RunSession
 - wgshift
 - Error
+- shellExecuteInfo
 - Error
 
 ## God Nodes (most connected - your core abstractions)
@@ -56,21 +57,21 @@
 5. `invokeWithOpts()` - 39 edges
 6. `ConfigPath()` - 34 edges
 7. `fixture` - 30 edges
-8. `Load()` - 29 edges
-9. `saveConfig()` - 29 edges
-10. `baseConfig()` - 27 edges
+8. `saveConfig()` - 30 edges
+9. `Load()` - 29 edges
+10. `baseConfig()` - 28 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Migrasi dari Skema Lama` --references--> `RunSession`  [INFERRED]
   README.md → internal/state/session.go
 - `Path data (Linux /var/lib, Windows ProgramData, flag --data-dir)` --semantically_similar_to--> `Direktori data (/var/lib, %ProgramData%, --data-dir)`  [INFERRED] [semantically similar]
   AGENTS.md → docs/product/PRD.md
-- `main()` --calls--> `Run()`  [EXTRACTED]
-  cmd/wgshift/main.go → internal/cli/cli.go
 - `Aturan Output CLI (gaya terminal, warna token, status berlabel)` --conceptually_related_to--> `Aturan mode warna (TTY, NO_COLOR, TERM bukan dumb)`  [INFERRED]
   AGENTS.md → docs/product/DESIGN.md
 - `Aturan Output CLI (gaya terminal, warna token, status berlabel)` --conceptually_related_to--> `Prompt konfirmasi reset [y/N]`  [INFERRED]
   AGENTS.md → docs/product/DESIGN.md
+- `T-000 Agent setup (Graphify, karpathy-guidelines)` --references--> `Graphify (graf pengetahuan repo)`  [EXTRACTED]
+  docs/product/TASKS.md → AGENTS.md
 
 ## Import Cycles
 - None detected.
@@ -80,7 +81,7 @@
 - **Alur setup config, run, dan rotasi sesi** — docs_product_prd_fr_001, docs_product_prd_fr_002, docs_product_prd_fr_004, docs_product_prd_fr_007, docs_product_prd_fr_008 [EXTRACTED 1.00]
 - **Sistem gaya output terminal, blok error, dan QA visual** — docs_product_design_style_terminal, docs_product_design_color_rules, docs_product_design_error_block, agents_cli_output_rules, docs_product_design_cli_visual_qa [INFERRED 0.85]
 
-## Communities (31 total, 9 thin omitted)
+## Communities (32 total, 10 thin omitted)
 
 ### Community 0 - "Agent Guide & Conventions"
 Cohesion: 0.12
@@ -107,28 +108,28 @@ Cohesion: 0.29
 Nodes (7): API-08 status, FR-009 Status sesi dan pool, FR-011 Rekonsiliasi sesi basi, NFR-003 Pemulihan sesi basi, R-5 Proses mati mendadak meninggalkan state tidak sinkron, Rekonsiliasi sesi basi, S-04 Status
 
 ### Community 10 - "Fake"
-Cohesion: 0.11
-Nodes (5): tokenStub, TestFakeRunner_BlockHost_FR012(), New(), New(), Fake
+Cohesion: 0.10
+Nodes (6): tokenStub, alreadyAbsent(), TestFakeRunner_BlockHost_FR012(), New(), New(), Fake
 
 ### Community 11 - "daemon_test.go"
-Cohesion: 0.13
-Nodes (6): openCodeStats, openCodeTokens, tokenResult, openCodeTokenUsage(), parseOpenCodeTokenUsage(), TestParseOpenCodeTokenUsage_FR013()
+Cohesion: 0.12
+Nodes (9): main(), openCodeStats, openCodeTokens, tokenResult, Run(), TestDispatchVersionAndHelp(), openCodeTokenUsage(), parseOpenCodeTokenUsage() (+1 more)
 
 ### Community 12 - "newFixture"
 Cohesion: 0.10
 Nodes (74): controlClaimPath(), TestControl_FR008_MalformedOversizedRejected(), TestControl_FR008_PoolExhaustedResponse(), TestControl_FR008_RotateInProgressRejected(), TestControl_FR008_RotateRepeated(), TestControl_FR008_ShuttingDownAndCleanup(), waitTestGone(), waitTestResponse() (+66 more)
 
 ### Community 13 - "testing.T"
-Cohesion: 0.07
-Nodes (99): TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor() (+91 more)
+Cohesion: 0.06
+Nodes (106): TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor() (+98 more)
 
 ### Community 14 - "cli/config.go"
-Cohesion: 0.07
-Nodes (82): commandContext, EventField, Level, runOptions, Style, SummaryRow, TableColumn, Token (+74 more)
+Cohesion: 0.05
+Nodes (91): commandContext, EventField, Level, runOptions, Style, SummaryRow, TableColumn, Token (+83 more)
 
 ### Community 15 - "Route"
-Cohesion: 0.15
-Nodes (13): routeFromOwned(), interfaceLUID(), netshRouteArgs(), routeExists(), TestNetshRouteArgs_T006(), routeArgs(), TestGatewayInjectionPayloads_NFR005(), TestRouteArgs_T005() (+5 more)
+Cohesion: 0.17
+Nodes (12): interfaceLUID(), netshRouteArgs(), routeExists(), TestNetshRouteArgs_T006(), routeArgs(), TestGatewayInjectionPayloads_NFR005(), TestRouteArgs_T005(), validateRoute() (+4 more)
 
 ### Community 16 - "config/config_test.go"
 Cohesion: 0.07
@@ -146,13 +147,13 @@ Nodes (14): Block hosts IPv4, Build, Format Output dan Kode Keluar, Linux, Menja
 Cohesion: 0.07
 Nodes (16): EmitFunc, fakeClock, fakeTimer, Field, fixture, Level, Options, recordedEvent (+8 more)
 
-### Community 22 - "net/netip.Prefix"
-Cohesion: 0.17
-Nodes (9): ctxSpyRunner, legacySubnetAddress(), netshAddrArgs(), TestNetshAddrArgs_T006(), addrArgs(), TestAddrArgs_T005(), TestValidInterfaceName_NFR005(), validateAddress() (+1 more)
+### Community 22 - "context.Context"
+Cohesion: 0.13
+Nodes (15): ctxSpyRunner, routeExists(), runIP(), TestIPRunner_DeleteAbsentMapsNotExist_T005(), netshAddrArgs(), TestNetshAddrArgs_T006(), addrArgs(), addressExists() (+7 more)
 
 ### Community 23 - "NetshRunner"
-Cohesion: 0.14
-Nodes (18): routeExists(), runIP(), TestIPRunner_DeleteAbsentMapsNotExist_T005(), runNetsh(), TestNetshRunner_DeleteAbsentMapsNotExist_T006(), TestNetshRunner_ErrorWrapping_T006(), TestNetshRunner_ExecArgs_T006(), TestNetshRunner_RejectsUnsafeInputBeforeExec_T006() (+10 more)
+Cohesion: 0.22
+Nodes (11): runNetsh(), TestNetshRunner_DeleteAbsentMapsNotExist_T006(), TestNetshRunner_ErrorWrapping_T006(), TestNetshRunner_ExecArgs_T006(), TestNetshRunner_RejectsUnsafeInputBeforeExec_T006(), commandError(), loopbackInterface(), requireInterface() (+3 more)
 
 ### Community 24 - ".BlockHost"
 Cohesion: 0.22
@@ -163,23 +164,23 @@ Cohesion: 0.09
 Nodes (25): readRotateResponse(), rotateErrorResponse(), rotateOKResponse(), validTimestamp(), writeControlResponseRetry(), errf(), writeFileAtomic(), writeJSONAtomic() (+17 more)
 
 ### Community 26 - "Daemon"
-Cohesion: 0.15
-Nodes (4): controlResult, Daemon, alreadyAbsent(), DeleteRunSession()
+Cohesion: 0.20
+Nodes (3): controlResult, Daemon, legacySubnetAddress()
 
 ### Community 27 - "RunSession"
-Cohesion: 0.15
-Nodes (13): validInterfaceName(), cloneRunSession(), ownedRouteFromConfig(), runnerRouteFromOwned(), SaveRunSession(), TestSession_Delete(), validRotationReason(), validSessionState() (+5 more)
+Cohesion: 0.13
+Nodes (13): validInterfaceName(), cloneRunSession(), ownedRouteFromConfig(), runnerRouteFromOwned(), DeleteRunSession(), SaveRunSession(), TestSession_Delete(), validRotationReason() (+5 more)
 
 ## Knowledge Gaps
 - **45 isolated node(s):** `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)`, `Struktur Proyek (cmd, internal/cli, config, pool, state, runner, daemon)`, `Pinned Stack (Go 1.27.5, netip, JSON, os/exec, flock, x/sys)` (+40 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 114 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 115 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **10 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Daemon` connect `Daemon` to `Fake`, `daemon_test.go`, `newFixture`, `Route`, `config/config_test.go`, `time.Time`, `net/netip.Prefix`, `NetshRunner`, `state/control.go`, `RunSession`?**
-  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+- **Why does `Daemon` connect `Daemon` to `Fake`, `daemon_test.go`, `newFixture`, `Route`, `config/config_test.go`, `time.Time`, `context.Context`, `state/control.go`, `RunSession`?**
+  _High betweenness centrality (0.047) - this node is a cross-community bridge._
 - **Are the 27 inferred relationships involving `newFixture()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
   _`newFixture()` has 27 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)` to the rest of the system?**

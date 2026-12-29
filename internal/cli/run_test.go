@@ -188,7 +188,7 @@ func TestRun_InterfaceMissingAndPrivilege(t *testing.T) {
 
 func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 	dir := t.TempDir()
-	cfg := baseConfig(config.RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::1", Metric: 100})
+	cfg := baseConfig(config.RouteConfig{Dst: "::/0", Via: "fe80::1", Metric: 100})
 	saveConfig(t, dir, cfg)
 	fake := &runner.Fake{}
 	privilegeChecked := false
@@ -269,7 +269,7 @@ func TestRun_SuccessWithFakeEventsAndCleanStop(t *testing.T) {
 
 func TestRun_DaemonErrorMapped(t *testing.T) {
 	dir := t.TempDir()
-	saveConfig(t, dir, baseConfig(config.RouteConfig{Dst: "::/0", Dev: "wg0"}))
+	saveConfig(t, dir, baseConfig(config.RouteConfig{Dst: "::/0"}))
 	fake := &runner.Fake{AddRouteErr: errors.New("route sudah ada")}
 	res := invokeWithOpts([]string{"run", "--data-dir", dir}, runOptions{
 		isAdmin: func() bool { return true },

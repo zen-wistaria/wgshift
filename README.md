@@ -70,7 +70,7 @@ sudo wgshift config set \
   --interface wg0 \
   --interval 10m
 
-sudo wgshift config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
+sudo wgshift config route add --dst ::/0 --via fe80::1 --metric 100
 sudo wgshift config route list
 sudo wgshift config show
 ```
@@ -81,10 +81,17 @@ Jalankan PowerShell/cmd sebagai Administrator:
 
 ```powershell
 wgshift.exe config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m
-wgshift.exe config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100
+wgshift.exe config route add --dst ::/0 --via fe80::1 --metric 100
 wgshift.exe config route list
 wgshift.exe config show
 ```
+
+Route tidak menyimpan `--dev`: semua route memakai interface dari profil
+(`config set --interface`), sehingga `config route add` dan `config route
+remove` cukup memakai `--dst` (plus `--via`/`--metric` saat menambah). Config
+harus sudah ada dan punya interface sebelum route bisa ditambahkan. Mengubah
+`--interface` otomatis membuat `config route list`, `status`, dan `run`
+berikutnya memakai interface baru untuk semua route.
 
 Catatan: dukungan alamat `/62` di Loopback Pseudo-Interface Windows masih
 menunggu hasil spike Q-1 di PRD; `/64` adalah default yang disarankan sampai
@@ -157,10 +164,12 @@ keluar akan memakai alamat lain meski alamat loopback sudah terpasang.
 
 Skema config sekarang hanya memakai `prefix` (blok pool utama) dan
 `loopback_prefix_len`; field lama `pool_prefix_len` dan flag `--pool-prefix`
-tidak lagi dipakai dan tidak dimigrasikan otomatis. Bila `config.json` masih
-berisi skema lama: hentikan `run`, jalankan `wgshift reset --yes`, lalu jalankan
-ulang `config set` dengan prefix utama yang baru (blok pool sebelumnya, mis.
-`/60`) dan `--loopback-prefix 64`.
+tidak lagi dipakai dan tidak dimigrasikan otomatis. Route juga tidak lagi
+menyimpan field `dev`; nilai lama diabaikan saat load dan hilang saat config
+ditulis ulang. Bila `config.json` masih berisi skema pool lama: hentikan `run`,
+jalankan `wgshift reset --yes`, lalu jalankan ulang `config set` dengan prefix
+utama yang baru (blok pool sebelumnya, mis. `/60`) dan `--loopback-prefix 64`.
+Perintah route tidak perlu diubah karena tidak memakai `--dev` lagi.
 
 ## Format Output dan Kode Keluar
 

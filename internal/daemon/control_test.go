@@ -52,7 +52,7 @@ func waitTestGone(t *testing.T, path string) {
 // FR-008 AC1: rotate control request succeeds repeatedly and leaves no
 // request/response files after the client cleans up.
 func TestControl_FR008_RotateRepeated(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
 	h.start()
@@ -105,7 +105,7 @@ func TestControl_FR008_RotateRepeated(t *testing.T) {
 // FR-008 AC3 / E-05: pool exhaustion response carries error_code and keeps
 // the active address; session stays running.
 func TestControl_FR008_PoolExhaustedResponse(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	f.saveState(f.p.Size()-1, "")
 	h := newServeHarness(t, f)
@@ -131,7 +131,7 @@ func TestControl_FR008_PoolExhaustedResponse(t *testing.T) {
 // E-05: malformed and oversized requests are rejected and removed without
 // crashing the session; a later valid request still succeeds.
 func TestControl_FR008_MalformedOversizedRejected(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
 	h.start()
@@ -178,7 +178,7 @@ func TestControl_FR008_MalformedOversizedRejected(t *testing.T) {
 // FR-008 AC4: a second request while one rotate is in progress is rejected
 // with rotate_in_progress; the first request still completes.
 func TestControl_FR008_RotateInProgressRejected(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
 	h.start()
@@ -227,7 +227,7 @@ func TestControl_FR008_RotateInProgressRejected(t *testing.T) {
 // FR-008: shutting_down error is produced for a pending request during stop
 // and clean shutdown removes any request/response files.
 func TestControl_FR008_ShuttingDownAndCleanup(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
 	h.opts.ControlPollInterval = time.Hour

@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.4 |
+| Versi | 0.5 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -136,12 +136,14 @@ Ketika operator menjalankan `wgshift config set` dengan prefix routed utama (blo
 - Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState · Catatan: `config set` pertama wajib mengisi semua field; pemanggilan berikutnya boleh parsial. Validasi: prefix routed harus unicast dan kanonik, `prefix_len < loopback_prefix_len ≤ 128`, dan `loopback_prefix_len - prefix_len ≤ 32`. Ukuran pool adalah `2^(loopback_prefix_len - prefix_len)` subnet, mis. `/60` dengan loopback `/64` menghasilkan 16 subnet.
 
 **FR-002 — Pengelolaan route persisten** · Must · Fase 0
-Ketika operator menambah, melihat, atau menghapus route pada profil, sistem harus memvalidasi tujuan, interface, gateway, dan metric lalu menyimpan perubahan secara atomik bersama config.
-- AC1 Diberikan config valid, ketika operator menjalankan `config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`, maka route muncul di `config route list` dan tersimpan di `config.json`.
+Ketika operator menambah, melihat, atau menghapus route pada profil, sistem harus memvalidasi tujuan, gateway, dan metric lalu menyimpan perubahan secara atomik bersama config. Route selalu memakai interface dari profil (`E-01.interface`); `config route add` dan `config route remove` tidak menerima `--dev`.
+- AC1 Diberikan config valid dengan interface `wg0`, ketika operator menjalankan `config route add --dst ::/0 --via fe80::1 --metric 100`, maka route muncul di `config route list` dengan dev `wg0` dan tersimpan di `config.json` tanpa field `dev`.
 - AC2 Diberikan `--dst 2001:db8::/129` atau `--via 192.0.2.1`, ketika `config route add` dijalankan, maka sistem menolak dengan `error[invalid_route]`, exit code 2, dan config tidak berubah.
-- AC3 Diberikan route `(::/0, wg0)` sudah ada, ketika route yang sama ditambahkan lagi, maka sistem menolak dengan `error[route_exists]`; ketika `config route remove --dst 2001:db8:ffff::/48 --dev wg0` dijalankan untuk route yang tidak ada, maka sistem keluar dengan `error[route_not_found]` dan exit code 1.
+- AC3 Diberikan route `::/0` sudah ada, ketika route yang sama ditambahkan lagi, maka sistem menolak dengan `error[route_exists]`; ketika `config route remove --dst 2001:db8:ffff::/48` dijalankan untuk route yang tidak ada, maka sistem keluar dengan `error[route_not_found]` dan exit code 1.
 - AC4 Diberikan profil berisi 64 route, ketika operator menambah route ke-65, maka sistem menolak dengan `error[route_limit]` dan tidak ada perubahan parsial.
-- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig · Catatan: identitas route adalah pasangan `(dst, dev)`; `via` dan `metric` opsional; `metric` 1–9999; nama interface divalidasi terhadap daftar interface OS saat `run`, bukan saat `config route add`.
+- AC5 Diberikan config belum ada, ketika `config route add` dijalankan, maka sistem menolak dengan `error[config_missing]` dan hint `config set` yang menyertakan `--interface`; route tidak bisa ditambahkan sebelum interface di-set.
+- AC6 Diberikan config dengan route dan interface `wg0`, ketika operator mengubah `--interface wg1`, maka `config route list`, `status`, dan `run` berikutnya memakai dev `wg1` untuk semua route; route yang sedang aktif di sesi lama tetap dibersihkan dari dev yang tercatat di `RunSession`.
+- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig · Catatan: identitas route adalah `dst`; `via` dan `metric` opsional; `metric` 1–9999; dev tidak disimpan di E-02 dan selalu mengikuti `E-01.interface`; nama interface divalidasi terhadap daftar interface OS saat `run`.
 
 **FR-003 — Alokasi alamat IPv6 dan penandaan terpakai** · Must · Fase 0
 Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool berindeks terendah yang belum ditandai terpakai, membentuk alamat `subnet::1` dengan prefix length loopback, dan menandai subnet terpakai hanya setelah alamat berhasil terpasang di loopback.
@@ -249,9 +251,9 @@ Semua file berada di direktori data sistem: Linux `/var/lib/wgshift` untuk confi
 | version | integer | ya | `1` | tidak | versi skema |
 | prefix | string | ya | CIDR IPv6 kanonik, unicast; prefix routed sekaligus blok pool, panjang `prefix_len` | tidak | contoh `2001:db8:abcd:1200::/60` |
 | loopback_prefix_len | integer | ya | `prefix_len < nilai ≤ 128`; `nilai - prefix_len ≤ 32` | tidak | contoh `64` atau `62`; ukuran pool `2^(loopback_prefix_len - prefix_len)` |
-| interface | string | ya | 1–255 karakter, tanpa karakter kontrol; harus ada di OS saat `run` | tidak | nama interface WireGuard, mis. `wg0` |
+| interface | string | ya | 1–255 karakter, tanpa karakter kontrol; harus ada di OS saat `run` | tidak | nama interface WireGuard, mis. `wg0`; berlaku untuk semua E-02 |
 | interval_seconds | integer | ya | `0` atau `≥ 1` | tidak | `0` = rotasi otomatis nonaktif |
-| routes | array E-02 | ya | 0–64 elemen; unik per `(dst, dev)` | tidak | |
+| routes | array E-02 | ya | 0–64 elemen; unik per `dst` | tidak | |
 | updated_at | string | ya | RFC 3339 UTC | tidak | |
 
 Index: tidak berlaku (file JSON tunggal). Soft delete: tidak. Retensi: sampai diubah operator. Rahasia: tidak ada.
@@ -259,12 +261,11 @@ Index: tidak berlaku (file JSON tunggal). Soft delete: tidak. Retensi: sampai di
 ### E-02 RouteConfig
 | Field | Type | Required | Constraints / default | PII | Notes |
 |---|---|---|---|---|---|
-| dst | string | ya | CIDR IPv6 kanonik | tidak | contoh `::/0` atau `2001:db8:ffff::/48` |
-| dev | string | ya | sama dengan aturan interface | tidak | interface tujuan |
+| dst | string | ya | CIDR IPv6 kanonik | tidak | contoh `::/0` atau `2001:db8:ffff::/48`; identitas route |
 | via | string | tidak | alamat IPv6 unicast valid | tidak | gateway opsional; boleh link-local |
 | metric | integer | tidak | 1–9999 | tidak | kosong = default OS |
 
-Soft delete: tidak; penghapusan dilakukan lewat `config route remove` dengan identitas `(dst, dev)`. Retensi: mengikuti E-01.
+Dev route tidak disimpan; saat dipakai, dev selalu `E-01.interface`. Soft delete: tidak; penghapusan dilakukan lewat `config route remove` dengan identitas `dst`. Retensi: mengikuti E-01.
 
 ### E-03 PoolState
 | Field | Type | Required | Constraints / default | PII | Notes |
@@ -284,7 +285,7 @@ Aturan: jika `config_fingerprint` tidak cocok dengan config saat ini dan `next_i
 | started_at | string | ya | RFC 3339 UTC | tidak | |
 | state | enum | ya | `starting`, `running`, `stopping`, `cleanup_failed` | tidak | |
 | active_address | string | tidak | CIDR IPv6, atau null | tidak | alamat yang dipasang atau akan dipasang |
-| owned_routes | array E-02 | ya | 0–64 route yang ditambahkan sesi | tidak | ditulis sebelum perintah tambah dijalankan |
+| owned_routes | array route runtime | ya | 0–64 route yang ditambahkan sesi (field E-02 + `dev`) | tidak | `dev` = `E-01.interface` saat route ditambahkan; ditulis sebelum perintah tambah dijalankan dan dipakai untuk cleanup |
 | last_rotation_at | string | tidak | RFC 3339 UTC | tidak | |
 | last_rotation_reason | enum | tidak | `startup`, `auto`, `manual` | tidak | |
 | last_error | string | tidak | kode error terakhir | tidak | |
@@ -312,8 +313,8 @@ Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berb
 |---|---|---|---|---|---|---|---|
 | API-01 | `config set` | Membuat atau mengubah profil | P-1 | flag `--prefix`, `--loopback-prefix`, `--interface`, `--interval` (wajib semua saat pertama) | ringkasan config, exit 0 | `invalid_config`, `pool_in_use`, `permission_denied` | FR-001, FR-006 |
 | API-02 | `config show` | Menampilkan profil tersimpan | P-1 | tidak ada | tabel config, exit 0 | `config_missing`, `permission_denied` | FR-001 |
-| API-03 | `config route add` | Menambah route persisten | P-1 | `--dst`, `--dev`, `--via` opsional, `--metric` opsional | ringkasan route, exit 0 | `invalid_route`, `route_exists`, `route_limit`, `permission_denied` | FR-002, FR-006 |
-| API-04 | `config route remove` | Menghapus route persisten | P-1 | `--dst`, `--dev` | konfirmasi, exit 0 | `route_not_found`, `permission_denied` | FR-002, FR-006 |
+| API-03 | `config route add` | Menambah route persisten | P-1 | `--dst`, `--via` opsional, `--metric` opsional; dev dari `E-01.interface` | ringkasan route, exit 0 | `config_missing`, `invalid_route`, `route_exists`, `route_limit`, `permission_denied` | FR-002, FR-006 |
+| API-04 | `config route remove` | Menghapus route persisten | P-1 | `--dst` | konfirmasi, exit 0 | `route_not_found`, `permission_denied` | FR-002, FR-006 |
 | API-05 | `config route list` | Menampilkan daftar route | P-1 | tidak ada | tabel route, exit 0 | `permission_denied` | FR-002 |
 | API-06 | `run` | Menjalankan sesi foreground | P-1 | tidak ada; berhenti dengan Ctrl+C atau SIGTERM | log event sampai shutdown, exit 0 | `config_missing`, `permission_denied`, `run_active`, `state_mismatch`, `route_add_failed`, `addr_add_failed`, `cleanup_failed` | FR-003, FR-004, FR-005, FR-006, FR-007, FR-011 |
 | API-07 | `rotate` | Meminta rotasi manual ke sesi aktif | P-1 | tidak ada | alamat baru, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `timeout` | FR-006, FR-008 |
@@ -468,7 +469,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 ## 17. Rilis, Migrasi & Operasi
 
 - **Rilis:** Fase 0 dibangun dan diuji di Windows + Linux sampai gate spike lulus; Fase 1 diuji di mesin operator selama 7 hari sebelum dianggap stabil. Tidak ada feature flag; binary baru menggantikan binary lama.
-- **Migrasi data:** skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file. Perubahan skema 0.4 menghapus `pool_prefix_len`/`--pool-prefix`: config lama tidak dimigrasikan otomatis; operator harus menghentikan `run`, menjalankan `reset --yes` untuk menyelaraskan state/fingerprint, lalu `config set` ulang dengan `--prefix` sebagai blok pool utama (mis. `/60`) dan `--loopback-prefix` (mis. `64`).
+- **Migrasi data:** skema file memakai field `version`; jika versi tidak dikenal, perintah gagal dengan pesan yang meminta upgrade, bukan menimpa file. Perubahan skema 0.4 menghapus `pool_prefix_len`/`--pool-prefix`: config lama tidak dimigrasikan otomatis; operator harus menghentikan `run`, menjalankan `reset --yes` untuk menyelaraskan state/fingerprint, lalu `config set` ulang dengan `--prefix` sebagai blok pool utama (mis. `/60`) dan `--loopback-prefix` (mis. `64`). Perubahan skema 0.5 menghapus field `dev` pada route dan flag `--dev`: field lama diabaikan saat load dan hilang saat config ditulis ulang; operasi route cukup memakai `--dst`.
 - **Pelatihan / onboarding:** README berisi urutan `config set` → `config route add` → `run` → `rotate` → `reset`, contoh untuk Windows (`wg0` diganti nama interface WireGuard sebenarnya) dan Linux, serta cara menjalankan sebagai admin/root.
 - **Dukungan:** operator adalah pemilik mesin; tidak ada on-call. Log stdout dan kode error menjadi bahan diagnosis.
 - **Rollback:** hentikan `run` (Ctrl+C) agar alamat dan route dilepas; hapus binary dan direktori data bila ingin bersih total. Konfigurasi WireGuard tidak disentuh aplikasi.
@@ -547,6 +548,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.2 | Melengkapi daftar kode error dengan `pool_in_use`, `interface_missing`, dan `unknown_command` yang sudah dirujuk di PRD/DESIGN | Agen |
 | 2026-12-29 | 0.3 | Ganti nama produk dan modul menjadi `wgshift`, path data mengikuti nama baru, dan `wgshift` tanpa argumen menampilkan bantuan | Agen |
 | 2026-12-29 | 0.4 | Sederhanakan config menjadi `prefix` (blok pool, mis. `/60`) + `loopback_prefix_len` (mis. `/64`); alamat aktif dipakai ulang setelah stop sampai `rotate`/`reset`; rotasi berurutan per subnet loopback; output CLI berbahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok error; tambah prasyarat verifikasi egress/NAT66 | Agen |
+| 2026-12-29 | 0.5 | Route memakai interface tunggal dari config (`config route add/remove` tanpa `--dev`); route tidak menyimpan dev dan otomatis mengikuti perubahan `--interface`; route add mensyaratkan config/interface sudah ada | Agen |
 
 
 

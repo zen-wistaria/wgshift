@@ -12,7 +12,7 @@ import (
 // FR-007 AC1: interval 5s, session 12s -> auto rotations at 5s and 10s,
 // active address index 2.
 func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	cfg.IntervalSeconds = 5
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
@@ -67,7 +67,7 @@ func TestRun_AutoRotate_IntervalRotatesOnSchedule(t *testing.T) {
 
 // FR-007 AC2: interval 0 disables auto rotation; manual rotate still works.
 func TestRun_AutoRotate_ZeroIntervalDisabled(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
 	h.start()
@@ -96,7 +96,7 @@ func TestRun_AutoRotate_ZeroIntervalDisabled(t *testing.T) {
 
 // FR-007 AC3: interval 10s, manual rotation succeeds at 4s -> next auto at 14s.
 func TestRun_AutoRotate_ManualSuccessResetsTimer(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	cfg.IntervalSeconds = 10
 	f := newFixture(t, cfg)
 	h := newServeHarness(t, f)
@@ -140,7 +140,7 @@ func TestRun_AutoRotate_ManualSuccessResetsTimer(t *testing.T) {
 // FR-007 AC4: auto rotation with exhausted pool logs rotation_failed with
 // pool_exhausted, keeps address/session running, and preserves the interval.
 func TestRun_AutoRotate_PoolExhaustedKeepsRunning(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	cfg.IntervalSeconds = 5
 	f := newFixture(t, cfg)
 	f.saveState(f.p.Size()-1, "")

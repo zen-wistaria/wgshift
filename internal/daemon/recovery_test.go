@@ -15,7 +15,7 @@ import (
 // stale session but before PoolState advanced; reconciliation removes the
 // recorded address and the unrecorded index is reused without duplicates.
 func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
 	newAddr := "2001:db8:abcd:1201::1/64"
@@ -75,7 +75,7 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 // but before the session was updated; delete reports fs.ErrNotExist and counts
 // clean, then the same index is reused.
 func TestRecovery_CrashDuringRotationAlreadyAbsent(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
 	f.saveState(0, "")
@@ -107,7 +107,7 @@ func TestRecovery_CrashDuringRotationAlreadyAbsent(t *testing.T) {
 // FR-011 AC3: without a stale session, reconciliation issues no network
 // command and CleanupStale performs no runner calls at all.
 func TestRecovery_NoStaleSessionNoNetworkOps(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	f.fake.Reset()
 	if err := CleanupStale(context.Background(), f.options()); err != nil {
@@ -136,7 +136,7 @@ func TestRecovery_NoStaleSessionNoNetworkOps(t *testing.T) {
 // FR-011 AC4: cleanup failure stops before adding route/address, returns
 // error[cleanup_failed], and leaves the session as cleanup_failed.
 func TestRecovery_CleanupFailureStopsBeforeApply(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
@@ -170,7 +170,7 @@ func TestRecovery_CleanupFailureStopsBeforeApply(t *testing.T) {
 // behind; each cycle reconciles the previous stale session before applying.
 func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 	const cycles = 20
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	cfg.Prefix = "2001:db8:abcd:1200::/60"
 	cfg.LoopbackPrefixLen = 64
 	f := newFixture(t, cfg)
@@ -233,7 +233,7 @@ func TestRecovery_RepeatedCrashCycles(t *testing.T) {
 // Exported CleanupStale: successful cleanup leaves PoolState untouched, and a
 // held lock yields error[run_active] without touching the session.
 func TestRecovery_CleanupStaleExported(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}

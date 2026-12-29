@@ -7,7 +7,7 @@
 | Modes | Gelap utama, terang didukung, plus mode polos tanpa warna |
 | Density | compact |
 | Platform & output | CLI native Go (Windows/Linux); tanpa Flutter, iOS, Android, atau Expo; output teks stdout/stderr dengan ANSI opsional |
-| Linked PRD | [PRD.md](PRD.md) v0.4 |
+| Linked PRD | [PRD.md](PRD.md) v0.5 |
 
 ## 1. Tesis Desain
 
@@ -181,12 +181,12 @@ hint                 : stop run then run "wgshift reset"
 - Aturan: tidak ada spinner; output pipa tidak memuat baris tunggu, hanya hasil atau error.
 
 ### Pemilih / Combobox
-- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari flag `--interface` atau `--dev` dan divalidasi terhadap daftar interface OS saat `run`.
+- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari flag `--interface` dan divalidasi terhadap daftar interface OS saat `run`; semua route memakai interface tersebut sehingga `config route add/remove` tidak memakai `--dev`.
 
 ## 10. Spesifikasi Permukaan CLI
 
 ### S-01 Konfigurasi — `config set|show|route add|remove|list`
-- **Tujuan / aksi utama:** operator mengisi profil dan route persisten; `config show` menampilkan nilai tersimpan.
+- **Tujuan / aksi utama:** operator mengisi profil dan route persisten; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` mensyaratkan config sudah ada dengan interface ter-set.
 - **Tata letak:**
 ```
 $ wgshift config show
@@ -206,7 +206,7 @@ DST              DEV   VIA         METRIC  OWNER
 - **Hierarki:** 1) ringkasan config, 2) tabel route, 3) pesan error dan baris `hint:`.
 - **Komponen:** ringkasan status, tabel route, blok error, bantuan flag.
 - **Konten realistis:** prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`.
-- **States:** kosong (`config_missing` + contoh `config set` lengkap) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`) · no-permission (`permission_denied`) · domain (config valid, 64 route).
+- **States:** kosong (`config_missing` + contoh `config set` lengkap; `config route add` juga menolak sebelum config/interface ada) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`) · no-permission (`permission_denied`) · domain (config valid, 64 route).
 - **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route.
 - **FRs:** FR-001, FR-002, FR-006.
 
@@ -294,7 +294,7 @@ Pool reset: 0/16 used, next_index=0
 - Perintah dan flag: verb-first (`config set`, `config route add`, `reset --yes`).
 - Seluruh output CLI, pesan error, hint, dan teks bantuan memakai bahasa Inggris; dokumen (PRD/DESIGN/TASKS) dan komentar kode tetap Bahasa Indonesia.
 - Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: message` lalu baris `hint` yang titik duanya sejajar dengan titik dua `error[kode]:`, diakhiri satu baris kosong. Contoh: `error[run_active]: a run session is still active` lalu `hint             : stop the run session (Ctrl+C or SIGTERM) then retry this command` dan satu baris kosong.
-- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0 --dev wg0`.
+- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin dalam bahasa Inggris. Contoh untuk route kosong: `No routes yet. Add one: wgshift config route add --dst ::/0` (dev mengikuti interface config).
 - Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
 - Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); seluruh kalimat penjelas juga berbahasa Inggris.
 - Tidak ada tanda seru, emoji, atau bahasa pemasaran.

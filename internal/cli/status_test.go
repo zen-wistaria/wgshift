@@ -47,8 +47,8 @@ func TestStatus_StatesReadOnly(t *testing.T) {
 		routeDst   = "::/0"
 	)
 	owned := state.OwnedRoute{Dst: routeDst, Dev: "wg0", Via: "fe80::1", Metric: 100}
-	cfgRoute := config.RouteConfig{Dst: routeDst, Dev: "wg0", Via: "fe80::1", Metric: 100}
-	cfgRoute2 := config.RouteConfig{Dst: "2001:db8:ff00::/48", Dev: "wg0", Via: "fe80::2", Metric: 200}
+	cfgRoute := config.RouteConfig{Dst: routeDst, Via: "fe80::1", Metric: 100}
+	cfgRoute2 := config.RouteConfig{Dst: "2001:db8:ff00::/48", Via: "fe80::2", Metric: 200}
 	setupConfig := func(t *testing.T, dir string) config.Config {
 		cfg := baseConfig(cfgRoute, cfgRoute2)
 		saveConfig(t, dir, cfg)

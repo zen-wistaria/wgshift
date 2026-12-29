@@ -30,7 +30,7 @@ func (c Config) Validate() error {
 	if len(c.Routes) > MaxRoutes {
 		return errf(CodeInvalidConfig, "maximum %d routes", MaxRoutes)
 	}
-	seen := make(map[[2]string]struct{}, len(c.Routes))
+	seen := make(map[string]struct{}, len(c.Routes))
 	for i, r := range c.Routes {
 		if err := r.Validate(); err != nil {
 			if e, ok := err.(*Error); ok {
@@ -38,11 +38,10 @@ func (c Config) Validate() error {
 			}
 			return err
 		}
-		key := [2]string{r.Dst, r.Dev}
-		if _, dup := seen[key]; dup {
-			return errf(CodeInvalidConfig, "routes[%d] duplicate: %s dev %s", i, r.Dst, r.Dev)
+		if _, dup := seen[r.Dst]; dup {
+			return errf(CodeInvalidConfig, "routes[%d] duplicate: %s", i, r.Dst)
 		}
-		seen[key] = struct{}{}
+		seen[r.Dst] = struct{}{}
 	}
 	return nil
 }
@@ -51,9 +50,6 @@ func (c Config) Validate() error {
 func (r RouteConfig) Validate() error {
 	if !validRouteDestination(r.Dst) {
 		return errf(CodeInvalidRoute, "invalid route dst: %q", r.Dst)
-	}
-	if !validInterfaceName(r.Dev) {
-		return errf(CodeInvalidRoute, "invalid route dev: %q", r.Dev)
 	}
 	if r.Via != "" && !validRouteGateway(r.Via) {
 		return errf(CodeInvalidRoute, "invalid route via: %q", r.Via)

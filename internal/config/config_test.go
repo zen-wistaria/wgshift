@@ -75,7 +75,7 @@ func TestConfigValidate(t *testing.T) {
 		{
 			name: "valid with route",
 			mutate: func(c *Config) {
-				c.Routes = []RouteConfig{{Dst: "::/0", Dev: "wg0", Via: "fe80::1", Metric: 100}}
+				c.Routes = []RouteConfig{{Dst: "::/0", Via: "fe80::1", Metric: 100}}
 			},
 		},
 		{name: "bad version", mutate: func(c *Config) { c.Version = 2 }, wantCode: CodeInvalidConfig},
@@ -100,7 +100,7 @@ func TestConfigValidate(t *testing.T) {
 		{
 			name: "invalid route",
 			mutate: func(c *Config) {
-				c.Routes = []RouteConfig{{Dst: "192.0.2.0/24", Dev: "wg0"}}
+				c.Routes = []RouteConfig{{Dst: "192.0.2.0/24"}}
 			},
 			wantCode: CodeInvalidRoute,
 		},
@@ -108,8 +108,8 @@ func TestConfigValidate(t *testing.T) {
 			name: "duplicate route",
 			mutate: func(c *Config) {
 				c.Routes = []RouteConfig{
-					{Dst: "::/0", Dev: "wg0"},
-					{Dst: "::/0", Dev: "wg0"},
+					{Dst: "::/0"},
+					{Dst: "::/0"},
 				}
 			},
 			wantCode: CodeInvalidConfig,
@@ -119,7 +119,7 @@ func TestConfigValidate(t *testing.T) {
 			mutate: func(c *Config) {
 				c.Routes = make([]RouteConfig, MaxRoutes+1)
 				for i := range c.Routes {
-					c.Routes[i] = RouteConfig{Dst: fmt.Sprintf("2001:db8:%x::/48", i+1), Dev: "wg0"}
+					c.Routes[i] = RouteConfig{Dst: fmt.Sprintf("2001:db8:%x::/48", i+1)}
 				}
 			},
 			wantCode: CodeInvalidConfig,
@@ -149,23 +149,20 @@ func TestRoute_Validation(t *testing.T) {
 		route    RouteConfig
 		wantCode string
 	}{
-		{name: "default route", route: RouteConfig{Dst: "::/0", Dev: "wg0"}},
-		{name: "with link-local via and metric", route: RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::1", Metric: 100}},
-		{name: "with global via", route: RouteConfig{Dst: "2001:db8:ffff::/48", Dev: "wg1", Via: "2001:db8::1", Metric: 9999}},
-		{name: "bad dst prefix len", route: RouteConfig{Dst: "2001:db8::/129", Dev: "wg0"}, wantCode: CodeInvalidRoute},
-		{name: "dst host bits", route: RouteConfig{Dst: "2001:db8::1/48", Dev: "wg0"}, wantCode: CodeInvalidRoute},
-		{name: "dst noncanonical", route: RouteConfig{Dst: "2001:0db8::/48", Dev: "wg0"}, wantCode: CodeInvalidRoute},
-		{name: "dst ipv4", route: RouteConfig{Dst: "192.0.2.0/24", Dev: "wg0"}, wantCode: CodeInvalidRoute},
-		{name: "empty dev", route: RouteConfig{Dst: "::/0", Dev: ""}, wantCode: CodeInvalidRoute},
-		{name: "dev control char", route: RouteConfig{Dst: "::/0", Dev: "wg0\t"}, wantCode: CodeInvalidRoute},
-		{name: "dev too long", route: RouteConfig{Dst: "::/0", Dev: strings.Repeat("d", 256)}, wantCode: CodeInvalidRoute},
-		{name: "via ipv4", route: RouteConfig{Dst: "::/0", Dev: "wg0", Via: "192.0.2.1"}, wantCode: CodeInvalidRoute},
-		{name: "via unspecified", route: RouteConfig{Dst: "::/0", Dev: "wg0", Via: "::"}, wantCode: CodeInvalidRoute},
-		{name: "via multicast", route: RouteConfig{Dst: "::/0", Dev: "wg0", Via: "ff02::1"}, wantCode: CodeInvalidRoute},
-		{name: "via zone", route: RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::1%eth0"}, wantCode: CodeInvalidRoute},
-		{name: "via noncanonical", route: RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::0001"}, wantCode: CodeInvalidRoute},
-		{name: "negative metric", route: RouteConfig{Dst: "::/0", Dev: "wg0", Metric: -1}, wantCode: CodeInvalidRoute},
-		{name: "metric too large", route: RouteConfig{Dst: "::/0", Dev: "wg0", Metric: 10000}, wantCode: CodeInvalidRoute},
+		{name: "default route", route: RouteConfig{Dst: "::/0"}},
+		{name: "with link-local via and metric", route: RouteConfig{Dst: "::/0", Via: "fe80::1", Metric: 100}},
+		{name: "with global via", route: RouteConfig{Dst: "2001:db8:ffff::/48", Via: "2001:db8::1", Metric: 9999}},
+		{name: "bad dst prefix len", route: RouteConfig{Dst: "2001:db8::/129"}, wantCode: CodeInvalidRoute},
+		{name: "dst host bits", route: RouteConfig{Dst: "2001:db8::1/48"}, wantCode: CodeInvalidRoute},
+		{name: "dst noncanonical", route: RouteConfig{Dst: "2001:0db8::/48"}, wantCode: CodeInvalidRoute},
+		{name: "dst ipv4", route: RouteConfig{Dst: "192.0.2.0/24"}, wantCode: CodeInvalidRoute},
+		{name: "via ipv4", route: RouteConfig{Dst: "::/0", Via: "192.0.2.1"}, wantCode: CodeInvalidRoute},
+		{name: "via unspecified", route: RouteConfig{Dst: "::/0", Via: "::"}, wantCode: CodeInvalidRoute},
+		{name: "via multicast", route: RouteConfig{Dst: "::/0", Via: "ff02::1"}, wantCode: CodeInvalidRoute},
+		{name: "via zone", route: RouteConfig{Dst: "::/0", Via: "fe80::1%eth0"}, wantCode: CodeInvalidRoute},
+		{name: "via noncanonical", route: RouteConfig{Dst: "::/0", Via: "fe80::0001"}, wantCode: CodeInvalidRoute},
+		{name: "negative metric", route: RouteConfig{Dst: "::/0", Metric: -1}, wantCode: CodeInvalidRoute},
+		{name: "metric too large", route: RouteConfig{Dst: "::/0", Metric: 10000}, wantCode: CodeInvalidRoute},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -293,7 +290,7 @@ func TestConfigSet_Partial(t *testing.T) {
 	if _, err := Set(configPath, statePath, validInput(), fixedTime()); err != nil {
 		t.Fatalf("initial Set: %v", err)
 	}
-	if _, err := AddRoute(configPath, RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::1", Metric: 100}, fixedTime()); err != nil {
+	if _, err := AddRoute(configPath, RouteConfig{Dst: "::/0", Via: "fe80::1", Metric: 100}, fixedTime()); err != nil {
 		t.Fatalf("AddRoute: %v", err)
 	}
 
@@ -492,7 +489,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 		t.Fatalf("Set: %v", err)
 	}
 
-	route1 := RouteConfig{Dst: "::/0", Dev: "wg0", Via: "fe80::1", Metric: 100}
+	route1 := RouteConfig{Dst: "::/0", Via: "fe80::1", Metric: 100}
 	cfg, err := AddRoute(configPath, route1, laterTime())
 	if err != nil {
 		t.Fatalf("AddRoute: %v", err)
@@ -504,7 +501,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 		t.Errorf("UpdatedAt = %q", cfg.UpdatedAt)
 	}
 
-	route2 := RouteConfig{Dst: "2001:db8:ffff::/48", Dev: "wg1"}
+	route2 := RouteConfig{Dst: "2001:db8:ffff::/48"}
 	if _, err := AddRoute(configPath, route2, laterTime()); err != nil {
 		t.Fatalf("AddRoute 2: %v", err)
 	}
@@ -524,12 +521,12 @@ func TestRoute_AddListRemove(t *testing.T) {
 		t.Errorf("config.json changed after duplicate route rejection")
 	}
 
-	if _, err := AddRoute(configPath, RouteConfig{Dst: "2001:db8::/129", Dev: "wg0"}, laterTime()); ErrorCode(err) != CodeInvalidRoute {
+	if _, err := AddRoute(configPath, RouteConfig{Dst: "2001:db8::/129"}, laterTime()); ErrorCode(err) != CodeInvalidRoute {
 		t.Errorf("invalid AddRoute code = %q, want %q", ErrorCode(err), CodeInvalidRoute)
 	}
 
 	removedAt := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
-	cfg, err = RemoveRoute(configPath, "::/0", "wg0", removedAt)
+	cfg, err = RemoveRoute(configPath, "::/0", removedAt)
 	if err != nil {
 		t.Fatalf("RemoveRoute: %v", err)
 	}
@@ -544,7 +541,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	if _, err := RemoveRoute(configPath, "::/0", "wg0", removedAt); ErrorCode(err) != CodeRouteNotFound {
+	if _, err := RemoveRoute(configPath, "::/0", removedAt); ErrorCode(err) != CodeRouteNotFound {
 		t.Errorf("missing RemoveRoute code = %q, want %q", ErrorCode(err), CodeRouteNotFound)
 	}
 	after, err = os.ReadFile(configPath)
@@ -553,6 +550,9 @@ func TestRoute_AddListRemove(t *testing.T) {
 	}
 	if !bytes.Equal(before, after) {
 		t.Errorf("config.json changed after missing route removal")
+	}
+	if strings.Contains(string(before), `"dev"`) {
+		t.Errorf("config.json still stores route dev: %s", before)
 	}
 
 	loaded, err := Load(configPath)
@@ -567,10 +567,10 @@ func TestRoute_AddListRemove(t *testing.T) {
 func TestRoute_AddRemoveMissingConfig(t *testing.T) {
 	dir := t.TempDir()
 	configPath := ConfigPath(dir)
-	if _, err := AddRoute(configPath, RouteConfig{Dst: "::/0", Dev: "wg0"}, fixedTime()); ErrorCode(err) != CodeConfigMissing {
+	if _, err := AddRoute(configPath, RouteConfig{Dst: "::/0"}, fixedTime()); ErrorCode(err) != CodeConfigMissing {
 		t.Errorf("AddRoute missing config code = %q, want %q", ErrorCode(err), CodeConfigMissing)
 	}
-	if _, err := RemoveRoute(configPath, "::/0", "wg0", fixedTime()); ErrorCode(err) != CodeConfigMissing {
+	if _, err := RemoveRoute(configPath, "::/0", fixedTime()); ErrorCode(err) != CodeConfigMissing {
 		t.Errorf("RemoveRoute missing config code = %q, want %q", ErrorCode(err), CodeConfigMissing)
 	}
 }
@@ -586,7 +586,7 @@ func TestRoute_Limit64(t *testing.T) {
 	cfg.Routes = make([]RouteConfig, 0, MaxRoutes)
 	for i := 1; i <= MaxRoutes; i++ {
 		cfg.Routes = append(cfg.Routes, RouteConfig{
-			Dst: fmt.Sprintf("2001:db8:%x::/48", i), Dev: "wg0",
+			Dst: fmt.Sprintf("2001:db8:%x::/48", i),
 		})
 	}
 	if err := Save(configPath, cfg); err != nil {
@@ -596,7 +596,7 @@ func TestRoute_Limit64(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
-	_, err = AddRoute(configPath, RouteConfig{Dst: "2001:db8:999::/48", Dev: "wg0"}, laterTime())
+	_, err = AddRoute(configPath, RouteConfig{Dst: "2001:db8:999::/48"}, laterTime())
 	if got := ErrorCode(err); got != CodeRouteLimit {
 		t.Fatalf("ErrorCode(%v) = %q, want %q", err, got, CodeRouteLimit)
 	}

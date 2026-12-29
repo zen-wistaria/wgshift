@@ -306,7 +306,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 
 	res := runCLI(t, []string{
 		"config", "route", "add",
-		"--dst", "::/0", "--dev", "wg0", "--via", "fe80::1", "--metric", "100",
+		"--dst", "::/0", "--via", "fe80::1", "--metric", "100",
 		"--data-dir", dir,
 	}, true, cliTime2)
 	if res.code != 0 {
@@ -334,7 +334,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	// Duplicate identity.
 	before := snapshotFile(t, configPath)
 	res = runCLI(t, []string{
-		"config", "route", "add", "--dst", "::/0", "--dev", "wg0",
+		"config", "route", "add", "--dst", "::/0",
 		"--via", "fe80::2", "--data-dir", dir,
 	}, true, cliTime2)
 	if res.code != 1 {
@@ -349,7 +349,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 
 	// Second route without via/metric; list renders "-" and OWNER config.
 	res = runCLI(t, []string{
-		"config", "route", "add", "--dst", "2001:db8:ffff::/48", "--dev", "wg1",
+		"config", "route", "add", "--dst", "2001:db8:ffff::/48",
 		"--data-dir", dir,
 	}, true, cliTime2)
 	if res.code != 0 {
@@ -363,9 +363,24 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("route list exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	if !strings.Contains(res.stdout, "2001:db8:ffff::/48  wg1  -") ||
+	if !strings.Contains(res.stdout, "2001:db8:ffff::/48  wg0  -") ||
 		!strings.Contains(res.stdout, "config\n") {
 		t.Errorf("route list missing second route:\n%s", res.stdout)
+	}
+
+	// Changing the configured interface updates every configured route.
+	res = runCLI(t, []string{
+		"config", "set", "--interface", "wg1", "--data-dir", dir,
+	}, true, cliTime2)
+	if res.code != 0 {
+		t.Fatalf("interface change exit = %d, stderr = %q", res.code, res.stderr)
+	}
+	res = runCLI(t, []string{"config", "route", "list", "--data-dir", dir}, true, cliTime2)
+	if res.code != 0 {
+		t.Fatalf("route list after interface change exit = %d, stderr = %q", res.code, res.stderr)
+	}
+	if strings.Contains(res.stdout, "wg0") || strings.Count(res.stdout, "wg1") != 2 {
+		t.Errorf("route list did not follow interface change:\n%s", res.stdout)
 	}
 
 	// Confirmation table has 2 rows and persisted updated_at.
@@ -373,18 +388,21 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(cfg.Routes) != 2 || cfg.UpdatedAt != "2026-12-29T11:00:00Z" {
+	if len(cfg.Routes) != 2 || cfg.Interface != "wg1" {
 		t.Errorf("cfg after adds = %+v", cfg)
+	}
+	if strings.Contains(string(snapshotFile(t, configPath)), `"dev"`) {
+		t.Errorf("config.json stores route dev: %s", snapshotFile(t, configPath))
 	}
 
 	res = runCLI(t, []string{
-		"config", "route", "remove", "--dst", "::/0", "--dev", "wg0",
+		"config", "route", "remove", "--dst", "::/0",
 		"--data-dir", dir,
 	}, true, cliTime3)
 	if res.code != 0 {
 		t.Fatalf("route remove exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	if res.stdout != "Route removed: ::/0 dev wg0\n" {
+	if res.stdout != "Route removed: ::/0 dev wg1\n" {
 		t.Errorf("route remove stdout = %q", res.stdout)
 	}
 	cfg, err = config.Load(configPath)
@@ -400,7 +418,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 
 	before = snapshotFile(t, configPath)
 	res = runCLI(t, []string{
-		"config", "route", "remove", "--dst", "::/0", "--dev", "wg0",
+		"config", "route", "remove", "--dst", "::/0",
 		"--data-dir", dir,
 	}, true, cliTime3)
 	if res.code != 1 {
@@ -427,17 +445,17 @@ func TestRoute_Validation_CLI(t *testing.T) {
 		name string
 		args []string
 	}{
-		{name: "bad dst len", args: []string{"--dst", "2001:db8::/129", "--dev", "wg0"}},
-		{name: "dst ipv4", args: []string{"--dst", "192.0.2.0/24", "--dev", "wg0"}},
-		{name: "via ipv4", args: []string{"--dst", "::/0", "--dev", "wg0", "--via", "192.0.2.1"}},
-		{name: "via multicast", args: []string{"--dst", "::/0", "--dev", "wg0", "--via", "ff02::1"}},
-		{name: "metric zero", args: []string{"--dst", "::/0", "--dev", "wg0", "--metric", "0"}},
-		{name: "metric too large", args: []string{"--dst", "::/0", "--dev", "wg0", "--metric", "10000"}},
-		{name: "metric not int", args: []string{"--dst", "::/0", "--dev", "wg0", "--metric", "abc"}},
-		{name: "missing dev", args: []string{"--dst", "::/0"}},
-		{name: "missing dst", args: []string{"--dev", "wg0"}},
-		{name: "empty dev", args: []string{"--dst", "::/0", "--dev", ""}},
-		{name: "unknown flag", args: []string{"--dst", "::/0", "--dev", "wg0", "--bogus", "1"}},
+		{name: "bad dst len", args: []string{"--dst", "2001:db8::/129"}},
+		{name: "dst ipv4", args: []string{"--dst", "192.0.2.0/24"}},
+		{name: "via ipv4", args: []string{"--dst", "::/0", "--via", "192.0.2.1"}},
+		{name: "via multicast", args: []string{"--dst", "::/0", "--via", "ff02::1"}},
+		{name: "metric zero", args: []string{"--dst", "::/0", "--metric", "0"}},
+		{name: "metric too large", args: []string{"--dst", "::/0", "--metric", "10000"}},
+		{name: "metric not int", args: []string{"--dst", "::/0", "--metric", "abc"}},
+		{name: "missing dst", args: nil},
+		{name: "empty dst", args: []string{"--dst", ""}},
+		{name: "removed dev flag", args: []string{"--dst", "::/0", "--dev", "wg0"}},
+		{name: "unknown flag", args: []string{"--dst", "::/0", "--bogus", "1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -463,9 +481,10 @@ func TestRoute_Validation_CLI(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"config", "route", "remove", "--dst", "::/0", "--data-dir", dir},
+		{"config", "route", "remove", "--data-dir", dir},
 		{"config", "route", "remove", "--dev", "wg0", "--data-dir", dir},
-		{"config", "route", "remove", "--dst", "::/0", "--dev", "wg0", "extra", "--data-dir", dir},
+		{"config", "route", "remove", "--dst", "::/0", "--dev", "wg0", "--data-dir", dir},
+		{"config", "route", "remove", "--dst", "::/0", "extra", "--data-dir", dir},
 	} {
 		res := runCLI(t, args, true, cliTime2)
 		if res.code != 2 || !strings.Contains(res.stderr, "error[invalid_route]:") {
@@ -487,7 +506,7 @@ func TestRoute_Limit_CLI(t *testing.T) {
 	}
 	for i := 1; i <= config.MaxRoutes; i++ {
 		cfg.Routes = append(cfg.Routes, config.RouteConfig{
-			Dst: fmt.Sprintf("2001:db8:%x::/48", i), Dev: "wg0",
+			Dst: fmt.Sprintf("2001:db8:%x::/48", i),
 		})
 	}
 	if err := config.Save(config.ConfigPath(dir), cfg); err != nil {
@@ -496,7 +515,7 @@ func TestRoute_Limit_CLI(t *testing.T) {
 	before := snapshotFile(t, config.ConfigPath(dir))
 
 	res := runCLI(t, []string{
-		"config", "route", "add", "--dst", "2001:db8:999::/48", "--dev", "wg0",
+		"config", "route", "add", "--dst", "2001:db8:999::/48",
 		"--data-dir", dir,
 	}, true, cliTime2)
 	if res.code != 1 {
@@ -519,11 +538,11 @@ func TestRoute_CLI_ConfigMissing(t *testing.T) {
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") {
 		t.Errorf("route list missing config: code=%d stderr=%q", res.code, res.stderr)
 	}
-	res = runCLI(t, []string{"config", "route", "add", "--dst", "::/0", "--dev", "wg0", "--data-dir", dir}, true, cliTime)
+	res = runCLI(t, []string{"config", "route", "add", "--dst", "::/0", "--data-dir", dir}, true, cliTime)
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") {
 		t.Errorf("route add missing config: code=%d stderr=%q", res.code, res.stderr)
 	}
-	res = runCLI(t, []string{"config", "route", "remove", "--dst", "::/0", "--dev", "wg0", "--data-dir", dir}, true, cliTime)
+	res = runCLI(t, []string{"config", "route", "remove", "--dst", "::/0", "--data-dir", dir}, true, cliTime)
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") {
 		t.Errorf("route remove missing config: code=%d stderr=%q", res.code, res.stderr)
 	}
@@ -545,8 +564,8 @@ func TestPrivilege_NonAdminDenied(t *testing.T) {
 	commands := [][]string{
 		{"config", "set", "--prefix", "2001:db8:abcd:1200::/60", "--loopback-prefix", "64", "--interface", "wg0", "--interval", "10m"},
 		{"config", "show"},
-		{"config", "route", "add", "--dst", "::/0", "--dev", "wg0"},
-		{"config", "route", "remove", "--dst", "::/0", "--dev", "wg0"},
+		{"config", "route", "add", "--dst", "::/0"},
+		{"config", "route", "remove", "--dst", "::/0"},
 		{"config", "route", "list"},
 		{"config", "set", "--bogus", "1"},
 	}

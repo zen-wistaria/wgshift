@@ -259,7 +259,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	}
 
 	for _, rc := range d.cfg.Routes {
-		owned := ownedRouteFromConfig(rc)
+		owned := ownedRouteFromConfig(d.cfg.Interface, rc)
 		if err := d.session.AddOwnedRoute(owned); err != nil {
 			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
 		}

@@ -62,8 +62,8 @@ func testConfig(routes ...config.RouteConfig) config.Config {
 	}
 }
 
-func testRoute(dst, dev string) config.RouteConfig {
-	return config.RouteConfig{Dst: dst, Dev: dev, Via: "fe80::1", Metric: 100}
+func testRoute(dst string) config.RouteConfig {
+	return config.RouteConfig{Dst: dst, Via: "fe80::1", Metric: 100}
 }
 
 func (f *fixture) emit(at time.Time, level Level, event string, fields ...Field) error {
@@ -250,7 +250,7 @@ func ops(calls []runner.Call) []runner.Op {
 
 // FR-004 AC1, FR-003 AC1, FR-004 write-ahead, PRD §15 events.
 func TestRun_StartAndApply(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	wantRoute := runnerRoute("::/0", "wg0", "fe80::1", 100)
 
@@ -346,9 +346,38 @@ func TestRun_StartAndApply(t *testing.T) {
 	f.assertLockFree()
 }
 
+// FR-002/FR-004: routes follow Config.Interface at run time.
+func TestRun_RouteFollowsConfigInterface(t *testing.T) {
+	cfg := testConfig(testRoute("::/0"))
+	cfg.Interface = "wg1"
+	f := newFixture(t, cfg)
+	d := f.newDaemon()
+	if err := d.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	var route runner.Route
+	found := false
+	for _, call := range f.fake.Calls() {
+		if call.Op == runner.OpAddRoute {
+			route = call.Route
+			found = true
+		}
+	}
+	if !found || route.Dev != "wg1" {
+		t.Fatalf("AddRoute = %+v (found %v), want dev wg1", route, found)
+	}
+	sess := f.loadSession()
+	if len(sess.OwnedRoutes) != 1 || sess.OwnedRoutes[0].Dev != "wg1" {
+		t.Fatalf("session owned_routes = %+v, want dev wg1", sess.OwnedRoutes)
+	}
+	if err := d.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+}
+
 // FR-004 AC3: a second session is rejected with run_active before any OS call.
 func TestRun_RejectsSecondSession(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	d1 := f.newDaemon()
 	if err := d1.Start(context.Background()); err != nil {
@@ -374,7 +403,7 @@ func TestRun_RejectsSecondSession(t *testing.T) {
 }
 
 func TestRun_InterfaceMissing(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	cfg.Interface = "wg9"
 	f := newFixture(t, cfg)
 	f.fake.Interfaces = map[string]bool{"wg9": false}
@@ -392,7 +421,7 @@ func TestRun_InterfaceMissing(t *testing.T) {
 }
 
 func TestRun_StateMismatch(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	ps := state.PoolState{
 		Version:           state.StateVersion,
@@ -426,8 +455,8 @@ func TestRun_StateMismatch(t *testing.T) {
 
 // FR-004 AC2: second route failure rolls back the first route only.
 func TestRun_RollbackOnRouteFailure(t *testing.T) {
-	r1 := testRoute("::/0", "wg0")
-	r2 := testRoute("2001:db8:ffff::/48", "wg0")
+	r1 := testRoute("::/0")
+	r2 := testRoute("2001:db8:ffff::/48")
 	f := newFixture(t, testConfig(r1, r2))
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
 		if op == runner.OpAddRoute && n == 2 {
@@ -468,7 +497,7 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 
 // FR-003 AC4: address attach failure rolls back routes and leaves next_index unchanged.
 func TestRun_AddrAddFailedRollback(t *testing.T) {
-	f := newFixture(t, testConfig(testRoute("::/0", "wg0"), testRoute("2001:db8:ffff::/48", "wg0")))
+	f := newFixture(t, testConfig(testRoute("::/0"), testRoute("2001:db8:ffff::/48")))
 	f.fake.AddAddressErr = errors.New("alamat ditolak")
 	d := f.newDaemon()
 	err := d.Start(context.Background())
@@ -497,7 +526,7 @@ func TestRun_AddrAddFailedRollback(t *testing.T) {
 // FR-005 AC1/AC4, M-3: clean stop removes only owned address/routes, keeps
 // next_index, deletes session, releases lock, emits cleanup_completed.
 func TestRun_CleanShutdown(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -549,7 +578,7 @@ func TestRun_CleanShutdown(t *testing.T) {
 
 // FR-005 AC1: context cancellation (Ctrl+C/SIGTERM stand-in) stops cleanly.
 func TestRun_ContextCancel(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	opts := f.options()
 	inner := opts.Emit
@@ -597,7 +626,7 @@ func TestRun_ContextCancel(t *testing.T) {
 // FR-005 AC2: failed route delete releases the address, keeps the failed route
 // in the session as cleanup_failed, and returns error[cleanup_failed].
 func TestRun_CleanupFailure(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"), testRoute("2001:db8:ffff::/48", "wg0"))
+	cfg := testConfig(testRoute("::/0"), testRoute("2001:db8:ffff::/48"))
 	f := newFixture(t, cfg)
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -646,7 +675,7 @@ func TestRun_CleanupFailure(t *testing.T) {
 }
 
 func TestRun_CleanupFailureAddressKept(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -674,7 +703,7 @@ func TestRun_CleanupFailureAddressKept(t *testing.T) {
 
 // PRD R-4: already-absent address/route on cleanup counts as clean.
 func TestRun_CleanupAlreadyAbsentTolerated(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -700,7 +729,7 @@ func TestRun_CleanupAlreadyAbsentTolerated(t *testing.T) {
 // FR-011 AC1/AC3: stale session is cleaned before new routes/address and the
 // next allocation continues from state.next_index.
 func TestRun_StaleReconciliationSuccess(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
@@ -752,7 +781,7 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 
 // FR-011 AC4: reconciliation failure stops before adding route/address.
 func TestRun_ReconciliationFailure(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	oldAddr := "2001:db8:abcd:1200::1/64"
 	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
@@ -802,7 +831,7 @@ func TestRun_ReconciliationFailure(t *testing.T) {
 // FR-003 AC3: initial allocation from an exhausted pool reports pool_exhausted
 // with no OS mutation, no session file, and lock released.
 func TestRun_PoolExhaustedInitial(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	f.saveState(f.p.Size(), "")
 	d := f.newDaemon()
@@ -828,7 +857,7 @@ func TestRun_PoolExhaustedInitial(t *testing.T) {
 }
 
 func TestRotate_SuccessAndShutdown(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -889,7 +918,7 @@ func TestRotate_SuccessAndShutdown(t *testing.T) {
 
 // FR-003 AC4: failed attach re-adds the old address and leaves state unchanged.
 func TestRotate_AttachFailureRestoresOld(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	d := f.newDaemon()
 	if err := d.Start(context.Background()); err != nil {
@@ -951,7 +980,7 @@ func TestRotate_AttachFailureRestoresOld(t *testing.T) {
 // FR-003 AC3, FR-007 AC4: pool exhaustion leaves the active address and
 // next_index intact, logs rotation_failed, and keeps the session running.
 func TestRotate_PoolExhausted(t *testing.T) {
-	cfg := testConfig(testRoute("::/0", "wg0"))
+	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)
 	f.saveState(15, "")
 	d := f.newDaemon()
@@ -1002,7 +1031,7 @@ func TestRotate_PoolExhausted(t *testing.T) {
 }
 
 func TestRotate_NotRunning(t *testing.T) {
-	f := newFixture(t, testConfig(testRoute("::/0", "wg0")))
+	f := newFixture(t, testConfig(testRoute("::/0")))
 	d := f.newDaemon()
 	err := d.Rotate(context.Background(), state.RotationManual)
 	if got := ErrorCode(err); got != CodeNotRunning {

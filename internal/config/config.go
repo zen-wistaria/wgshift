@@ -28,10 +28,10 @@ const ConfigFileName = "config.json"
 // Version aliases ConfigVersion for callers reading E-01 schema version.
 const Version = ConfigVersion
 
-// RouteConfig is E-02: one persistent route entry.
+// RouteConfig is E-02: one persistent route entry. The device is always
+// Config.Interface, so changing the configured interface updates all routes.
 type RouteConfig struct {
 	Dst    string `json:"dst"`
-	Dev    string `json:"dev"`
 	Via    string `json:"via,omitempty"`
 	Metric int    `json:"metric,omitempty"`
 }
@@ -219,8 +219,8 @@ func rejectIfPoolInUse(statePath string) error {
 }
 
 // AddRoute validates r, appends it to config.json, and updates updated_at
-// atomically (FR-002). Duplicate (dst, dev) returns route_exists; a full list
-// returns route_limit.
+// atomically (FR-002). The config must already exist with an interface set.
+// Duplicate dst returns route_exists; a full list returns route_limit.
 func AddRoute(configPath string, r RouteConfig, now time.Time) (Config, error) {
 	if err := r.Validate(); err != nil {
 		return Config{}, err
@@ -230,8 +230,8 @@ func AddRoute(configPath string, r RouteConfig, now time.Time) (Config, error) {
 		return Config{}, err
 	}
 	for _, existing := range cfg.Routes {
-		if existing.Dst == r.Dst && existing.Dev == r.Dev {
-			return Config{}, errf(CodeRouteExists, "route %s dev %s already exists", r.Dst, r.Dev)
+		if existing.Dst == r.Dst {
+			return Config{}, errf(CodeRouteExists, "route %s already exists", r.Dst)
 		}
 	}
 	if len(cfg.Routes) >= MaxRoutes {
@@ -245,23 +245,22 @@ func AddRoute(configPath string, r RouteConfig, now time.Time) (Config, error) {
 	return cfg, nil
 }
 
-// RemoveRoute removes the route identified by (dst, dev) from config.json and
-// updates updated_at atomically (FR-002). Missing routes return
-// route_not_found.
-func RemoveRoute(configPath, dst, dev string, now time.Time) (Config, error) {
+// RemoveRoute removes the route identified by dst from config.json and updates
+// updated_at atomically (FR-002). Missing routes return route_not_found.
+func RemoveRoute(configPath, dst string, now time.Time) (Config, error) {
 	cfg, err := Load(configPath)
 	if err != nil {
 		return Config{}, err
 	}
 	idx := -1
 	for i, r := range cfg.Routes {
-		if r.Dst == dst && r.Dev == dev {
+		if r.Dst == dst {
 			idx = i
 			break
 		}
 	}
 	if idx < 0 {
-		return Config{}, errf(CodeRouteNotFound, "route %s dev %s not found", dst, dev)
+		return Config{}, errf(CodeRouteNotFound, "route %s not found", dst)
 	}
 	cfg.Routes = append(cfg.Routes[:idx], cfg.Routes[idx+1:]...)
 	if cfg.Routes == nil {

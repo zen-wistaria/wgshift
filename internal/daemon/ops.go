@@ -12,10 +12,10 @@ import (
 	"wgshift/internal/state"
 )
 
-func ownedRouteFromConfig(r config.RouteConfig) state.OwnedRoute {
+func ownedRouteFromConfig(iface string, r config.RouteConfig) state.OwnedRoute {
 	return state.OwnedRoute{
 		Dst:    r.Dst,
-		Dev:    r.Dev,
+		Dev:    iface,
 		Via:    r.Via,
 		Metric: r.Metric,
 	}

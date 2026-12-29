@@ -66,7 +66,7 @@ func statusCommand(args []string, ctx commandContext) int {
 			active = derefAddress(session.ActiveAddress)
 			routes = ownedRouteRows(session.OwnedRoutes, "session")
 		} else {
-			routes = configRouteRows(cfg.Routes)
+			routes = configRouteRows(cfg.Interface, cfg.Routes)
 		}
 		if active == "" {
 			active = derefAddress(ps.ActiveAddress)
@@ -81,7 +81,7 @@ func statusCommand(args []string, ctx commandContext) int {
 		}
 		routes = ownedRouteRows(session.OwnedRoutes, "session")
 	default:
-		routes = configRouteRows(cfg.Routes)
+		routes = configRouteRows(cfg.Interface, cfg.Routes)
 	}
 
 	configRows := []SummaryRow{
@@ -123,10 +123,10 @@ func ownedRouteRows(routes []state.OwnedRoute, owner string) [][]string {
 	return rows
 }
 
-func configRouteRows(routes []config.RouteConfig) [][]string {
+func configRouteRows(iface string, routes []config.RouteConfig) [][]string {
 	owned := make([]state.OwnedRoute, 0, len(routes))
 	for _, r := range routes {
-		owned = append(owned, state.OwnedRoute{Dst: r.Dst, Dev: r.Dev, Via: r.Via, Metric: r.Metric})
+		owned = append(owned, state.OwnedRoute{Dst: r.Dst, Dev: iface, Via: r.Via, Metric: r.Metric})
 	}
 	return ownedRouteRows(owned, "config")
 }

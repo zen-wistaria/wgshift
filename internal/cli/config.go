@@ -198,10 +198,9 @@ func formatInterval(seconds int) string {
 
 func runRouteAdd(args []string, ctx commandContext) int {
 	fs := flag.NewFlagSet("config route add", flag.ContinueOnError)
-	var dst, dev, via string
+	var dst, via string
 	var metric int
 	fs.StringVar(&dst, "dst", "", "")
-	fs.StringVar(&dev, "dev", "", "")
 	fs.StringVar(&via, "via", "", "")
 	fs.IntVar(&metric, "metric", 0, "")
 	if err := parseFlags(fs, args); err != nil {
@@ -209,36 +208,37 @@ func runRouteAdd(args []string, ctx commandContext) int {
 			configErrorHint(config.CodeInvalidRoute))
 	}
 	seen := visited(fs)
-	if !seen["dst"] || !seen["dev"] {
+	if !seen["dst"] {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
-			"flags --dst and --dev are required", configErrorHint(config.CodeInvalidRoute))
+			"flag --dst is required", configErrorHint(config.CodeInvalidRoute))
 	}
 	if seen["metric"] && (metric < 1 || metric > 9999) {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
 			fmt.Sprintf("route metric must be 1..9999: %d", metric),
 			configErrorHint(config.CodeInvalidRoute))
 	}
-	route := config.RouteConfig{Dst: dst, Dev: dev, Via: via, Metric: metric}
-	if _, err := config.AddRoute(ctx.configPath(), route, ctx.now()); err != nil {
+	route := config.RouteConfig{Dst: dst, Via: via, Metric: metric}
+	cfg, err := config.AddRoute(ctx.configPath(), route, ctx.now())
+	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
 	if _, err := fmt.Fprintln(ctx.stdout, "Route added:"); err != nil {
 		return 1
 	}
-	if err := WriteSummary(ctx.stdout, routeSummaryRows(route)); err != nil {
+	if err := WriteSummary(ctx.stdout, routeSummaryRows(route, cfg.Interface)); err != nil {
 		return 1
 	}
 	return 0
 }
 
-func routeSummaryRows(r config.RouteConfig) []SummaryRow {
+func routeSummaryRows(r config.RouteConfig, iface string) []SummaryRow {
 	metric := ""
 	if r.Metric > 0 {
 		metric = strconv.Itoa(r.Metric)
 	}
 	return []SummaryRow{
 		{Label: "dst", Value: r.Dst},
-		{Label: "dev", Value: r.Dev},
+		{Label: "dev", Value: iface},
 		{Label: "via", Value: r.Via},
 		{Label: "metric", Value: metric},
 	}
@@ -246,23 +246,23 @@ func routeSummaryRows(r config.RouteConfig) []SummaryRow {
 
 func runRouteRemove(args []string, ctx commandContext) int {
 	fs := flag.NewFlagSet("config route remove", flag.ContinueOnError)
-	var dst, dev string
+	var dst string
 	fs.StringVar(&dst, "dst", "", "")
-	fs.StringVar(&dev, "dev", "", "")
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute, err.Error(),
-			`example: wgshift config route remove --dst ::/0 --dev wg0`)
+			`example: wgshift config route remove --dst ::/0`)
 	}
 	seen := visited(fs)
-	if !seen["dst"] || !seen["dev"] {
+	if !seen["dst"] {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute,
-			"flags --dst and --dev are required",
-			`example: wgshift config route remove --dst ::/0 --dev wg0`)
+			"flag --dst is required",
+			`example: wgshift config route remove --dst ::/0`)
 	}
-	if _, err := config.RemoveRoute(ctx.configPath(), dst, dev, ctx.now()); err != nil {
+	cfg, err := config.RemoveRoute(ctx.configPath(), dst, ctx.now())
+	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	_, err := fmt.Fprintf(ctx.stdout, "Route removed: %s dev %s\n", dst, dev)
+	_, err = fmt.Fprintf(ctx.stdout, "Route removed: %s dev %s\n", dst, cfg.Interface)
 	if err != nil {
 		return 1
 	}
@@ -292,7 +292,7 @@ func runRouteList(args []string, ctx commandContext) int {
 		if r.Metric > 0 {
 			metric = strconv.Itoa(r.Metric)
 		}
-		rows = append(rows, []string{r.Dst, r.Dev, r.Via, metric, "config"})
+		rows = append(rows, []string{r.Dst, cfg.Interface, r.Via, metric, "config"})
 	}
 	if err := WriteTable(ctx.stdout, columns, rows, 0); err != nil {
 		return 1
@@ -351,7 +351,7 @@ func configErrorHint(code string) string {
 	case config.CodePermissionDenied:
 		return `run the command as administrator/root`
 	case config.CodeInvalidRoute:
-		return `example: wgshift config route add --dst ::/0 --dev wg0 --via fe80::1 --metric 100`
+		return `example: wgshift config route add --dst ::/0 --via fe80::1 --metric 100`
 	case config.CodeInvalidConfig:
 		return `example: wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0 --interval 10m`
 	case "state_mismatch":

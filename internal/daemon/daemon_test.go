@@ -280,15 +280,18 @@ func TestRun_StartAndApply(t *testing.T) {
 	f.assertLockHeld()
 
 	calls := f.fake.Calls()
-	wantOps := []runner.Op{runner.OpInterfaceExists, runner.OpAddRoute, runner.OpAddAddress}
+	wantOps := []runner.Op{runner.OpInterfaceExists, runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
-	if calls[1].Route != wantRoute {
-		t.Fatalf("AddRoute = %+v, want %+v", calls[1].Route, wantRoute)
+	if calls[1].Route != runnerRoute("::/0", "wg0", "", 0) {
+		t.Fatalf("default DeleteRoute = %+v", calls[1].Route)
 	}
-	if calls[2].Iface != "wg0" || calls[2].Addr.String() != "2001:db8:abcd:1200::1/64" {
-		t.Fatalf("AddAddress = iface %q addr %s", calls[2].Iface, calls[2].Addr)
+	if calls[2].Route != wantRoute {
+		t.Fatalf("AddRoute = %+v, want %+v", calls[2].Route, wantRoute)
+	}
+	if calls[3].Iface != "wg0" || calls[3].Addr.String() != "2001:db8:abcd:1200::1/64" {
+		t.Fatalf("AddAddress = iface %q addr %s", calls[3].Iface, calls[3].Addr)
 	}
 	if !seenStarting || !seenPlanned {
 		t.Fatalf("session write-ahead before AddRoute = state starting %v, planned addr %v", seenStarting, seenPlanned)
@@ -480,7 +483,7 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists,
+		runner.OpInterfaceExists, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddRoute,
 		runner.OpDeleteRoute,
 	}
@@ -488,8 +491,8 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
 	wantR1 := runnerRoute("::/0", "wg0", "fe80::1", 100)
-	if calls[3].Route != wantR1 {
-		t.Fatalf("DeleteRoute = %+v, want %+v", calls[3].Route, wantR1)
+	if calls[4].Route != wantR1 {
+		t.Fatalf("DeleteRoute = %+v, want %+v", calls[4].Route, wantR1)
 	}
 	if countOp(calls, runner.OpAddAddress) != 0 || countOp(calls, runner.OpDeleteAddress) != 0 {
 		t.Fatalf("address operations on route failure: %v", ops(calls))
@@ -515,7 +518,7 @@ func TestRun_AddrAddFailedRollback(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists,
+		runner.OpInterfaceExists, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddRoute, runner.OpAddAddress,
 		runner.OpDeleteRoute, runner.OpDeleteRoute,
 	}
@@ -624,7 +627,7 @@ func TestRun_ContextCancel(t *testing.T) {
 		t.Fatalf("state after cancel = %+v, want active address preserved", ps)
 	}
 	calls := f.fake.Calls()
-	if countOp(calls, runner.OpDeleteAddress) != 1 || countOp(calls, runner.OpDeleteRoute) != 1 {
+	if countOp(calls, runner.OpDeleteAddress) != 1 || countOp(calls, runner.OpDeleteRoute) != 2 {
 		t.Fatalf("cleanup calls = %v", ops(calls))
 	}
 	if _, ok := f.findEvent(EventCleanupCompleted); !ok {
@@ -753,7 +756,7 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 	wantOps := []runner.Op{
 		runner.OpInterfaceExists, runner.OpLoopback,
 		runner.OpDeleteAddress, runner.OpDeleteRoute,
-		runner.OpAddRoute, runner.OpAddAddress,
+		runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
@@ -764,8 +767,8 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
 		t.Fatalf("stale DeleteRoute = %+v", calls[3].Route)
 	}
-	if calls[5].Addr.String() != oldAddr {
-		t.Fatalf("reattached address = %v, want reused active address %s", calls[5].Addr, oldAddr)
+	if calls[6].Addr.String() != oldAddr {
+		t.Fatalf("reattached address = %v, want reused active address %s", calls[6].Addr, oldAddr)
 	}
 	names := f.eventNames()
 	if fmt.Sprint(names) != fmt.Sprint([]string{EventSessionStarted, EventReconciliationCompleted, EventSessionReady}) {
@@ -1045,6 +1048,107 @@ func TestRotate_NotRunning(t *testing.T) {
 	err := d.Rotate(context.Background(), state.RotationManual)
 	if got := ErrorCode(err); got != CodeNotRunning {
 		t.Fatalf("Rotate err code = %q, want %q (err=%v)", got, CodeNotRunning, err)
+	}
+}
+
+// FR-004: existing default route on the WireGuard interface is removed so only
+// configured routes use the tunnel; configuring ::/0 adds and owns it.
+func TestRun_DefaultRouteAllowlist(t *testing.T) {
+	t.Run("specific routes only", func(t *testing.T) {
+		cfg := testConfig(testRoute("2001:db8:ffff::/48"))
+		f := newFixture(t, cfg)
+		d := f.newDaemon()
+		if err := d.Start(context.Background()); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		calls := f.fake.Calls()
+		wantOps := []runner.Op{
+			runner.OpInterfaceExists, runner.OpDeleteRoute,
+			runner.OpAddRoute, runner.OpAddAddress,
+		}
+		if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
+			t.Fatalf("ops = %v, want %v", got, wantOps)
+		}
+		if calls[1].Route != runnerRoute("::/0", "wg0", "", 0) {
+			t.Fatalf("default DeleteRoute = %+v", calls[1].Route)
+		}
+		if calls[2].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
+			t.Fatalf("AddRoute = %+v", calls[2].Route)
+		}
+		sess := f.loadSession()
+		if len(sess.OwnedRoutes) != 1 || sess.OwnedRoutes[0].Dst != "2001:db8:ffff::/48" {
+			t.Fatalf("owned_routes = %+v, want only configured route", sess.OwnedRoutes)
+		}
+		f.fake.Reset()
+		if err := d.Stop(context.Background()); err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+		calls = f.fake.Calls()
+		if countOp(calls, runner.OpDeleteAddress) != 1 || countOp(calls, runner.OpDeleteRoute) != 1 ||
+			calls[1].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
+			t.Fatalf("stop calls = %v", ops(calls))
+		}
+	})
+
+	t.Run("configured default route", func(t *testing.T) {
+		cfg := testConfig(testRoute("::/0"), testRoute("2001:db8:ffff::/48"))
+		f := newFixture(t, cfg)
+		d := f.newDaemon()
+		if err := d.Start(context.Background()); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		sess := f.loadSession()
+		if len(sess.OwnedRoutes) != 2 || sess.OwnedRoutes[0].Dst != "::/0" {
+			t.Fatalf("owned_routes = %+v, want configured ::/0 owned", sess.OwnedRoutes)
+		}
+		if err := d.Stop(context.Background()); err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+		f.assertNoSession()
+		f.assertLockFree()
+	})
+}
+
+func TestRun_DefaultRouteRemoveFailure(t *testing.T) {
+	f := newFixture(t, testConfig(testRoute("2001:db8:ffff::/48")))
+	f.fake.ErrFunc = func(op runner.Op, n int) error {
+		if op == runner.OpDeleteRoute && n == 1 {
+			return errors.New("default route removal denied")
+		}
+		return nil
+	}
+	d := f.newDaemon()
+	err := d.Start(context.Background())
+	if got := ErrorCode(err); got != CodeRouteRemoveFailed {
+		t.Fatalf("Start err code = %q, want %q (err=%v)", got, CodeRouteRemoveFailed, err)
+	}
+	for _, c := range f.fake.Calls() {
+		if c.Op == runner.OpAddRoute || c.Op == runner.OpAddAddress {
+			t.Fatalf("OS mutation after default route removal failure: %v", c)
+		}
+	}
+	f.assertNoSession()
+	f.assertLockFree()
+}
+
+// FR-005/R-4: cleanup succeeds when the WireGuard interface is already gone.
+func TestRun_CleanupMissingInterfaceTolerated(t *testing.T) {
+	f := newFixture(t, testConfig(testRoute("2001:db8:ffff::/48")))
+	d := f.newDaemon()
+	if err := d.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	f.fake.Reset()
+	missing := &runner.Error{Code: runner.CodeInterfaceMissing, Message: "interface removed"}
+	f.fake.DeleteAddressErr = missing
+	f.fake.DeleteRouteErr = missing
+	if err := d.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	f.assertNoSession()
+	f.assertLockFree()
+	if _, ok := f.findEvent(EventCleanupCompleted); !ok {
+		t.Fatalf("cleanup_completed missing; events=%v", f.eventNames())
 	}
 }
 

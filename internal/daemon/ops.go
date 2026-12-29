@@ -36,13 +36,11 @@ func runnerRouteFromOwned(r state.OwnedRoute) (runner.Route, error) {
 	return runner.Route{Dst: dst, Dev: r.Dev, Via: via, Metric: r.Metric}, nil
 }
 
-// alreadyAbsent follows PRD R-4: an item the OS reports as already gone counts
-// as clean.
-// shortcut: plain runner errors cannot distinguish already-absent routes, so
-// adapters must wrap the OS not-found condition with fs.ErrNotExist; upgrade
-// when the Linux/Windows adapters map their not-found exit status.
+// alreadyAbsent follows PRD R-4: an item the OS reports as already gone,
+// including when its interface was removed (e.g. WireGuard disconnected),
+// counts as clean.
 func alreadyAbsent(err error) bool {
-	return errors.Is(err, fs.ErrNotExist)
+	return errors.Is(err, fs.ErrNotExist) || runner.ErrorCode(err) == runner.CodeInterfaceMissing
 }
 
 func (d *Daemon) addAddress(ctx context.Context, iface string, addr netip.Prefix) error {

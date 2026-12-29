@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.6 |
+| Versi | 0.7 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -154,13 +154,14 @@ Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool ber
 - Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah kursor maju; karena tidak ada operasi lepas-satu-alamat, subnet terpakai selalu `0..next_index-1`. Alamat lama dilepas sebelum alamat baru dipasang; bila pemasangan baru gagal, alamat lama dipasang kembali. Saat `run` dimulai dan `PoolState.active_address` sudah ada, alamat itu dipakai ulang tanpa menaikkan `next_index`; hanya `rotate` (manual atau otomatis) yang mengalokasikan indeks berikutnya.
 
 **FR-004 — Sesi `run`: penerapan route dan alamat** · Must · Fase 0
-Ketika operator menjalankan `wgshift run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di interface WireGuard, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
+Ketika operator menjalankan `wgshift run` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menghapus route default `::/0` yang sudah ada di interface WireGuard agar hanya route terkonfigurasi yang memakai tunnel, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di interface WireGuard, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
 - AC1 Diberikan config valid dengan 1 route dan state awal kosong, ketika `run` dijalankan, maka route tersebut ada di tabel route OS, alamat `2001:db8:abcd:1200::1/64` ada di interface `wg0`, `RunSession` berstatus `running`, dan `status` menampilkan `1/16` terpakai.
 - AC2 Diberikan route kedua gagal ditambahkan, ketika `run` dijalankan, maka route pertama yang sudah ditambahkan dihapus kembali, alamat di interface WireGuard tidak berubah, `next_index` tidak bertambah, dan proses keluar dengan exit code 1 serta `error[route_add_failed]`.
 - AC3 Diberikan sesi `run` lain masih aktif, ketika `run` dijalankan lagi, maka sistem menolak dengan `error[run_active]` sebelum mengubah route atau alamat.
 - AC4 Diberikan config belum ada, ketika `run` dijalankan, maka sistem keluar dengan `error[config_missing]` dan menampilkan contoh `config set`; tidak ada perubahan pada OS.
 - AC5 Diberikan `PoolState` berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64` setelah stop bersih, ketika `run` dijalankan lagi, maka alamat yang sama dipasang kembali di interface WireGuard, `next_index` tetap 1, dan `rotate` berikutnya memakai `2001:db8:abcd:1201::1/64`.
-- Layar: S-02 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState, E-04 RunSession · Catatan: setiap route yang akan ditambahkan dicatat lebih dulu di `RunSession` (write-ahead) agar dapat di-rollback atau direkonsiliasi. Route yang sudah ada sebelumnya menyebabkan penambahan gagal dan seluruh sesi di-rollback.
+- AC6 Diberikan interface WireGuard sudah memiliki route `::/0` (mis. dari `AllowedIPs ::/0` WireGuard) dan config hanya berisi route `2001:db8:ffff::/48`, ketika `run` dijalankan, maka route `::/0` dihapus sebelum route config ditambahkan, `owned_routes` hanya berisi route config, dan route `::/0` tidak dipulihkan saat stop; bila config memuat `::/0`, route itu ditambahkan dan dicatat sebagai milik sesi sehingga semua trafik IPv6 memakai tunnel dan dilepas saat stop; bila penghapusan route `::/0` gagal, sesi berhenti dengan `error[route_remove_failed]` sebelum perubahan lain.
+- Layar: S-02 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState, E-04 RunSession · Catatan: setiap route yang akan ditambahkan dicatat lebih dulu di `RunSession` (write-ahead) agar dapat di-rollback atau direkonsiliasi. Route yang sudah ada sebelumnya menyebabkan penambahan gagal dan seluruh sesi di-rollback. Route default `::/0` yang sudah ada di `E-01.interface` hanya dihapus pada interface itu; route default di interface lain tidak disentuh.
 
 **FR-005 — Penghentian bersih dan pelepasan sumber daya** · Must · Fase 0
 Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer, melepas alamat aktif dari interface WireGuard, menghapus hanya route yang ditambahkan sesi, melepas lock, dan mempertahankan tanda pool terpakai beserta `active_address` agar dapat dipakai ulang.
@@ -168,7 +169,8 @@ Ketika sesi `run` menerima Ctrl+C atau SIGTERM, sistem harus menghentikan timer,
 - AC2 Diberikan penghapusan salah satu route gagal, ketika sesi berhenti, maka alamat tetap dilepas, route yang gagal dicatat di `RunSession` dengan status `cleanup_failed`, proses keluar dengan exit code 1 dan `error[cleanup_failed]`.
 - AC3 Diberikan permintaan `rotate` masuk saat sesi sedang berhenti, ketika `rotate` dijalankan, maka permintaan ditolak dengan `error[not_running]` atau `error[shutting_down]` dan tidak ada rotasi.
 - AC4 Diberikan route lain yang tidak tercatat sebagai milik sesi ada di tabel OS, ketika sesi berhenti, maka route tersebut tidak disentuh.
-- Layar: S-02, S-03 · Entitas: E-03 PoolState, E-04 RunSession
+- AC5 Diberikan interface WireGuard sudah diputus sehingga alamat/route milik sesi sudah tidak ada di OS, ketika sesi dihentikan, maka item yang sudah tidak ada dianggap bersih, sesi dihapus tanpa `error[cleanup_failed]`, dan `run` berikutnya setelah interface tersambung kembali tidak meminta pembersihan manual.
+- Layar: S-02, S-03 · Entitas: E-03 PoolState, E-04 RunSession · Catatan: item atau interface yang sudah tidak ada (termasuk karena WireGuard diputus) dianggap bersih; hanya kegagalan penghapusan nyata atau item tersisa yang memicu `cleanup_failed`.
 
 **FR-006 — Penegakan hak administrator/root** · Must · Fase 0
 Jika perintah `config`, `run`, `rotate`, atau `reset` dijalankan tanpa hak administrator/root, maka sistem harus menolak sebelum membaca atau menulis state dan sebelum menjalankan perintah jaringan, dengan `error[permission_denied]` dan exit code 1.
@@ -217,6 +219,7 @@ Jika sesi sebelumnya berakhir tidak normal sehingga lock bebas tetapi `RunSessio
 - AC2 Diberikan proses dihentikan paksa di tengah rotasi sebelum state terbarui, ketika `run` dijalankan lagi, maka alamat baru yang sempat tercatat di sesi dibersihkan, sesi dimulai dengan `active_address` sebelumnya, dan indeks yang belum tercatat dapat dialokasikan ulang saat `rotate` berikutnya tanpa alamat ganda.
 - AC3 Diberikan tidak ada `RunSession` basi, ketika `run` dijalankan, maka langkah rekonsiliasi tidak menjalankan perintah jaringan apa pun dan sesi langsung masuk tahap preflight.
 - AC4 Diberikan pembersihan sisa gagal saat rekonsiliasi, ketika `run` dijalankan, maka sesi berhenti dengan `error[cleanup_failed]` sebelum menambah route atau alamat baru.
+- AC5 Diberikan sesi basi mencatat alamat/route pada interface WireGuard yang sudah dihapus (mis. tunnel diputus), ketika `run` atau `reset` dijalankan, maka item itu dianggap bersih, sesi basi dihapus, dan operasi lanjut tanpa `error[cleanup_failed]`.
 - Layar: S-02, S-04, S-05 · Entitas: E-03 PoolState, E-04 RunSession
 
 ## 8. Peran & Izin
@@ -317,13 +320,13 @@ Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berb
 | API-03 | `config route add` | Menambah route persisten | P-1 | `--dst`, `--via` opsional, `--metric` opsional; dev dari `E-01.interface` | ringkasan route, exit 0 | `config_missing`, `invalid_route`, `route_exists`, `route_limit`, `permission_denied` | FR-002, FR-006 |
 | API-04 | `config route remove` | Menghapus route persisten | P-1 | `--dst` | konfirmasi, exit 0 | `route_not_found`, `permission_denied` | FR-002, FR-006 |
 | API-05 | `config route list` | Menampilkan daftar route | P-1 | tidak ada | tabel route, exit 0 | `permission_denied` | FR-002 |
-| API-06 | `run` | Menjalankan sesi foreground | P-1 | tidak ada; berhenti dengan Ctrl+C atau SIGTERM | log event sampai shutdown, exit 0 | `config_missing`, `permission_denied`, `run_active`, `state_mismatch`, `route_add_failed`, `addr_add_failed`, `cleanup_failed` | FR-003, FR-004, FR-005, FR-006, FR-007, FR-011 |
+| API-06 | `run` | Menjalankan sesi foreground | P-1 | tidak ada; berhenti dengan Ctrl+C atau SIGTERM | log event sampai shutdown, exit 0 | `config_missing`, `permission_denied`, `run_active`, `state_mismatch`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `cleanup_failed` | FR-003, FR-004, FR-005, FR-006, FR-007, FR-011 |
 | API-07 | `rotate` | Meminta rotasi manual ke sesi aktif | P-1 | tidak ada | alamat baru, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `timeout` | FR-006, FR-008 |
 | API-08 | `status` | Menampilkan status read-only | P-1, P-2 bila terbaca | tidak ada | ringkasan sesi, pool, route, exit 0 | `config_missing`, `permission_denied` | FR-006, FR-009 |
 | API-09 | `reset` | Mengosongkan tanda terpakai | P-1 | `--yes` opsional; konfirmasi interaktif bila tidak ada | ringkasan pool setelah reset, exit 0 | `permission_denied`, `run_active`, `confirmation_required`, `cleanup_failed` | FR-006, FR-010, FR-011 |
 | API-10 | `version`, `help` | Versi dan bantuan; tanpa argumen sama dengan `help` (exit 0) | P-1, P-2 | tidak ada | teks bantuan, exit 0 | tidak ada | — |
 
-Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`, `timeout`, `unknown_command`.
+Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`, `timeout`, `unknown_command`.
 
 Integrasi:
 | Sistem | Tujuan | Arah | Metode | Penanganan kegagalan |
@@ -483,7 +486,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | R-1 | Windows atau Linux menolak alamat global IPv6 dengan prefix `/62` di interface WireGuard, atau alamat tidak dipakai untuk koneksi keluar | M | H | Spike Fase 0 di Windows 10/11 dan Linux dengan WireGuard nyata untuk `/62` dan `/64` sebelum FR-003/FR-004 dibangun; Q-1 harus terjawab sebelum Fase 1 | Operator + Eng |
 | R-2 | Source address selection memilih alamat ULA tunnel (mis. `fdab::3`) alih-alih alamat prefix aktif, atau server melakukan NAT66, sehingga exit IP tidak sama dengan alamat aktif | M | H | Alamat aktif dipasang di interface WireGuard yang sama dengan route keluar sehingga source selection OS memilih alamat dari prefix untuk tujuan global; verifikasi dengan `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 (Q-2, Q-5); prasyarat server me-route prefix pool kembali ke klien, mengizinkan prefix di `AllowedIPs` peer klien, dan tidak NAT66; bila gagal, evaluasi policy routing atau NG-2 untuk Fase 2 | Operator + Eng |
 | R-3 | Perbedaan sintaks atau nama interface `netsh` antar versi/bahasa Windows | M | M | Gunakan `netsh interface ipv6` dengan argumen terpisah dan `store=active`; deteksi interface loopback untuk pembersihan sesi lama lewat flag `net.Interfaces()`, bukan nama; integration test di Windows runner dan mesin uji | Eng |
-| R-4 | Penghapusan route salah sasaran saat stop atau rollback | L | H | Hanya route yang tercatat di `owned_routes` yang dihapus; tulis catatan sebelum menambah route; bila route sudah tidak ada, anggap bersih; route lain tidak disentuh | Eng |
+| R-4 | Penghapusan route salah sasaran saat stop atau rollback | L | H | Hanya route yang tercatat di `owned_routes` yang dihapus; tulis catatan sebelum menambah route; bila route/interface sudah tidak ada (mis. WireGuard diputus), anggap bersih; route lain tidak disentuh; satu-satunya route non-milik yang dihapus adalah `::/0` yang sudah ada di `E-01.interface` saat `run` dimulai, sebelum route config ditambahkan | Eng |
 | R-5 | Proses mati mendadak meninggalkan alamat/route atau state tidak sinkron | M | M | `RunSession` write-ahead, lock advisory, rekonsiliasi saat `run`/`reset`, penulisan atomik, tes crash-injection 100 iterasi | Eng |
 | R-6 | Perubahan prefix saat pool sudah terisi menyebabkan pemakaian ulang atau state salah | L | M | `config_fingerprint` dan penolakan perubahan field alamat saat `next_index > 0` (`pool_in_use`), plus `state_mismatch` saat load | Eng |
 | R-7 | Akun non-admin memodifikasi config/state untuk memengaruhi proses admin | L | H | Direktori data admin-only; validasi ulang semua field; nama interface dicocokkan dengan daftar OS; tanpa shell; argumen IPv6 dari `net/netip` | Eng |
@@ -551,6 +554,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.4 | Sederhanakan config menjadi `prefix` (blok pool, mis. `/60`) + `loopback_prefix_len` (mis. `/64`); alamat aktif dipakai ulang setelah stop sampai `rotate`/`reset`; rotasi berurutan per subnet loopback; output CLI berbahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok error; tambah prasyarat verifikasi egress/NAT66 | Agen |
 | 2026-12-29 | 0.5 | Route memakai interface tunggal dari config (`config route add/remove` tanpa `--dev`); route tidak menyimpan dev dan otomatis mengikuti perubahan `--interface`; route add mensyaratkan config/interface sudah ada | Agen |
 | 2026-12-29 | 0.6 | Alamat aktif dipasang di interface WireGuard (`E-01.interface`), bukan loopback, agar source address selection OS memilih alamat prefix untuk koneksi keluar; `RunSession` mencatat `active_address_dev` dan sesi lama tanpa field itu tetap dibersihkan dari loopback | Agen |
+| 2026-12-29 | 0.7 | `run` menghapus route default `::/0` yang sudah ada di interface WireGuard sebelum menambah route config (ditambah dan dimiliki sesi hanya bila `::/0` ada di config), dengan kode error `route_remove_failed`; cleanup/rekonsiliasi menganggap item atau interface yang sudah tidak ada sebagai bersih | Agen |
 
 
 

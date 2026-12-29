@@ -150,7 +150,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ### Baris Event `run`
 - Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
 - Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1201::1/64 next_index=2 duration_ms=412`.
-- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_add_failed`, `addr_add_failed`, `cleanup_failed`).
+- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `cleanup_failed`).
 - Aturan: warna hanya pada kata level; field dan nilai tetap polos; event dan nama field berbahasa Inggris sesuai PRD §15.
 
 ### Ringkasan Status & Tabel
@@ -211,7 +211,7 @@ DST              DEV   VIA         METRIC  OWNER
 - **FRs:** FR-001, FR-002, FR-006.
 
 ### S-02 Sesi `run` — `run`
-- **Tujuan / aksi utama:** menjalankan sesi foreground yang memasang route dan alamat, merotasi sesuai interval, dan mencatat semua event.
+- **Tujuan / aksi utama:** menjalankan sesi foreground yang menghapus route default `::/0` yang sudah ada di interface WireGuard, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval, dan mencatat semua event.
 - **Tata letak:**
 ```
 $ sudo wgshift run
@@ -224,7 +224,7 @@ time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=200
 - **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
 - **Komponen:** baris event, blok error, ringkasan cleanup.
 - **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201::1/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
-- **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
+- **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
 - **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011.
 

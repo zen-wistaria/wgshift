@@ -374,6 +374,8 @@ func configErrorHint(code string) string {
 		return `check the interface name with "wgshift config set --interface <name>"`
 	case "route_add_failed":
 		return `check for an existing route in the OS routing table then try again`
+	case "route_remove_failed":
+		return `check the existing ::/0 route on the configured interface then try again`
 	case "addr_add_failed":
 		return `check the loopback address in the OS then try again`
 	case "cleanup_failed":

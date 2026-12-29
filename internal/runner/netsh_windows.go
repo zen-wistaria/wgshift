@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os/exec"
 	"strconv"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -46,7 +47,8 @@ func (r NetshRunner) AddAddress(ctx context.Context, iface string, addr netip.Pr
 }
 
 func (r NetshRunner) DeleteAddress(ctx context.Context, iface string, addr netip.Prefix) error {
-	return r.runAddr(ctx, "delete", iface, addr)
+	err := r.runAddr(ctx, "delete", iface, addr)
+	return mapDeleteError(ctx, err, func() (bool, error) { return addressExists(iface, addr) })
 }
 
 func (r NetshRunner) runAddr(ctx context.Context, verb, iface string, addr netip.Prefix) error {
@@ -65,7 +67,53 @@ func (r NetshRunner) AddRoute(ctx context.Context, route Route) error {
 }
 
 func (r NetshRunner) DeleteRoute(ctx context.Context, route Route) error {
-	return r.runRoute(ctx, "delete", route)
+	err := r.runRoute(ctx, "delete", route)
+	return mapDeleteError(ctx, err, func() (bool, error) { return routeExists(route) })
+}
+
+func routeExists(route Route) (bool, error) {
+	luid, err := interfaceLUID(route.Dev)
+	if err != nil || luid == 0 {
+		return false, err
+	}
+	var table *windows.MibIpForwardTable2
+	if err := windows.GetIpForwardTable2(uint16(windows.AF_INET6), &table); err != nil {
+		return false, err
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+	dst := route.Dst.Masked()
+	wantDst := dst.Addr().As16()
+	for _, row := range table.Rows() {
+		if row.InterfaceLuid != luid || int(row.DestinationPrefix.PrefixLength) != dst.Bits() {
+			continue
+		}
+		prefix := (*windows.RawSockaddrInet6)(unsafe.Pointer(&row.DestinationPrefix.Prefix))
+		if prefix.Family != windows.AF_INET6 || prefix.Addr != wantDst {
+			continue
+		}
+		if route.Via.IsValid() {
+			next := (*windows.RawSockaddrInet6)(unsafe.Pointer(&row.NextHop))
+			if next.Family != windows.AF_INET6 || next.Addr != route.Via.As16() {
+				continue
+			}
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func interfaceLUID(name string) (uint64, error) {
+	var table *windows.MibIfTable2
+	if err := windows.GetIfTable2Ex(windows.MibIfTableNormal, &table); err != nil {
+		return 0, err
+	}
+	defer windows.FreeMibTable(unsafe.Pointer(table))
+	for _, row := range unsafe.Slice(&table.Table[0], table.NumEntries) {
+		if windows.UTF16ToString(row.Alias[:]) == name {
+			return row.InterfaceLuid, nil
+		}
+	}
+	return 0, nil
 }
 
 func (r NetshRunner) runRoute(ctx context.Context, verb string, route Route) error {

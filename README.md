@@ -96,6 +96,14 @@ harus sudah ada dan punya interface sebelum route bisa ditambahkan. Mengubah
 `--interface` otomatis membuat `config route list`, `status`, dan `run`
 berikutnya memakai interface baru untuk semua route.
 
+Saat `run` dimulai, `wgshift` menghapus route default `::/0` yang sudah ada di
+interface WireGuard (mis. yang dipasang WireGuard untuk `AllowedIPs ::/0`)
+agar hanya route yang terdaftar di config yang memakai tunnel. Untuk
+meneruskan semua trafik IPv6 lewat tunnel, tambahkan `::/0` ke config seperti
+contoh di atas; route itu ditambahkan dan menjadi milik sesi (dilepas saat
+stop). Tanpa `::/0` di config, route default tidak dipasang lagi dan hanya
+prefix route yang dikonfigurasi yang lewat tunnel.
+
 Catatan: dukungan alamat `/62` di interface WireGuard masih menunggu hasil
 spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
 
@@ -123,6 +131,10 @@ dipertahankan sehingga `run` berikutnya memakai ulang alamat yang sama tanpa
 menaikkan `next_index`. Alamat baru hanya dipilih lewat `rotate` (manual atau
 otomatis). Jika interval > 0, rotasi otomatis berjalan setiap interval dan
 timer dijadwalkan ulang setelah setiap rotasi sukses (otomatis maupun manual).
+Jika interface WireGuard sudah diputus atau alamat/route sudah tidak ada saat
+stop atau rekonsiliasi, item yang hilang dianggap bersih; `cleanup_failed`
+hanya muncul untuk kegagalan penghapusan nyata atau item tersisa yang tidak
+dapat dibersihkan.
 
 ### Status dan reset
 

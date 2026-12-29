@@ -11,8 +11,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/netip"
+	"os/exec"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -118,6 +120,59 @@ func requireInterface(name string) error {
 		}
 	}
 	return nil
+}
+
+// mapDeleteError reports an absent interface or an item already gone from an
+// existing interface as fs.ErrNotExist so cleanup can treat it as clean (R-4).
+func mapDeleteError(ctx context.Context, err error, exists func() (bool, error)) error {
+	if err == nil {
+		return nil
+	}
+	if ErrorCode(err) == CodeInterfaceMissing {
+		return fmt.Errorf("%w: %w", err, fs.ErrNotExist)
+	}
+	var exitErr *exec.ExitError
+	if ctx.Err() != nil || !errors.As(err, &exitErr) {
+		return err
+	}
+	present, checkErr := exists()
+	if checkErr == nil && !present {
+		return fmt.Errorf("%w: %w", err, fs.ErrNotExist)
+	}
+	return err
+}
+
+func addressExists(name string, addr netip.Prefix) (bool, error) {
+	ok, err := interfaceExists(name)
+	if err != nil || !ok {
+		return false, err
+	}
+	iface, err := net.InterfaceByName(name)
+	if err != nil {
+		return false, err
+	}
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return false, err
+	}
+	want := addr.Addr()
+	for _, a := range addrs {
+		var ip net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			ip = v.IP
+		case *net.IPAddr:
+			ip = v.IP
+		}
+		if ip == nil {
+			continue
+		}
+		got, ok := netip.AddrFromSlice(ip)
+		if ok && got.Unmap() == want {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func validateAddress(addr netip.Prefix) error {

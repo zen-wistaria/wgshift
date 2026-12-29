@@ -5,7 +5,9 @@ package runner
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/netip"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -397,6 +399,33 @@ func TestNetshRunner_ErrorWrapping_T006(t *testing.T) {
 	truncated := commandError("netsh", args, base, strings.Repeat("y", 2000))
 	if !strings.Contains(truncated.Error(), "(dipotong)") {
 		t.Errorf("long stderr was not marked truncated: %q", truncated.Error())
+	}
+}
+
+func TestNetshRunner_DeleteAbsentMapsNotExist_T006(t *testing.T) {
+	lo, err := loopbackInterface()
+	if err != nil {
+		t.Fatalf("loopbackInterface: %v", err)
+	}
+	exitErr := exec.Command("cmd", "/c", "exit", "1").Run()
+	if exitErr == nil {
+		t.Fatal("expected non-zero exit error")
+	}
+	r := NetshRunner{exec: func(context.Context, []string) error { return exitErr }}
+	ctx := context.Background()
+	addr := netip.MustParsePrefix("2001:db8:abcd:1200::1/64")
+	route := Route{Dst: netip.MustParsePrefix("2001:db8:abcd:1200::/64"), Dev: lo}
+	if err := r.DeleteAddress(ctx, lo, addr); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("DeleteAddress(absent) = %v; want fs.ErrNotExist", err)
+	}
+	if err := r.DeleteRoute(ctx, route); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("DeleteRoute(absent) = %v; want fs.ErrNotExist", err)
+	}
+	if err := r.DeleteAddress(ctx, "definitely-missing-if0", addr); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("DeleteAddress(missing iface) = %v; want fs.ErrNotExist", err)
+	}
+	if err := r.DeleteRoute(ctx, Route{Dst: route.Dst, Dev: "definitely-missing-if0"}); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("DeleteRoute(missing dev) = %v; want fs.ErrNotExist", err)
 	}
 }
 

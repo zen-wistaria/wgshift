@@ -263,6 +263,16 @@ func (d *Daemon) sessionAddressDev(sess state.RunSession) (string, error) {
 }
 
 func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse bool) error {
+	// Remove any pre-existing default route on the WireGuard interface (e.g.
+	// added by WireGuard AllowedIPs ::/0) so only configured routes use the
+	// tunnel; if ::/0 is configured it is added and owned below.
+	defaultRoute := runner.Route{Dst: netip.MustParsePrefix("::/0"), Dev: d.cfg.Interface}
+	if err := d.deleteRoute(ctx, defaultRoute); err != nil {
+		return &Error{
+			Code:    CodeRouteRemoveFailed,
+			Message: fmt.Sprintf("remove existing default route ::/0 dev %s: %v", d.cfg.Interface, err),
+		}
+	}
 	session := state.NewRunSession(d.pid, d.now())
 	addrStr := alloc.Address.String()
 	if err := session.SetActiveAddressOn(addrStr, d.cfg.Interface); err != nil {

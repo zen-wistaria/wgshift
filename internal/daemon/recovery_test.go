@@ -32,7 +32,7 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	wantOps := []runner.Op{
 		runner.OpInterfaceExists, runner.OpLoopback,
 		runner.OpDeleteAddress, runner.OpDeleteRoute,
-		runner.OpAddRoute, runner.OpAddAddress,
+		runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
@@ -43,8 +43,8 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
 		t.Fatalf("DeleteRoute stale = %+v", calls[3].Route)
 	}
-	if calls[5].Addr.String() != oldAddr {
-		t.Fatalf("active address after recovery = %v, want previous active %s", calls[5].Addr, oldAddr)
+	if calls[6].Addr.String() != oldAddr {
+		t.Fatalf("active address after recovery = %v, want previous active %s", calls[6].Addr, oldAddr)
 	}
 	if countOp(calls, runner.OpAddAddress) != 1 {
 		t.Fatalf("duplicate address attached: %v", ops(calls))
@@ -124,7 +124,8 @@ func TestRecovery_NoStaleSessionNoNetworkOps(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	for _, c := range f2.fake.Calls() {
-		if c.Op == runner.OpDeleteAddress || c.Op == runner.OpDeleteRoute {
+		if c.Op == runner.OpDeleteAddress ||
+			(c.Op == runner.OpDeleteRoute && c.Route.Dst.String() != "::/0") {
 			t.Fatalf("rekonsiliasi menjalankan delete tanpa sesi basi: %v", c)
 		}
 	}
@@ -311,4 +312,28 @@ func TestRecovery_CleanupUsesRecordedAddressDev(t *testing.T) {
 		t.Fatalf("DeleteRoute dev = %q, want wg0", calls[1].Route.Dev)
 	}
 	f.assertNoSession()
+}
+
+// FR-011/R-4: a stale session whose interface was removed (WireGuard
+// disconnected) reconciles as clean instead of blocking the next run.
+func TestRecovery_CleanupMissingInterfaceTolerated(t *testing.T) {
+	cfg := testConfig(testRoute("2001:db8:ffff::/48"))
+	f := newFixture(t, cfg)
+	oldAddr := "2001:db8:abcd:1200::1/64"
+	oldRoute := state.OwnedRoute{Dst: "2001:db8:ffff::/48", Dev: "wg0", Via: "fe80::1", Metric: 100}
+	f.saveState(1, oldAddr)
+	f.saveStaleSession(oldAddr, oldRoute)
+	missing := &runner.Error{Code: runner.CodeInterfaceMissing, Message: "interface removed"}
+	f.fake.DeleteAddressErr = missing
+	f.fake.DeleteRouteErr = missing
+
+	if err := CleanupStale(context.Background(), f.options()); err != nil {
+		t.Fatalf("CleanupStale: %v", err)
+	}
+	f.assertNoSession()
+	f.assertLockFree()
+	ps := f.loadState()
+	if ps.NextIndex != 1 || ps.ActiveAddress == nil || *ps.ActiveAddress != oldAddr {
+		t.Fatalf("CleanupStale mengubah state: %+v", ps)
+	}
 }

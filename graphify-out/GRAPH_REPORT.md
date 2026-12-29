@@ -1,17 +1,17 @@
 # Graph Report - wg-out-change  (2026-12-29)
 
 ## Corpus Check
-- 69 files · ~67,981 words
+- 77 files · ~75,058 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 2)
 
 ## Summary
-- 819 nodes · 3323 edges · 26 communities (17 shown, 9 thin omitted)
-- Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 708 edges (avg confidence: 0.85)
+- 883 nodes · 3728 edges · 31 communities (22 shown, 9 thin omitted)
+- Extraction: 79% EXTRACTED · 21% INFERRED · 0% AMBIGUOUS · INFERRED: 800 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `722f3173`
+- Built from commit: `7f169cc9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,42 +26,47 @@
 - Help & Read-Only Access
 - Compatibility & CI Matrix
 - Operator Role & Packaging
-- Error
+- Fake
 - daemon_test.go
 - newFixture
 - testing.T
 - cli/config.go
+- Route
 - config/config_test.go
 - steps
 - wg-out-change
-- config/errors.go
+- Error
 - time.Time
 - Error
 - context.Context
+- NetshRunner
+- .BlockHost
 - state/control.go
 - Daemon
+- RunSession
 - wgshift
-- state/errors.go
+- Error
+- Error
 
 ## God Nodes (most connected - your core abstractions)
-1. `Daemon` - 44 edges
-2. `newFixture()` - 44 edges
-3. `testConfig()` - 43 edges
-4. `testRoute()` - 41 edges
-5. `invokeWithOpts()` - 37 edges
-6. `fixture` - 30 edges
-7. `ErrorCode()` - 30 edges
-8. `ConfigPath()` - 28 edges
-9. `saveConfig()` - 27 edges
-10. `Route` - 25 edges
+1. `newFixture()` - 49 edges
+2. `Daemon` - 47 edges
+3. `testConfig()` - 44 edges
+4. `testRoute()` - 42 edges
+5. `invokeWithOpts()` - 39 edges
+6. `ConfigPath()` - 32 edges
+7. `fixture` - 30 edges
+8. `ErrorCode()` - 29 edges
+9. `saveConfig()` - 29 edges
+10. `Load()` - 28 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Migrasi dari Skema Lama` --references--> `RunSession`  [INFERRED]
+  README.md → internal/state/session.go
 - `Path data (Linux /var/lib, Windows ProgramData, flag --data-dir)` --semantically_similar_to--> `Direktori data (/var/lib, %ProgramData%, --data-dir)`  [INFERRED] [semantically similar]
   AGENTS.md → docs/product/PRD.md
 - `main()` --calls--> `Run()`  [EXTRACTED]
   cmd/wgshift/main.go → internal/cli/cli.go
-- `TestLock_FR004_RejectsSecondHolder()` --calls--> `ErrorCode()`  [INFERRED]
-  internal/state/lock_test.go → internal/state/errors.go
 - `Aturan Output CLI (gaya terminal, warna token, status berlabel)` --conceptually_related_to--> `Aturan mode warna (TTY, NO_COLOR, TERM bukan dumb)`  [INFERRED]
   AGENTS.md → docs/product/DESIGN.md
 - `Aturan Output CLI (gaya terminal, warna token, status berlabel)` --conceptually_related_to--> `Prompt konfirmasi reset [y/N]`  [INFERRED]
@@ -75,7 +80,7 @@
 - **Alur setup config, run, dan rotasi sesi** — docs_product_prd_fr_001, docs_product_prd_fr_002, docs_product_prd_fr_004, docs_product_prd_fr_007, docs_product_prd_fr_008 [EXTRACTED 1.00]
 - **Sistem gaya output terminal, blok error, dan QA visual** — docs_product_design_style_terminal, docs_product_design_color_rules, docs_product_design_error_block, agents_cli_output_rules, docs_product_design_cli_visual_qa [INFERRED 0.85]
 
-## Communities (26 total, 9 thin omitted)
+## Communities (31 total, 9 thin omitted)
 
 ### Community 0 - "Agent Guide & Conventions"
 Cohesion: 0.12
@@ -101,69 +106,89 @@ Nodes (7): T-007 Sesi run end-to-end, T-101 Timer rotasi otomatis, T-102 Kanal k
 Cohesion: 0.29
 Nodes (7): API-08 status, FR-009 Status sesi dan pool, FR-011 Rekonsiliasi sesi basi, NFR-003 Pemulihan sesi basi, R-5 Proses mati mendadak meninggalkan state tidak sinkron, Rekonsiliasi sesi basi, S-04 Status
 
+### Community 10 - "Fake"
+Cohesion: 0.14
+Nodes (7): TestFakeRunner_BlockHost_FR012(), New(), New(), Call, Fake, Op, Runner
+
 ### Community 11 - "daemon_test.go"
-Cohesion: 0.17
+Cohesion: 0.15
 Nodes (6): checkEuid(), CheckPrivilege(), TestPrivilege_NonAdminDenied(), checkElevated(), CheckPrivilege(), TestPrivilegeWindows_T006()
 
 ### Community 12 - "newFixture"
-Cohesion: 0.16
-Nodes (45): countOp(), newFixture(), ops(), runnerRoute(), testConfig(), TestNew_InvalidConfig(), TestRotate_AttachFailureRestoresOld(), TestRotate_NotRunning() (+37 more)
+Cohesion: 0.09
+Nodes (70): Error, controlClaimPath(), TestControl_FR008_MalformedOversizedRejected(), TestControl_FR008_PoolExhaustedResponse(), TestControl_FR008_RotateInProgressRejected(), TestControl_FR008_RotateRepeated(), TestControl_FR008_ShuttingDownAndCleanup(), waitTestGone() (+62 more)
 
 ### Community 13 - "testing.T"
-Cohesion: 0.09
-Nodes (77): acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor(), saveConfig(), savePoolState() (+69 more)
+Cohesion: 0.07
+Nodes (92): TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor() (+84 more)
 
 ### Community 14 - "cli/config.go"
 Cohesion: 0.07
-Nodes (73): commandContext, EventField, Level, runOptions, Style, SummaryRow, TableColumn, Token (+65 more)
+Nodes (77): commandContext, EventField, Level, runOptions, Style, SummaryRow, TableColumn, Token (+69 more)
+
+### Community 15 - "Route"
+Cohesion: 0.17
+Nodes (12): interfaceLUID(), netshRouteArgs(), routeExists(), TestNetshRouteArgs_T006(), routeArgs(), TestGatewayInjectionPayloads_NFR005(), TestRouteArgs_T005(), validateRoute() (+4 more)
 
 ### Community 16 - "config/config_test.go"
 Cohesion: 0.08
-Nodes (62): cliRun, Config, SetInput, baseSetArgs(), mustConfig(), runCLI(), snapshotFile(), TestCLI_DataDirAnywhere() (+54 more)
+Nodes (75): cliRun, Config, RouteConfig, SetInput, TestBlockHost_AddListRemove_FR012(), TestBlockHost_ErrorsAndPermissions_FR012(), baseSetArgs(), mustConfig() (+67 more)
 
 ### Community 17 - "steps"
 Cohesion: 0.09
 Nodes (29): runs-on, steps, runs-on, steps, strategy, jobs, build, integration (+21 more)
 
 ### Community 18 - "wg-out-change"
-Cohesion: 0.15
-Nodes (12): Build, Format Output dan Kode Keluar, Linux, Menjalankan sesi dan rotasi, Migrasi dari Skema Lama, Pengujian, Prasyarat, Status dan reset (+4 more)
+Cohesion: 0.14
+Nodes (13): Block hosts IPv4, Build, Format Output dan Kode Keluar, Linux, Menjalankan sesi dan rotasi, Migrasi dari Skema Lama, Pengujian, Prasyarat (+5 more)
 
 ### Community 20 - "time.Time"
-Cohesion: 0.07
-Nodes (21): EmitFunc, fakeClock, fakeTimer, Field, fixture, Level, Options, recordedEvent (+13 more)
+Cohesion: 0.08
+Nodes (17): EmitFunc, fakeClock, fakeTimer, Field, fixture, Level, Options, recordedEvent (+9 more)
 
-### Community 23 - "context.Context"
-Cohesion: 0.06
-Nodes (41): ctxSpyRunner, New(), routeExists(), runIP(), TestIPRunner_DeleteAbsentMapsNotExist_T005(), interfaceLUID(), netshAddrArgs(), netshRouteArgs() (+33 more)
+### Community 22 - "context.Context"
+Cohesion: 0.19
+Nodes (10): ctxSpyRunner, runIP(), TestIPRunner_DeleteAbsentMapsNotExist_T005(), runNetsh(), commandError(), mapDeleteError(), requireInterface(), TestCommandError_T005() (+2 more)
+
+### Community 23 - "NetshRunner"
+Cohesion: 0.16
+Nodes (16): routeExists(), netshAddrArgs(), TestNetshAddrArgs_T006(), TestNetshRunner_DeleteAbsentMapsNotExist_T006(), TestNetshRunner_ErrorWrapping_T006(), TestNetshRunner_ExecArgs_T006(), TestNetshRunner_RejectsUnsafeInputBeforeExec_T006(), addrArgs() (+8 more)
+
+### Community 24 - ".BlockHost"
+Cohesion: 0.22
+Nodes (12): blockHost(), hostBlockLine(), readHostsForBlock(), resolveHostsTarget(), TestHostsBlock_AppendAndRemovePreservesUserContent_FR012(), TestHostsBlock_FollowsSymlink_FR012(), TestHostsBlock_InvalidHostAndContext_FR012(), TestHostsBlock_MissingFileAndNoTrailingNewline_FR012() (+4 more)
 
 ### Community 25 - "state/control.go"
-Cohesion: 0.11
-Nodes (40): readRotateResponse(), rotateErrorResponse(), rotateOKResponse(), serveRotate(), validTimestamp(), controlClaimPath(), TestControl_FR008_MalformedOversizedRejected(), TestControl_FR008_PoolExhaustedResponse() (+32 more)
+Cohesion: 0.09
+Nodes (25): readRotateResponse(), rotateErrorResponse(), rotateOKResponse(), validTimestamp(), writeControlResponseRetry(), errf(), writeFileAtomic(), writeJSONAtomic() (+17 more)
 
 ### Community 26 - "Daemon"
-Cohesion: 0.06
-Nodes (27): controlResult, Daemon, routeFromOwned(), persistedError(), alreadyAbsent(), cloneRunSession(), ownedRouteFromConfig(), runnerRouteFromOwned() (+19 more)
+Cohesion: 0.14
+Nodes (5): controlResult, Daemon, alreadyAbsent(), DeleteRunSession(), TestSession_Delete()
+
+### Community 27 - "RunSession"
+Cohesion: 0.12
+Nodes (18): routeFromOwned(), cloneRunSession(), ownedRouteFromConfig(), runnerRouteFromOwned(), errf(), SaveRunSession(), validRotationReason(), validSessionState() (+10 more)
 
 ## Knowledge Gaps
 - **45 isolated node(s):** `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)`, `Struktur Proyek (cmd, internal/cli, config, pool, state, runner, daemon)`, `Pinned Stack (Go 1.27.5, netip, JSON, os/exec, flock, x/sys)` (+40 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 108 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 105 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Daemon` connect `Daemon` to `daemon_test.go`, `testing.T`, `config/config_test.go`, `time.Time`, `context.Context`?**
-  _High betweenness centrality (0.043) - this node is a cross-community bridge._
-- **Are the 17 inferred relationships involving `newFixture()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
-  _`newFixture()` has 17 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `Daemon` connect `Daemon` to `Fake`, `daemon_test.go`, `newFixture`, `Route`, `config/config_test.go`, `time.Time`, `NetshRunner`, `RunSession`?**
+  _High betweenness centrality (0.048) - this node is a cross-community bridge._
+- **Are the 22 inferred relationships involving `newFixture()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
+  _`newFixture()` has 22 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)` to the rest of the system?**
   _45 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Agent Guide & Conventions` be split into smaller, more focused modules?**
   _Cohesion score 0.12 - nodes in this community are weakly interconnected._
-- **Why does `fixture` connect `time.Time` to `newFixture`, `testing.T`, `cli/config.go`, `config/config_test.go`, `context.Context`, `state/control.go`, `Daemon`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
-- **Are the 17 inferred relationships involving `testConfig()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
-  _`testConfig()` has 17 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `RunSession` connect `RunSession` to `daemon_test.go`, `testing.T`, `wg-out-change`, `time.Time`, `Daemon`?**
+  _High betweenness centrality (0.038) - this node is a cross-community bridge._
+- **Are the 18 inferred relationships involving `testConfig()` (e.g. with `TestControl_FR008_MalformedOversizedRejected()` and `TestControl_FR008_PoolExhaustedResponse()`) actually correct?**
+  _`testConfig()` has 18 INFERRED edges - model-reasoned connections that need verification._
 - **Should `State, Data & Control Channel` be split into smaller, more focused modules?**
   _Cohesion score 0.11857707509881422 - nodes in this community are weakly interconnected._

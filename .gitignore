@@ -1,0 +1,12 @@
+# Build output
+bin/
+*.exe
+
+# Local tool state
+.serena/
+
+# Graphify generated files; keep graph.json and GRAPH_REPORT.md tracked
+graphify-out/.graphify_*
+graphify-out/cache/
+graphify-out/graph.html
+graphify-out/wiki/

@@ -1,0 +1,65 @@
+# wg-out-change — Build Plan
+
+Linked: [PRD.md](PRD.md) · [DESIGN.md](DESIGN.md) · [AGENTS.md](../../AGENTS.md)
+
+## Konvensi
+
+- ID task `T-<fase><nn>` (contoh T-001, T-101). Satu task = satu PR.
+- Setiap task mencantumkan FR, acceptance, dan **verify** berupa perintah atau cek manual.
+- Status: todo · doing · review · done · blocked.
+- Jangan mulai task yang dependensinya belum selesai.
+- Agen mengikuti `karpathy-guidelines` (berpikir sebelum koding, simplicity first, perubahan surgical, eksekusi berbasis tujuan): tulis asumsi dulu, ubah hanya yang dibutuhkan task, selesai hanya setelah langkah **verify** lulus.
+- Graphify dipakai (PRD §13.1): jika `graphify-out/graph.json` ada, jawab pertanyaan "di mana / apa / kenapa" dari graf lebih dulu; setelah mengubah PRD/DESIGN/TASKS jalankan `/graphify . --update`.
+- Setiap task wajib mempertahankan pemisahan stdout (data) dan stderr (error), serta format `error[kode]: pesan` sesuai PRD §10.
+
+## Fase 0 — Walking Skeleton
+
+Goal: satu jalur nyata berjalan end-to-end di Linux dan Windows — `config` → `run` memasang route + alamat pertama → Ctrl+C membersihkan keduanya — dan spike Windows membuktikan `/62` serta `/64` bekerja dengan WireGuard nyata.
+
+| ID | Task | FRs | Depends on | Acceptance | Verify | Status |
+|---|---|---|---|---|---|---|
+| T-000 | Agent setup: pastikan Graphify terpasang (`uv tool install graphifyy`, `graphify install --platform opencode`, `/graphify .` setelah dokumen lengkap, `graphify hook install` setelah ada kode) dan skill `karpathy-guidelines` aktif; catat di AGENTS.md | — | — | `graphify-out/graph.json` ada atau perintah setup terdokumentasi; AGENTS.md memuat bagian Agent tooling; skill karpathy aktif | `graphify query "which FR cover config?"` mengembalikan FR-001 dan FR-002; `/graphify .` selesai tanpa error | todo |
+| T-001 | Scaffold repo: `go.mod` (`go 1.27.5`), `cmd/wg-out-change/main.go`, dispatch `version`/`help`, CI GitHub Actions matrix Windows + Linux, cross-compile `windows/amd64`, `linux/amd64`, `linux/arm64` | — | T-000 | `go build` tiga target sukses; `wg-out-change version` dan `help` keluar 0; CI hijau | `gofmt -l .` kosong; `go vet ./...`; `go test ./...`; tiga perintah `GOOS=... GOARCH=... go build ./cmd/wg-out-change` | todo |
+| T-002 | Lapisan render CLI sesuai DESIGN: token ANSI + aturan TTY/`NO_COLOR`, baris event, blok `error[kode]:`, ringkasan status, tabel ASCII, prompt `reset`; tanpa warna di non-TTY | NFR-008, NFR-007 | T-001 | Semua komponen DESIGN §9 punya golden test; output pipa 0 byte escape ANSI; lebar ≤ 100 kolom untuk contoh | `go test ./internal/cli/...`; jalankan `wg-out-change help \| cat` dan cek tidak ada byte `0x1b` | todo |
+| T-003 | Paket config & state: tipe E-01/E-02, validasi prefix/route/interval, fingerprint E-03, tulis JSON atomik, path data OS + `--data-dir`, perintah `config set`, `config show`, `config route add/remove/list`; cek admin | FR-001, FR-002, FR-006 | T-002 | Semua AC FR-001/FR-002 lulus di unit test; `config set` kedua boleh parsial; perubahan field alamat saat `next_index > 0` ditolak `pool_in_use` | `go test ./internal/config/... ./internal/cli/...`; uji manual urutan `config set`, `config route add`, `config route list`, `config show` | todo |
+| T-004 | Paket pool & sesi: aritmetika prefix `net/netip` (indeks → subnet → alamat `::1/loopback_len`, `/62` dan `/64`), batas `pool_len - prefix_len ≤ 32`, lock `gofrs/flock`, model E-03/E-04, helper file kontrol E-05 | FR-003, FR-004 | T-001 | Unit test urutan alamat `/64` dan `/62`, pool habis, `state_mismatch`; lock menolak sesi kedua; tulis-baca state/session round-trip | `go test ./internal/pool/... ./internal/state/...` | todo |
+| T-005 | Runner interface + fake; adapter Linux (`ip -6 addr/route`), deteksi loopback via `net.Interfaces()`, cek root, validasi nama interface; integration test Ubuntu (alamat `/64` dan `/62` di `lo`, route lewat dummy/loopback) | FR-006, NFR-004, NFR-005 | T-004 | Fake runner menguji argumen tanpa shell; integration test lulus sebagai root di `ubuntu-latest`; payload injeksi ditolak | `go test ./internal/runner/...`; `sudo go test -tags=integration ./internal/runner/...` | todo |
+| T-006 | Adapter Windows (`netsh interface ipv6 add/delete address` dan `route` dengan `store=active`), cek admin via `x/sys/windows`, deteksi loopback; integration test Windows runner; **spike manual**: alamat `/64` dan `/62` di Loopback Pseudo-Interface dengan WireGuard nyata, `curl -6` memakai alamat aktif (Q-1, Q-2) | FR-006, NFR-004, NFR-005, NFR-006 | T-004 | Integration test lulus di `windows-latest`; hasil spike Q-1/Q-2 dicatat di PRD §20 (lulus atau fallback diputuskan) | `go test -tags=integration ./internal/runner/...` di Windows admin; checklist manual spike: `netsh interface ipv6 show address`, `curl -6` ke layanan echo, ulangi untuk `/62` | todo |
+| T-007 | Sesi `run` end-to-end: lock, pra-cek, write-ahead session, tambah route, alokasi + pasang alamat, rollback saat gagal, tetap hidup, tangani Ctrl+C/SIGTERM, cleanup alamat + route milik sesi, pertahankan `next_index` | FR-003, FR-004, FR-005 | T-005, T-006 | Semua AC FR-003/FR-004/FR-005 lulus; skenario route kedua gagal tidak meninggalkan perubahan; SIGTERM selesai ≤ 5 detik; route asing tidak disentuh | `go test ./internal/daemon/...`; integration `run` di Linux dan Windows: start → cek `ip`/`netsh` → SIGTERM → cek bersih; catat hasil di PR | todo |
+
+## Fase 1 — MVP
+
+Goal: rotasi otomatis dan manual, `status`, `reset`, pemulihan sesi basi, lalu pilot 7 hari di Windows dan Linux.
+
+| ID | Task | FRs | Depends on | Acceptance | Verify | Status |
+|---|---|---|---|---|---|---|
+| T-101 | Timer rotasi otomatis: interval 0 = nonaktif; rotasi sukses (otomatis/manual) menjadwalkan ulang timer; kegagalan pool tidak menghentikan sesi; clock/timer dapat diinjeksi | FR-007 | T-007 | AC1–AC4 FR-007 lulus dengan fake clock; tidak ada `time.Sleep` panjang di test | `go test ./internal/daemon/... -run TestRun_AutoRotate -v` | todo |
+| T-102 | Kanal kontrol `rotate`: tulis `control/request.json` atomik, `run` poll 250 ms, tulis response dengan `id` cocok, batas 4 KiB, tolak request kedua, timeout 10 detik, perintah `rotate` menampilkan hasil dan kode error | FR-008 | T-101 | AC1–AC4 FR-008 lulus; tidak ada request/response tertinggal setelah selesai; output pipa hanya hasil/error | `go test ./internal/state/... ./internal/daemon/... ./internal/cli/...`; manual: terminal 1 `run`, terminal 2 `rotate` 2 kali | todo |
+| T-103 | Perintah `status`: baca-only, tampilkan config, sesi (`running`/`stopped`/`recovery_needed`), alamat aktif, `next_index/pool_size`, interval, route; tetap 0 saat config belum ada dengan `config_missing` | FR-009 | T-007 | AC1–AC4 FR-009 lulus; status tidak menulis file apa pun | `go test ./internal/cli/... -run TestStatus`; bandingkan mtime file sebelum/sesudah `status` | todo |
+| T-104 | Perintah `reset`: tolak saat lock dipegang (`run_active`); prompt TTY atau `--yes`; non-TTY tanpa `--yes` → `confirmation_required` exit 2; bersihkan sisa sesi basi lalu `next_index = 0`; bila cleanup gagal, pool tidak diubah | FR-010 | T-103 | AC1–AC4 FR-010 lulus; jawaban `n`/Enter tidak mengubah file; reset setelah 3 rotasi membuat `run` berikutnya memakai indeks 0 | `go test ./internal/cli/... ./internal/daemon/... -run TestReset`; uji manual TTY dan `reset --yes` | todo |
+| T-105 | Rekonsiliasi sesi basi di awal `run` dan `reset`: deteksi lock bebas + `RunSession` sisa, hapus alamat dan route tercatat, lanjutkan alokasi; uji kill paksa saat aktif dan saat rotasi | FR-011 | T-104 | AC1–AC4 FR-011 lulus; 0 alamat/route milik aplikasi tersisa setelah 20 siklus crash; crash-injection 100 iterasi tidak merusak JSON | `go test ./internal/daemon/... -run TestRecovery -v`; integration kill test di Linux dan Windows | todo |
+| T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, contoh interface, Q-3), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105 | Pilot 7 hari selesai di Windows dan Linux; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | todo |
+
+## Fase 2
+
+Belum direncanakan untuk rilis ini. Kandidat dari non-tujuan: service systemd/Windows Service (NG-5, Q-4), binding per aplikasi bila Q-2 gagal (NG-2), multi-profil (NG-4), rotasi berbasis kesehatan koneksi (NG-3).
+
+## Daftar Periksa Lintas Task
+
+- [ ] Semua state CLI untuk permukaan yang tersentuh (kosong, progres, error, tanpa izin, domain) diimplementasikan dan diuji.
+- [ ] Format `error[kode]: pesan` dan exit code 0/1/2 sesuai PRD §10; tidak ada output ANSI di non-TTY/`NO_COLOR`.
+- [ ] Cek Karpathy: asumsi ditulis, tidak ada kode spekulatif, diff hanya untuk task ini, langkah verify lulus.
+- [ ] Input divalidasi di batas (config, route, request kontrol, nama interface); perintah OS tanpa shell.
+- [ ] Error path diuji: rollback, cleanup gagal, pool habis, sesi basi.
+- [ ] Test ditambah/diperbarui; CI hijau di Windows dan Linux.
+- [ ] Tidak ada dependensi baru tanpa alasan di PR; tidak ada hex warna langsung di luar token.
+- [ ] PRD/DESIGN diperbarui bila perilaku berubah (baris change log).
+
+## Daftar Periksa Rilis
+
+- [ ] Semua FR Must fase berjalan selesai dan terverifikasi.
+- [ ] NFR-001 sampai NFR-010 diuji dan hasilnya dicatat (termasuk benchmark 50 rotasi dan crash-injection 100 iterasi).
+- [ ] Integration test lulus di `windows-latest` dan `ubuntu-latest` dengan hak admin/root.
+- [ ] Pilot nyata dengan WireGuard di Windows dan Linux lulus; Q-1 dan Q-2 terjawab dan tercatat.
+- [ ] README berisi urutan pemakaian, contoh Windows/Linux, kode error, dan prosedur rollback.
+- [ ] Tidak ada PII/secret di repo; `govulncheck ./...` bersih; direktori data admin-only terverifikasi.

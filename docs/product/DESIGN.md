@@ -1,0 +1,323 @@
+# wg-out-change — Design System & Spesifikasi Output CLI
+
+| Field | Nilai |
+|---|---|
+| Base style | `terminal` — Terminal / Hacker |
+| Layout modifier | tidak ada — CLI satu kolom |
+| Modes | Gelap utama, terang didukung, plus mode polos tanpa warna |
+| Density | compact |
+| Platform & output | CLI native Go (Windows/Linux); tanpa Flutter, iOS, Android, atau Expo; output teks stdout/stderr dengan ANSI opsional |
+| Linked PRD | [PRD.md](PRD.md) v0.1 |
+
+## 1. Tesis Desain
+
+> Operator jaringan sedang bekerja di terminal, sering saat VPN aktif dan egress IPv6 bermasalah; output harus terasa seperti alat sistem yang tenang dan presisi: alamat IPv6, status, dan penyebab error terbaca dalam satu pandangan, dengan aksen hijau fosfor hanya untuk status aktif/sukses.
+
+- Harus terasa: presisi, tenang, dapat diaudit.
+- Tidak boleh terasa: ramai, dekoratif, seperti demo peretasan.
+- Dials (1–10): layout variance `2` · motion intensity `1` · visual density `6`.
+- Alasan gaya: `terminal` adalah gaya yang dipetakan untuk developer tools, infrastruktur, dan keamanan; monospace dan tata letak berbasis baris cocok untuk alamat IPv6, route, dan log event.
+- Batas: gaya `terminal` hanya berlaku pada tipografi monospace, palet ANSI, dan komponen baris/tabel. Tidak ada animasi typewriter, kedip kursor, atau grafik dekoratif di output perintah.
+- Kalibrasi landing/marketing: N/A (CLI native, bukan halaman pemasaran).
+
+## 2. Pola yang Dilarang untuk Produk Ini
+
+- Tidak ada banner ASCII besar, tengkorak, atau animasi `hacking` palsu.
+- Tidak ada status yang disampaikan hanya dengan warna; selalu ada label teks (`OK`, `WARN`, `ERR`, `INFO`, atau nama status).
+- Tidak ada emoji di output, bantuan, atau pesan error.
+- Tidak ada escape ANSI saat stdout bukan TTY, saat `NO_COLOR` diset, atau saat `TERM=dumb`.
+- Tidak ada warna untuk paragraf bantuan panjang; teks bantuan memakai warna default terminal.
+- Tidak ada spinner atau indikator berkedip; tunggu `rotate` ditampilkan sebagai satu baris statis.
+- Tidak ada output JSON campuran di stdout manusia; format manusia dan format mesin tidak dicampur dalam satu aliran.
+- Tidak ada prompt interaktif selain konfirmasi `reset`.
+
+## 3. Token Warna
+
+Warna diambil dari ekspor `terminal` di [tokens-terminal.json](tokens-terminal.json). CLI tidak melukis latar; terminal pengguna yang menentukan latar. Token `background` dan `surface` menjadi acuan uji kontras, bukan warna yang dicetak.
+
+| Token | Light | Dark | Pendekatan ANSI | Penggunaan |
+|---|---|---|---|---|
+| background | `#F5F7F2` | `#0C0F0A` | latar terminal | Acuan kontras, tidak dicetak |
+| foreground | `#10170C` | `#D4F7C5` | default foreground | Teks utama, tabel, bantuan |
+| surface | `#FFFFFF` | `#11160E` | latar terminal | Acuan kontras, tidak dicetak |
+| muted-foreground | `#44513C` | `#8FB582` | ANSI 8 (bright black) | Meta, timestamp, kolom sekunder |
+| primary | `#1F6F00` | `#7CFC00` | ANSI 2 (green) | Alamat aktif, nilai kunci, label `OK` |
+| highlight | `#9A5B00` | `#FFB000` | ANSI 3 (yellow) | Aksen sekunder untuk prefix/route yang disorot |
+| success | `#067647` | `#47CD89` | ANSI 2 atau 10 (green) | `rotation_succeeded`, `cleanup_completed` |
+| warning | `#B54708` | `#FDB022` | ANSI 3 atau 11 (yellow) | `recovery_needed`, peringatan pool hampir habis |
+| destructive | `#B42318` | `#F97066` | ANSI 1 atau 9 (red) | `error[kode]`, `cleanup_failed`, konfirmasi `reset` |
+| info | `#175CD3` | `#53B1FD` | ANSI 4 atau 6 (blue/cyan) | Baris bantuan dan `INFO` |
+| border | `#C6D1BA` | `#24331D` | ANSI 8 | Garis tabel ASCII (`-`, `+`, `|`) memakai warna default bila ragu |
+| primary-foreground | `#FFFFFF` | `#0C0F0A` | ANSI inverse | Teks di atas blok terisi, bila dipakai |
+
+Laporan kontras: `contrast_check.py` dijalankan untuk semua pasangan teks di kedua mode; **semua pasangan lulus WCAG 2.2 AA (≥ 4.5:1)**. Pasangan terendah: `warning` di terang `#B54708` pada `#F5F7F2` = 5.03:1 dan `highlight` di terang `#9A5B00` pada `#F5F7F2` = 5.03:1. Pasangan utama: `foreground` di terang 16.93:1, di gelap 16.46:1; `primary` di terang 5.84:1, di gelap 14.50:1; `destructive` di terang 6.09:1, di gelap 6.93:1; `success` di terang 5.28:1, di gelap 9.52:1; `info` di terang 5.55:1, di gelap 8.34:1.
+
+Aturan mode warna:
+- Warna aktif hanya bila stdout adalah TTY, `NO_COLOR` tidak diset, dan `TERM` bukan `dumb`.
+- Mode polos memakai teks yang sama tanpa escape ANSI; semua informasi tetap ada.
+- Istilah `light` dan `dark` mengikuti tema terminal pengguna, bukan flag aplikasi.
+
+## 4. Tipografi
+
+CLI tidak dapat memuat font sendiri; gaya memilih monospace sistem. Urutan fallback: JetBrains Mono, Cascadia Mono, Consolas, DejaVu Sans Mono, monospace terminal.
+
+| Peran | Font | Ukuran / line-height | Berat | Tracking | Penggunaan |
+|---|---|---|---|---|---|
+| body | monospace terminal | 1 sel / 1 baris | 400 | 0 | Bantuan, pesan, nilai tabel |
+| label | monospace terminal | 1 sel / 1 baris | 500 | 0 | Nama field, header tabel |
+| strong | monospace terminal | 1 sel / 1 baris | 700 | 0 | Alamat aktif, kode error |
+| mono/data | monospace terminal | 1 sel / 1 baris | 400 | 0 | Alamat IPv6, prefix, route, PID, timestamp |
+
+Aturan:
+- Semua angka dalam tabel rata kanan; alamat IPv6 dan prefix rata kiri; nama field rata kiri.
+- Lebar target bantuan dan error ≤ 100 kolom; tabel status ≤ 100 kolom. Pada terminal 80 kolom, tabel boleh membungkus per baris tanpa memotong alamat.
+- Tidak ada perataan tengah; tidak ada heading dekoratif; tidak ada font display terpisah.
+
+## 5. Ruang, Tata Letak & Bentuk
+
+- Skala spasi: 1 baris kosong antar-blok; 2 spasi antar-kolom tabel; indentasi 2 spasi untuk detail di bawah event.
+- Grid: satu kolom. Tidak ada panel samping, modal, atau overlay.
+- Radius dan bayangan: 0 (tidak berlaku di terminal). Garis memakai karakter ASCII `-`, `+`, `|` agar lebar konsisten di Windows dan Linux.
+- Urutan blok output standar: ringkasan → detail → langkah lanjut.
+- Setiap event `run` adalah satu baris; detail multi-baris hanya untuk error atau ringkasan stop.
+- Buruk: tabel dengan lebar tidak tetap, alamat IPv6 terpotong, atau warna tanpa label.
+
+## 6. Shell Aplikasi & Navigasi
+
+Bentuk aplikasi adalah pemanggilan perintah, bukan layar penuh. Pohon navigasi:
+
+```
+wg-out-change
++-- config set | show | route add | remove | list
++-- run
++-- rotate
++-- status
++-- reset [--yes]
++-- version | help
+```
+
+Navigasi keyboard: `Ctrl+C` menghentikan `run`; `y`/`n` hanya pada prompt `reset`; tidak ada tombol cepat, menu, atau mode layar penuh.
+
+Kerangka output `run` dan `status`:
+
+```
+$ wg-out-change status
+wg-out-change status
+
+Config
+  prefix            2001:db8:abcd:1200::/56
+  pool              /60 (16 subnet)
+  loopback prefix   /64
+  interface         wg0
+  interval          10m0s
+  route             ::/0 dev wg0 via fe80::1 metric 100
+
+Session
+  state             running
+  pid               4821
+  active            2001:db8:abcd:1210::1/64
+  pool used         2/16
+  last rotation     2026-12-29T10:15:30Z (auto)
+```
+
+Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select/Combobox) tidak berlaku karena produk ini CLI native.
+
+## 7. Ikonografi, Citra & Ilustrasi
+
+- Tidak ada ikon grafis, citra, atau ilustrasi.
+- Penanda status berupa teks: `OK`, `WARN`, `ERR`, `INFO`; panah alamat memakai `->`; pemisah memakai `-` atau `|`.
+- Tidak ada emoji, logo ASCII, atau karakter box-drawing Unicode yang lebarnya berbeda antar-terminal.
+- Tanda `$` hanya dipakai di contoh perintah pada bantuan, tidak dicetak di output nyata.
+
+## 8. Gerak
+
+| Interaksi | Durasi | Easing | Catatan |
+|---|---|---|---|
+| Semua output | 0 ms | tidak ada | Tidak ada animasi, spinner, atau efek ketik |
+| Menunggu `rotate` | 0 ms | tidak ada | Satu baris statis `INFO menunggu respons rotate (maks 10 dtk)` bila TTY |
+| Prompt `reset` | 0 ms | tidak ada | Prompt langsung tampil dan menunggu input |
+
+`prefers-reduced-motion` tidak relevan di CLI; tidak ada gerak yang perlu dikurangi.
+
+## 9. Komponen CLI
+
+### Blok Bantuan & Penggunaan
+- Anatomi: satu baris ringkasan, bagian `Pemakaian:`, daftar flag, 1–3 contoh, bagian `Kode keluar:`.
+- States: normal; flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]`, exit 2).
+- Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/56`, bukan penanda sudut; tidak ada warna di blok bantuan.
+
+### Baris Event `run`
+- Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
+- Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1210::1/64 next_index=2 duration_ms=412`.
+- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_add_failed`, `addr_add_failed`, `cleanup_failed`).
+- Aturan: warna hanya pada kata level; field dan nilai tetap polos; event dan nama field berbahasa Inggris sesuai PRD §15.
+
+### Ringkasan Status & Tabel
+- Anatomi: judul bagian, baris `label` dua spasi `nilai`; tabel route memakai header `dst`, `dev`, `via`, `metric`, `owner`.
+- States: kosong (pesan + contoh perintah), terisi, error (`config_missing`), tanpa izin (`permission_denied`), domain (`running`, `stopped`, `recovery_needed`).
+- Aturan: alamat IPv6 tidak pernah dipotong; nilai kosong ditulis `-`; angka rata kanan; pemilik route `sesi` atau `eksternal` tidak dipakai karena hanya route milik sesi yang dicatat.
+
+### Blok Error
+- Anatomi: baris pertama `error[kode]: pesan` di stderr; baris kedua opsional `saran: langkah perbaikan`; exit code 0/1/2.
+- Contoh: `error[pool_exhausted]: semua 16 subnet pool sudah terpakai` lalu `saran: hentikan run lalu jalankan "wg-out-change reset"`.
+- States: validasi (exit 2), operasional (exit 1), izin (exit 1), timeout (exit 1), konflik (`run_active`, `rotate_in_progress`; exit 1).
+- Aturan: tanpa stack trace; kode error selalu sama dengan PRD §10; warna destructive hanya pada awalan `error`, bukan seluruh paragraf.
+
+### Prompt Konfirmasi `reset`
+- Anatomi: pertanyaan yang menyebut jumlah terpakai dan akibatnya, lalu `[y/N]`; jawaban `y`/`ya` (tidak peka huruf besar) melanjutkan, jawaban lain atau Enter membatalkan.
+- Contoh: `Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N]`
+- States: menunggu jawaban · batal (`Reset dibatalkan; pool tetap 3/16`) · lanjut (ringkasan pool) · non-TTY tanpa `--yes` (`error[confirmation_required]`, exit 2).
+- Aturan: tidak ada dialog grafis; prompt hanya di TTY; `--yes` mencetak ringkasan yang sama tanpa prompt.
+
+### Baris Tunggu & Hasil `rotate`
+- Anatomi: bila TTY, satu baris `INFO menunggu respons rotate (maks 10 dtk)`; lalu hasil `Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16)` atau blok error.
+- States: sukses · tidak ada sesi (`not_running`) · sibuk (`rotate_in_progress`) · pool habis · timeout · tanpa izin.
+- Aturan: tidak ada spinner; output pipa tidak memuat baris tunggu, hanya hasil atau error.
+
+### Pemilih / Combobox
+- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari flag `--interface` atau `--dev` dan divalidasi terhadap daftar interface OS saat `run`.
+
+## 10. Spesifikasi Permukaan CLI
+
+### S-01 Konfigurasi — `config set|show|route add|remove|list`
+- **Tujuan / aksi utama:** operator mengisi profil dan route persisten; `config show` menampilkan nilai tersimpan.
+- **Tata letak:**
+```
+$ wg-out-change config show
+Config: /var/lib/wg-out-change/config.json
+
+  prefix            2001:db8:abcd:1200::/56
+  pool prefix       /60
+  loopback prefix   /64
+  interface         wg0
+  interval          10m0s
+  routes            1
+
+$ wg-out-change config route list
+DST              DEV   VIA         METRIC  OWNER
+::/0             wg0   fe80::1     100     config
+```
+- **Hierarki:** 1) ringkasan config, 2) tabel route, 3) pesan error dan saran.
+- **Komponen:** ringkasan status, tabel route, blok error, bantuan flag.
+- **Konten realistis:** prefix `2001:db8:abcd:1200::/56`, interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`.
+- **States:** kosong (`config_missing` + contoh `config set` lengkap) · loading (baris `Menyimpan config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`) · no-permission (`permission_denied`) · domain (config valid, 64 route).
+- **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route.
+- **FRs:** FR-001, FR-002, FR-006.
+
+### S-02 Sesi `run` — `run`
+- **Tujuan / aksi utama:** menjalankan sesi foreground yang memasang route dan alamat, merotasi sesuai interval, dan mencatat semua event.
+- **Tata letak:**
+```
+$ sudo wg-out-change run
+time=2026-12-29T10:00:00Z level=INFO event=session_started pid=4821 prefix=2001:db8:abcd:1200::/56
+time=2026-12-29T10:00:00Z level=INFO event=session_ready active=2001:db8:abcd:1200::1/64 prefix_len=64 used=1/16
+time=2026-12-29T10:10:00Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200::1/64 new=2001:db8:abcd:1210::1/64 next_index=2 duration_ms=388
+^C
+time=2026-12-29T10:12:00Z level=INFO event=cleanup_completed removed_address=2001:db8:abcd:1210::1/64 removed_routes=1 remaining_routes=0
+```
+- **Hierarki:** 1) event kesiapan (`session_ready`), 2) event rotasi, 3) error dan ringkasan cleanup.
+- **Komponen:** baris event, blok error, ringkasan cleanup.
+- **Konten realistis:** prefix `/56` dengan pool `/60` (16 subnet), interval `10m0s`, alamat aktif `2001:db8:abcd:1210::1/64`.
+- **States:** kosong (`config_missing`) · loading/progres (`session_started`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `run_active`, `state_mismatch`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
+- **Responsif:** baris event boleh membungkus di terminal 80 kolom; setiap baris log tetap satu record yang dapat disambung; tidak ada progress bar.
+- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011.
+
+### S-03 Rotasi Manual — `rotate`
+- **Tujuan / aksi utama:** meminta satu rotasi ke sesi `run` aktif dan menampilkan hasil akhir.
+- **Tata letak:**
+```
+$ wg-out-change rotate
+INFO menunggu respons rotate (maks 10 dtk)
+Rotasi selesai: 2001:db8:abcd:1210::1/64 (terpakai 2/16, next_index=2)
+```
+- **Hierarki:** 1) hasil alamat baru atau kode error, 2) baris tunggu bila TTY, 3) saran perbaikan.
+- **Komponen:** baris tunggu, output hasil, blok error.
+- **Konten realistis:** sukses `2001:db8:abcd:1210::1/64`; gagal `error[not_running]: tidak ada sesi run yang aktif`.
+- **States:** kosong (tidak ada sesi, `not_running`) · loading/progres (baris tunggu ≤ 10 detik) · error (`pool_exhausted`, `timeout`, `shutting_down`) · no-permission (`permission_denied`) · domain (`rotate_in_progress`).
+- **Responsif:** baris tunggu hanya untuk TTY; output pipa hanya berisi hasil atau error.
+- **FRs:** FR-005, FR-006, FR-008.
+
+### S-04 Status — `status`
+- **Tujuan / aksi utama:** melihat ringkasan read-only config, sesi, pool, dan route.
+- **Tata letak:**
+```
+$ wg-out-change status
+Config
+  prefix            2001:db8:abcd:1200::/56
+  pool              /60 (16 subnet)
+  loopback prefix   /64
+  interface         wg0
+  interval          10m0s
+
+Session
+  state             running
+  pid               4821
+  active            2001:db8:abcd:1210::1/64
+  pool used         2/16
+  recovery          none
+
+Routes
+  dst     dev   via       metric  owner
+  ::/0    wg0   fe80::1   100     sesi
+```
+- **Hierarki:** 1) status sesi dan alamat aktif, 2) pemakaian pool, 3) tabel route.
+- **Komponen:** ringkasan status, tabel route, blok error.
+- **Konten realistis:** status `running`, `stopped`, atau `recovery_needed`; alamat aktif `-` saat stop; pool `2/16`.
+- **States:** kosong (`config_missing`) · loading/progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · no-permission (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`).
+- **Responsif:** tabel route membungkus di 80 kolom; alamat IPv6 tidak dipotong.
+- **FRs:** FR-006, FR-009, FR-011.
+
+### S-05 Reset — `reset`
+- **Tujuan / aksi utama:** mengosongkan tanda pool setelah konfirmasi dan pembersihan sisa sesi basi.
+- **Tata letak:**
+```
+$ wg-out-change reset
+Reset pool 3/16 terpakai? Semua tanda terpakai akan dihapus. [y/N] y
+Pool direset: 0/16 terpakai, next_index=0
+```
+- **Hierarki:** 1) pertanyaan konfirmasi dengan jumlah terpakai, 2) hasil reset, 3) error dan saran.
+- **Komponen:** prompt konfirmasi, ringkasan hasil, blok error.
+- **Konten realistis:** sebelum `3/16`, sesudah `0/16`; bila `run` aktif: `error[run_active]: hentikan sesi run sebelum reset`.
+- **States:** kosong (`0/16`, tetap minta konfirmasi kecuali `--yes`) · loading/progres (menunggu input; membersihkan sisa sesi) · error (`confirmation_required`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`run_active`, sukses, batal).
+- **Responsif:** prompt hanya di TTY; `--yes` di mode non-interaktif tidak mencetak prompt; output batal tetap satu baris.
+- **FRs:** FR-006, FR-010, FR-011.
+
+## 11. Konten & Gaya Bahasa
+
+- Suara: ringkas, faktual, operator-ke-operator. Sapa pengguna dengan "Anda" hanya di pesan yang butuh sapaan; instruksi ditulis imperatif.
+- Perintah dan flag: verb-first (`config set`, `config route add`, `reset --yes`).
+- Error: apa yang terjadi + langkah berikutnya, dalam format `error[kode]: pesan` dan `saran: langkah`. Contoh: `error[run_active]: sesi run masih aktif (pid 4821)` lalu `saran: hentikan dengan Ctrl+C, lalu jalankan ulang perintah ini`.
+- Empty state: jelaskan isi yang kosong + satu perintah contoh yang dapat disalin. Contoh untuk route kosong: `Belum ada route. Tambahkan: wg-out-change config route add --dst ::/0 --dev wg0`.
+- Istilah mengikuti glosarium PRD §22: `prefix routed`, `pool`, `alamat aktif`, `next_index`, `sesi run`, `reset`, `rekonstruksi` tidak dipakai; gunakan `rekonsiliasi`.
+- Nilai status dan event memakai nama Inggris dari PRD (`running`, `stopped`, `recovery_needed`, `rotation_succeeded`, `pool_exhausted`); kalimat penjelas memakai Bahasa Indonesia.
+- Tidak ada tanda seru, emoji, atau bahasa pemasaran.
+
+## 12. Daftar Periksa Aksesibilitas
+
+- [x] Semua pasangan teks yang dikirim ke terminal ≥ 4.5:1 di mode terang dan gelap (lihat §3).
+- [x] Status tidak pernah disampaikan hanya dengan warna; selalu ada label teks.
+- [x] Mode `NO_COLOR` dan non-TTY menghasilkan teks polos tanpa escape ANSI; semua informasi tetap ada.
+- [x] Output linear dan dapat dibaca pembaca layar; tidak ada kursor yang dipindahkan atau layar penuh.
+- [x] Prompt `reset` memakai default aman `N`; jawaban kosong membatalkan; prompt hanya di TTY.
+- [x] Semua perintah dapat dijalankan hanya dengan keyboard; tidak ada batas waktu input.
+- [x] Kode error dan exit code konsisten dengan PRD §10; kesalahan dapat disalin apa adanya.
+- [ ] Fokus visual, target sentuh 24/44 px, dan pembaca layar peramban: N/A untuk CLI native.
+- [ ] Mode gerak dikurangi: N/A karena tidak ada animasi.
+
+## 13. Catatan Implementasi
+
+- **Token warna:** [tokens-terminal.json](tokens-terminal.json) dihasilkan dari `python scripts/styles.py export terminal --format json`; pemetaan ANSI dan aturan TTY/`NO_COLOR` diimplementasikan di `internal/cli/style.go`.
+- **Pemetaan komponen:** fungsi render internal di `internal/cli/render.go` (event log, blok error, ringkasan, tabel, prompt) tanpa library UI pihak ketiga; `log/slog` untuk event `run`.
+- **Aturan warna:** jangan memakai nilai hex langsung di kode tampilan; gunakan token semantik di atas. Jangan menambah warna atau emoji tanpa memperbarui DESIGN.md dan menjalankan ulang `contrast_check.py`.
+- **Output polos:** deteksi TTY memakai `golang.org/x/term` hanya bila diperlukan; jalur non-TTY tidak boleh menulis byte escape. Bila `x/term` ditambahkan, catat alasannya di PR deskripsi.
+- **Pratinjau:** tidak ada `style-preview.html`; pratinjau adalah menjalankan perintah CLI di terminal nyata.
+- **CLI visual QA** (setelah kode tampilan berubah):
+  - [ ] Jalankan semua perintah di Windows Terminal, `cmd`, PowerShell, dan terminal Linux pada lebar 80 dan 120 kolom; tidak ada alamat IPv6 terpotong atau tabel rusak.
+  - [ ] Jalankan dengan `NO_COLOR=1` dan pipa (`wg-out-change status | cat`); 0 byte escape ANSI di output.
+  - [ ] Periksa setiap kode error di PRD §10: format `error[kode]:`, saran, dan exit code sesuai.
+  - [ ] Periksa event `run` dapat dibaca sebagai pasangan `key=value` dan cocok dengan nama event PRD §15.
+  - [ ] Periksa kontras warna di tema terminal terang dan gelap terhadap laporan §3.
+  - [ ] Periksa `reset` interaktif: `n`, Enter, dan `y` berperilaku benar; `--yes` tidak menampilkan prompt.
+  - [ ] Periksa output `rotate` saat sesi tidak aktif, sukses, dan timeout; tidak ada spinner atau baris tunggu di output pipa.
+- **UI-1 (top loading bar), UI-2 (dialog konfirmasi peramban), dan Select/Combobox:** tidak berlaku untuk CLI native; navigasi halaman dan elemen peramban tidak ada di produk ini.
+

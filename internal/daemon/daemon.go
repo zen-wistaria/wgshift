@@ -1,0 +1,516 @@
+// Package daemon implements the foreground `run` session: preflight, stale
+// session reconciliation, write-ahead session, route/address application with
+// rollback, rotation, and clean shutdown (FR-003, FR-004, FR-005, FR-011).
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/netip"
+	"os"
+	"strconv"
+	"sync"
+	"time"
+
+	"wg-out-change/internal/config"
+	"wg-out-change/internal/pool"
+	"wg-out-change/internal/runner"
+	"wg-out-change/internal/state"
+)
+
+const defaultOpTimeout = 5 * time.Second
+
+// Options holds the dependencies and configuration for one run session.
+// The CLI checks admin rights and loads/validates config before calling Run.
+type Options struct {
+	DataDir string
+	Config  config.Config
+	Runner  runner.Runner
+	// Out receives structured event lines when Emit is nil. Defaults to
+	// io.Discard; the CLI should pass stdout.
+	Out io.Writer
+	// Emit overrides event output, e.g. an adapter around cli.WriteEvent for
+	// TTY color rules.
+	Emit      EmitFunc
+	Now       func() time.Time
+	PID       int
+	OpTimeout time.Duration
+}
+
+// Daemon owns one foreground run session.
+type Daemon struct {
+	cfg         config.Config
+	pool        pool.Pool
+	runner      runner.Runner
+	statePath   string
+	sessionPath string
+	lockPath    string
+	emit        EmitFunc
+	now         func() time.Time
+	pid         int
+	opTimeout   time.Duration
+
+	mu        sync.Mutex
+	lock      *state.Lock
+	loopback  string
+	poolState state.PoolState
+	session   state.RunSession
+	active    netip.Prefix
+	running   bool
+}
+
+// New validates options and builds a Daemon without touching the OS or files.
+func New(opts Options) (*Daemon, error) {
+	if opts.DataDir == "" {
+		return nil, errors.New("data dir wajib diisi")
+	}
+	if opts.Runner == nil {
+		return nil, errors.New("runner wajib diisi")
+	}
+	if err := opts.Config.Validate(); err != nil {
+		return nil, err
+	}
+	p, err := pool.New(opts.Config.Prefix, opts.Config.PoolPrefixLen, opts.Config.LoopbackPrefixLen)
+	if err != nil {
+		return nil, err
+	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	pid := opts.PID
+	if pid <= 0 {
+		pid = os.Getpid()
+	}
+	opTimeout := opts.OpTimeout
+	if opTimeout <= 0 {
+		opTimeout = defaultOpTimeout
+	}
+	d := &Daemon{
+		cfg:         opts.Config,
+		pool:        p,
+		runner:      opts.Runner,
+		statePath:   state.StatePath(opts.DataDir),
+		sessionPath: state.SessionPath(opts.DataDir),
+		lockPath:    state.LockPath(opts.DataDir),
+		emit:        opts.Emit,
+		now:         now,
+		pid:         pid,
+		opTimeout:   opTimeout,
+	}
+	if d.emit == nil {
+		w := opts.Out
+		if w == nil {
+			w = io.Discard
+		}
+		d.emit = func(at time.Time, level Level, event string, fields ...Field) error {
+			return writeEvent(w, at, level, event, fields...)
+		}
+	}
+	return d, nil
+}
+
+// Run executes a foreground session until ctx is canceled, then performs clean
+// shutdown. Signal handling (Ctrl+C/SIGTERM) is the caller's responsibility.
+func Run(ctx context.Context, opts Options) error {
+	d, err := New(opts)
+	if err != nil {
+		return err
+	}
+	if err := d.Start(ctx); err != nil {
+		return err
+	}
+	return d.Serve(ctx)
+}
+
+// Start acquires the session lock, runs preflight and reconciliation, applies
+// routes and the first pool address, and leaves the session running.
+// T-101 extends Serve with the rotation timer.
+func (d *Daemon) Start(ctx context.Context) (err error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.running {
+		return &Error{Code: state.CodeRunActive, Message: "sesi run lain sedang aktif"}
+	}
+	lock := state.NewLock(d.lockPath)
+	if err := lock.Acquire(); err != nil {
+		return err
+	}
+	d.lock = lock
+	defer func() {
+		if err != nil {
+			_ = d.releaseLockLocked()
+		}
+	}()
+
+	exists, err := d.runner.InterfaceExists(d.cfg.Interface)
+	if err != nil {
+		return d.interfaceError("periksa interface", err)
+	}
+	if !exists {
+		return &Error{
+			Code:    CodeInterfaceMissing,
+			Message: fmt.Sprintf("interface %s tidak ditemukan", d.cfg.Interface),
+		}
+	}
+	loopback, err := d.runner.LoopbackInterface()
+	if err != nil {
+		return d.interfaceError("cari interface loopback", err)
+	}
+	d.loopback = loopback
+
+	ps, err := state.LoadPoolStateFor(d.statePath, d.pool)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			ps = state.NewPoolState(d.pool.Fingerprint(), d.now())
+		} else {
+			return err
+		}
+	}
+	d.poolState = ps
+	d.event(LevelInfo, EventSessionStarted,
+		Field{"pid", strconv.Itoa(d.pid)},
+		Field{"prefix", d.cfg.Prefix})
+
+	if err := d.reconcile(ctx); err != nil {
+		return err
+	}
+	alloc, err := d.pool.Allocate(d.poolState.NextIndex)
+	if err != nil {
+		return err
+	}
+	return d.beginSession(ctx, alloc)
+}
+
+func (d *Daemon) interfaceError(action string, err error) error {
+	if code := runner.ErrorCode(err); code != "" {
+		return err
+	}
+	return &Error{Code: CodeInterfaceMissing, Message: fmt.Sprintf("%s: %v", action, err)}
+}
+
+// Serve keeps the session alive until ctx is canceled, then stops cleanly.
+// T-101 will add the rotation timer to this loop; T-102 the control poll.
+func (d *Daemon) Serve(ctx context.Context) error {
+	<-ctx.Done()
+	return d.Stop(ctx)
+}
+
+func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation) error {
+	session := state.NewRunSession(d.pid, d.now())
+	addrStr := alloc.Address.String()
+	if err := session.SetActiveAddress(addrStr); err != nil {
+		return err
+	}
+	d.session = session
+	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+		return err
+	}
+
+	for _, rc := range d.cfg.Routes {
+		owned := ownedRouteFromConfig(rc)
+		if err := d.session.AddOwnedRoute(owned); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
+		}
+		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed,
+				Message: fmt.Sprintf("catat route %s dev %s: %v", owned.Dst, owned.Dev, err)}, false)
+		}
+		rr, err := runnerRouteFromOwned(owned)
+		if err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
+		}
+		if err := d.addRoute(ctx, rr); err != nil {
+			// The failed route was not added by this session; drop its
+			// write-ahead record before rolling back earlier routes.
+			d.session.RemoveOwnedRoute(owned.Dst, owned.Dev)
+			primary := &Error{
+				Code:    CodeRouteAddFailed,
+				Message: fmt.Sprintf("tambah route %s dev %s: %v", owned.Dst, owned.Dev, err),
+			}
+			return d.abortStartup(ctx, primary, false)
+		}
+	}
+
+	if err := d.addAddress(ctx, d.loopback, alloc.Address); err != nil {
+		primary := &Error{
+			Code:    CodeAddrAddFailed,
+			Message: fmt.Sprintf("pasang alamat %s di %s: %v", addrStr, d.loopback, err),
+		}
+		return d.abortStartup(ctx, primary, false)
+	}
+
+	// Session becomes running before PoolState advances: a crash between the
+	// two leaves a stale session pointing at the new address while next_index
+	// is still unchanged, so reconciliation removes it and reuses the index.
+	if err := d.session.Transition(state.SessionRunning); err != nil {
+		return d.abortStartup(ctx, err, true)
+	}
+	d.session.LastRotationAt = state.FormatTime(d.now())
+	d.session.LastRotationReason = state.RotationStartup
+	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+		return d.abortStartup(ctx, persistedError("simpan session running", err), true)
+	}
+
+	updated := d.poolState
+	updated.NextIndex = alloc.Index + 1
+	updated.ActiveAddress = &addrStr
+	updated.UpdatedAt = state.FormatTime(d.now())
+	if err := state.SavePoolState(d.statePath, updated); err != nil {
+		return d.abortStartup(ctx, persistedError("simpan state pool", err), true)
+	}
+	d.poolState = updated
+	d.active = alloc.Address
+	d.running = true
+	d.event(LevelInfo, EventSessionReady,
+		Field{"active_address", addrStr},
+		Field{"prefix_len", strconv.Itoa(alloc.Address.Bits())},
+		Field{"used_count", strconv.FormatUint(updated.NextIndex, 10)},
+		Field{"pool_size", strconv.FormatUint(d.pool.Size(), 10)})
+	return nil
+}
+
+func persistedError(action string, err error) error {
+	if code := ErrorCode(err); code != "" {
+		return err
+	}
+	return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("%s: %v", action, err)}
+}
+
+// abortStartup rolls back the address (when applied) and all owned routes.
+// A clean rollback deletes the session file and returns primary; leftovers
+// persist cleanup_failed and return error[cleanup_failed].
+func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied bool) error {
+	rollbackCtx := context.WithoutCancel(ctx)
+	remaining := 0
+	if addressApplied && d.session.ActiveAddress != nil {
+		addrStr := *d.session.ActiveAddress
+		p, err := netip.ParsePrefix(addrStr)
+		if err != nil || d.deleteAddress(rollbackCtx, d.loopback, p) != nil {
+			remaining++
+		} else {
+			d.session.ClearActiveAddress()
+		}
+	} else {
+		// The address was planned for write-ahead but never installed.
+		d.session.ClearActiveAddress()
+	}
+	routesRemaining, _ := d.rollbackRoutes(rollbackCtx)
+	remaining += routesRemaining
+	if remaining > 0 {
+		d.markCleanupFailed(remaining)
+		return &Error{
+			Code:    CodeCleanupFailed,
+			Message: fmt.Sprintf("rollback gagal; %d item tersisa: %v", remaining, primary),
+		}
+	}
+	if err := state.DeleteRunSession(d.sessionPath); err != nil {
+		d.markCleanupFailed(0)
+		return &Error{
+			Code:    CodeCleanupFailed,
+			Message: fmt.Sprintf("hapus session setelah rollback: %v (%v)", err, primary),
+		}
+	}
+	return primary
+}
+
+func (d *Daemon) rollbackRoutes(ctx context.Context) (int, error) {
+	remaining := 0
+	var firstErr error
+	for _, r := range append([]state.OwnedRoute(nil), d.session.OwnedRoutes...) {
+		rr, err := runnerRouteFromOwned(r)
+		if err == nil {
+			err = d.deleteRoute(ctx, rr)
+		}
+		if err != nil {
+			remaining++
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		d.session.RemoveOwnedRoute(r.Dst, r.Dev)
+	}
+	return remaining, firstErr
+}
+
+func (d *Daemon) markCleanupFailed(remaining int) {
+	if err := d.session.Transition(state.SessionCleanupFailed); err != nil {
+		// Same-state transition is allowed; other invalid transitions leave
+		// the existing state on disk.
+	}
+	d.session.LastError = CodeCleanupFailed
+	_ = state.SaveRunSession(d.sessionPath, d.session)
+	d.event(LevelErr, EventCleanupFailed,
+		Field{"error_code", CodeCleanupFailed},
+		Field{"remaining_items", strconv.Itoa(remaining)})
+}
+
+// reconcile cleans a stale RunSession left when the lock was free (FR-011).
+func (d *Daemon) reconcile(ctx context.Context) error {
+	sess, err := state.LoadRunSession(d.sessionPath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	removedAddr := "-"
+	removedRoutes := 0
+	remaining := 0
+	if sess.ActiveAddress != nil {
+		addrStr := *sess.ActiveAddress
+		p, err := netip.ParsePrefix(addrStr)
+		if err != nil || d.deleteAddress(ctx, d.loopback, p) != nil {
+			remaining++
+		} else {
+			removedAddr = addrStr
+			sess.ClearActiveAddress()
+		}
+	}
+	for _, r := range append([]state.OwnedRoute(nil), sess.OwnedRoutes...) {
+		rr, err := runnerRouteFromOwned(r)
+		if err == nil {
+			err = d.deleteRoute(ctx, rr)
+		}
+		if err != nil {
+			remaining++
+			continue
+		}
+		sess.RemoveOwnedRoute(r.Dst, r.Dev)
+		removedRoutes++
+	}
+	if remaining > 0 {
+		if err := sess.Transition(state.SessionCleanupFailed); err == nil {
+			sess.LastError = CodeCleanupFailed
+		}
+		_ = state.SaveRunSession(d.sessionPath, sess)
+		d.event(LevelErr, EventCleanupFailed,
+			Field{"error_code", CodeCleanupFailed},
+			Field{"remaining_items", strconv.Itoa(remaining)})
+		return &Error{
+			Code:    CodeCleanupFailed,
+			Message: fmt.Sprintf("rekonsiliasi sesi basi gagal; %d item tersisa", remaining),
+		}
+	}
+	if err := state.DeleteRunSession(d.sessionPath); err != nil {
+		if err := sess.Transition(state.SessionCleanupFailed); err == nil {
+			sess.LastError = CodeCleanupFailed
+		}
+		_ = state.SaveRunSession(d.sessionPath, sess)
+		d.event(LevelErr, EventCleanupFailed,
+			Field{"error_code", CodeCleanupFailed},
+			Field{"remaining_items", "0"})
+		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("hapus session basi: %v", err)}
+	}
+	d.event(LevelInfo, EventReconciliationCompleted,
+		Field{"removed_address", removedAddr},
+		Field{"removed_routes", strconv.Itoa(removedRoutes)})
+	return nil
+}
+
+// Stop releases the active address and owned routes, preserves next_index,
+// deletes the session file on clean cleanup, and releases the lock (FR-005).
+func (d *Daemon) Stop(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.running && d.lock == nil {
+		return nil
+	}
+	stopCtx := context.WithoutCancel(ctx)
+	if err := d.session.Transition(state.SessionStopping); err == nil {
+		_ = state.SaveRunSession(d.sessionPath, d.session)
+	}
+
+	removedAddr := "-"
+	addressOK := true
+	remaining := 0
+	if d.session.ActiveAddress != nil {
+		addrStr := *d.session.ActiveAddress
+		p, err := netip.ParsePrefix(addrStr)
+		if err != nil {
+			addressOK = false
+			remaining++
+		} else if err := d.deleteAddress(stopCtx, d.loopback, p); err != nil {
+			addressOK = false
+			remaining++
+		} else {
+			removedAddr = addrStr
+			d.session.ClearActiveAddress()
+		}
+	}
+	removedRoutes := 0
+	for _, r := range append([]state.OwnedRoute(nil), d.session.OwnedRoutes...) {
+		rr, err := runnerRouteFromOwned(r)
+		if err == nil {
+			err = d.deleteRoute(stopCtx, rr)
+		}
+		if err != nil {
+			remaining++
+			continue
+		}
+		d.session.RemoveOwnedRoute(r.Dst, r.Dev)
+		removedRoutes++
+	}
+
+	var stateErr error
+	if addressOK && d.poolState.ActiveAddress != nil {
+		updated := d.poolState
+		updated.ActiveAddress = nil
+		updated.UpdatedAt = state.FormatTime(d.now())
+		if err := state.SavePoolState(d.statePath, updated); err != nil {
+			stateErr = fmt.Errorf("simpan state pool setelah cleanup: %w", err)
+		} else {
+			d.poolState = updated
+		}
+	}
+	if remaining > 0 || stateErr != nil {
+		d.markCleanupFailed(remaining)
+		d.finishLock()
+		msg := fmt.Sprintf("cleanup gagal; %d item tersisa", remaining)
+		if stateErr != nil {
+			msg = fmt.Sprintf("%s; %v", msg, stateErr)
+		}
+		return &Error{Code: CodeCleanupFailed, Message: msg}
+	}
+	if err := state.DeleteRunSession(d.sessionPath); err != nil {
+		d.markCleanupFailed(0)
+		d.finishLock()
+		return &Error{
+			Code:    CodeCleanupFailed,
+			Message: fmt.Sprintf("hapus session setelah cleanup: %v", err),
+		}
+	}
+	d.event(LevelInfo, EventCleanupCompleted,
+		Field{"removed_address", removedAddr},
+		Field{"removed_routes", strconv.Itoa(removedRoutes)},
+		Field{"remaining_routes", "0"})
+	if err := d.releaseLockLocked(); err != nil {
+		d.finishLock()
+		return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("lepas lock sesi: %v", err)}
+	}
+	d.running = false
+	d.active = netip.Prefix{}
+	return nil
+}
+
+func (d *Daemon) finishLock() {
+	if d.lock != nil {
+		_ = d.lock.Release()
+		d.lock = nil
+	}
+	d.running = false
+	d.active = netip.Prefix{}
+}
+
+func (d *Daemon) releaseLockLocked() error {
+	if d.lock == nil {
+		return nil
+	}
+	err := d.lock.Release()
+	d.lock = nil
+	return err
+}

@@ -259,6 +259,10 @@ dan `active_address` sehingga alokasi
 berikutnya dimulai dari indeks 0 dan alamat pertama. Di mode non-TTY tanpa
 `--yes`, perintah keluar dengan `error[confirmation_required]` (exit 2).
 Prompt interaktif menerima `y` atau `yes` (tidak peka huruf besar).
+Mengubah config selain `prefix` dan `loopback_prefix_len` (interface, interval,
+token, route, atau block hosts) tidak membutuhkan `reset`; `stop` lalu `start`
+tetap memakai `active_address` yang sama. Perubahan `prefix`/`loopback_prefix_len`
+hanya ditolak saat pool masih terpakai (`pool_in_use`).
 
 ### Verifikasi Egress dan Source Address
 

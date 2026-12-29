@@ -204,6 +204,9 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 			return err
 		}
 	}
+	// CheckFingerprint allows a stale fingerprint while next_index is 0; adopt
+	// the current one before this start advances next_index.
+	ps.ConfigFingerprint = d.pool.Fingerprint()
 	d.poolState = ps
 	d.event(LevelInfo, EventSessionStarted,
 		Field{"pid", strconv.Itoa(d.pid)},

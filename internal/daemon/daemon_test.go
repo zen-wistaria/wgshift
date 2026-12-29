@@ -469,6 +469,37 @@ func TestRun_InterfaceMissing(t *testing.T) {
 	f.assertLockFree()
 }
 
+func TestRun_AdoptsFingerprintWhenNextIndexZero(t *testing.T) {
+	cfg := testConfig(testRoute("::/0"))
+	f := newFixture(t, cfg)
+	oldPool, err := pool.New("2001:db8:ffff::/60", 64)
+	if err != nil {
+		t.Fatalf("pool.New: %v", err)
+	}
+	if err := state.SavePoolState(f.statePath(), state.NewPoolState(oldPool.Fingerprint(), testNow)); err != nil {
+		t.Fatalf("SavePoolState: %v", err)
+	}
+	d := f.newDaemon()
+	if err := d.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	got, err := state.LoadPoolState(f.statePath())
+	if err != nil {
+		t.Fatalf("LoadPoolState: %v", err)
+	}
+	if got.ConfigFingerprint != f.p.Fingerprint() || got.NextIndex != 1 {
+		t.Fatalf("state after start = %+v, want fingerprint %s next_index 1", got, f.p.Fingerprint())
+	}
+	if err := d.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	d2 := f.newDaemon()
+	if err := d2.Start(context.Background()); err != nil {
+		t.Fatalf("restart Start: %v", err)
+	}
+	defer func() { _ = d2.Stop(context.Background()) }()
+}
+
 func TestRun_StateMismatch(t *testing.T) {
 	cfg := testConfig(testRoute("::/0"))
 	f := newFixture(t, cfg)

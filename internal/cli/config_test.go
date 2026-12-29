@@ -331,6 +331,43 @@ func TestConfigSet_RejectAddressChangeWhenPoolUsed_CLI(t *testing.T) {
 	}
 }
 
+func TestConfigEdits_NonPrefixPreservePoolState_CLI(t *testing.T) {
+	dir := t.TempDir()
+	mustConfig(t, dir)
+	cfg, err := config.Load(config.ConfigPath(dir))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
+	if err != nil {
+		t.Fatalf("pool.New: %v", err)
+	}
+	st := state.NewPoolState(p.Fingerprint(), cliTime)
+	st.NextIndex = 3
+	if err := state.SavePoolState(state.StatePath(dir), st); err != nil {
+		t.Fatalf("SavePoolState: %v", err)
+	}
+	before := snapshotFile(t, state.StatePath(dir))
+
+	for _, args := range [][]string{
+		{"config", "set", "--interface", "wg1", "--interval", "20m",
+			"--auto-rotate-tokens", "--token-threshold", "15m", "--data-dir", dir},
+		{"config", "route", "add", "--dst", "2001:db8:ffff::/48", "--data-dir", dir},
+		{"config", "block", "add", "--host", "fb.com", "--data-dir", dir},
+	} {
+		res := runCLI(t, args, true, cliTime2)
+		if res.code != 0 {
+			t.Fatalf("%v exit = %d, stderr = %q", args, res.code, res.stderr)
+		}
+	}
+	if after := snapshotFile(t, state.StatePath(dir)); !bytes.Equal(before, after) {
+		t.Errorf("state.json changed after non-prefix config edits")
+	}
+	if _, err := state.LoadPoolStateFor(state.StatePath(dir), p); err != nil {
+		t.Errorf("LoadPoolStateFor after non-prefix config edits: %v", err)
+	}
+}
+
 func TestRoute_AddListRemove(t *testing.T) {
 	dir := t.TempDir()
 	mustConfig(t, dir)

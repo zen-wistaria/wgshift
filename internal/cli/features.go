@@ -12,7 +12,7 @@ import (
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history, pool, settings\n"
+const featureHelp = "wgshift commands: history, pool, settings, doctor\n"
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -33,6 +33,9 @@ func extended(args []string, c commandContext) int {
 	cfg, err := config.Load(c.configPath())
 	if err != nil {
 		return fail(err)
+	}
+	if cmd == "doctor" {
+		return doctor(c, cfg, args)
 	}
 	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {
@@ -103,7 +106,7 @@ func extended(args []string, c commandContext) int {
 		flags.StringVar(&f.Schedule, "schedule", f.Schedule, "")
 		flags.StringVar(&f.DoH, "doh", f.DoH, "")
 		flags.BoolVar(&f.Cache, "cache", f.Cache, "")
-		for name, dest := range map[string]*[]string{"domains": &f.Domains, "protect": &f.Protect} {
+		for name, dest := range map[string]*[]string{"domains": &f.Domains, "protect": &f.Protect, "protect": &f.Protect} {
 			flags.Func(name, "", func(s string) error {
 				if s == "" {
 					*dest = nil

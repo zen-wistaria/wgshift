@@ -42,6 +42,7 @@ Profiles:
   selected default profile. Named profiles live under <data-dir>/profiles/<name>.
 
 Commands:
+  doctor [--host <name>]       Diagnose tunnel, DNS and IPv6 egress
   settings [flags]             Show or edit automation and DNS settings
   pool status|blacklist        Inspect usage or exclude IPv6 subnets
   history [--limit N]          List recent allocations, newest first

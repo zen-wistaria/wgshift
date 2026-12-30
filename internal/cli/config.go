@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -18,15 +20,28 @@ import (
 )
 
 type commandContext struct {
-	dataDir string
-	stdout  io.Writer
-	stderr  io.Writer
-	opts    runOptions
+	dataDir         string
+	baseDir         string
+	profile         string
+	profileSet      bool
+	profileSelected bool
+	stdout          io.Writer
+	stderr          io.Writer
+	opts            runOptions
 }
 
 func (c commandContext) configPath() string { return config.ConfigPath(c.dataDir) }
 func (c commandContext) statePath() string  { return state.StatePath(c.dataDir) }
 func (c commandContext) now() time.Time     { return c.opts.now().UTC() }
+
+func requireProfile(ctx commandContext) int {
+	if ctx.profileSelected {
+		return 0
+	}
+	return writeCLIError(ctx.stderr, config.CodeProfileRequired,
+		"no profile selected",
+		`pass --profile <name> or run "wgshift config set --profile <name> ..."`)
+}
 
 func runConfig(args []string, ctx commandContext) int {
 	if wantsHelp(args) {
@@ -56,6 +71,15 @@ func runConfig(args []string, ctx commandContext) int {
 			return permissionDenied(ctx.stderr)
 		}
 		return runConfigShow(args[1:], ctx)
+	case "use":
+		if wantsHelp(args[1:]) {
+			fmt.Fprint(ctx.stdout, configUseHelpText)
+			return 0
+		}
+		if !ctx.opts.isAdmin() {
+			return permissionDenied(ctx.stderr)
+		}
+		return runConfigUse(args[1:], ctx)
 	case "route":
 		return runConfigRoute(args[1:], ctx)
 	case "block":
@@ -174,6 +198,9 @@ func visited(fs *flag.FlagSet) map[string]bool {
 }
 
 func runConfigSet(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config set", flag.ContinueOnError)
 	var prefix, iface, intervalStr, tokenThresholdStr string
 	var loopbackPrefix int
@@ -222,10 +249,13 @@ func runConfigSet(args []string, ctx commandContext) int {
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
+	if err := config.SaveSelectedProfile(ctx.baseDir, ctx.profile); err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
 	if _, err := fmt.Fprintln(ctx.stdout, "Saving config..."); err != nil {
 		return 1
 	}
-	if err := writeConfigSummary(ctx.stdout, ctx.configPath(), cfg); err != nil {
+	if err := writeConfigSummary(ctx.stdout, ctx.profile, ctx.configPath(), cfg); err != nil {
 		return 1
 	}
 	return 0
@@ -262,6 +292,9 @@ func parseTokenThresholdMillions(s string) (int, error) {
 }
 
 func runConfigShow(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config show", flag.ContinueOnError)
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
@@ -271,14 +304,74 @@ func runConfigShow(args []string, ctx commandContext) int {
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	if err := writeConfigSummary(ctx.stdout, ctx.configPath(), cfg); err != nil {
+	if err := writeConfigSummary(ctx.stdout, ctx.profile, ctx.configPath(), cfg); err != nil {
 		return 1
 	}
 	return 0
 }
 
-func writeConfigSummary(w io.Writer, configPath string, cfg config.Config) error {
-	if _, err := fmt.Fprintf(w, "Config: %s\n\n", configPath); err != nil {
+func runConfigUse(args []string, ctx commandContext) int {
+	if ctx.profileSet {
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig,
+			`"config use" takes the profile name as an argument`,
+			`use "wgshift config use <name>"`)
+	}
+	if len(args) == 0 {
+		name := config.DefaultProfile
+		selected, ok, err := config.LoadSelectedProfile(ctx.baseDir)
+		if err != nil {
+			return renderCommandError(ctx.stderr, err, "")
+		}
+		if ok {
+			name = selected
+		} else if _, err := os.Stat(config.ConfigPath(ctx.baseDir)); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				code := errorCode(err)
+				if code == "" {
+					code = config.CodeInvalidConfig
+				}
+				return writeCLIError(ctx.stderr, code, err.Error(), configErrorHint(code))
+			}
+			if _, err := fmt.Fprintln(ctx.stdout, "Default profile: none"); err != nil {
+				return 1
+			}
+			return 0
+		}
+		if _, err := fmt.Fprintf(ctx.stdout, "Default profile: %s\n", name); err != nil {
+			return 1
+		}
+		return 0
+	}
+	if len(args) != 1 {
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig,
+			`command "config use" accepts one profile name`,
+			`use "wgshift config use <name>"`)
+	}
+	name := args[0]
+	if !config.ValidProfileName(name) {
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig,
+			fmt.Sprintf("invalid profile name %q", name),
+			`use a lowercase profile name (letters, digits, "-", "_"; max 32 chars)`)
+	}
+	if _, err := config.Load(config.ConfigPath(config.ProfileDataDir(ctx.baseDir, name))); err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	if err := config.SaveSelectedProfile(ctx.baseDir, name); err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	if _, err := fmt.Fprintf(ctx.stdout, "Default profile: %s\n", name); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func writeProfileLine(w io.Writer, profile string) error {
+	_, err := fmt.Fprintf(w, "Profile: %s\n", profile)
+	return err
+}
+
+func writeConfigSummary(w io.Writer, profile, configPath string, cfg config.Config) error {
+	if _, err := fmt.Fprintf(w, "Profile: %s\nConfig: %s\n\n", profile, configPath); err != nil {
 		return err
 	}
 	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
@@ -308,6 +401,9 @@ func formatTokenThreshold(millions int) string {
 }
 
 func runRouteAdd(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config route add", flag.ContinueOnError)
 	var dst, via string
 	var metric int
@@ -333,6 +429,9 @@ func runRouteAdd(args []string, ctx commandContext) int {
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
+	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
+		return 1
+	}
 	if _, err := fmt.Fprintln(ctx.stdout, "Route added:"); err != nil {
 		return 1
 	}
@@ -356,6 +455,9 @@ func routeSummaryRows(r config.RouteConfig, iface string) []SummaryRow {
 }
 
 func runRouteRemove(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config route remove", flag.ContinueOnError)
 	var dst string
 	fs.StringVar(&dst, "dst", "", "")
@@ -373,6 +475,9 @@ func runRouteRemove(args []string, ctx commandContext) int {
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
+	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
+		return 1
+	}
 	_, err = fmt.Fprintf(ctx.stdout, "Route removed: %s dev %s\n", dst, cfg.Interface)
 	if err != nil {
 		return 1
@@ -381,6 +486,9 @@ func runRouteRemove(args []string, ctx commandContext) int {
 }
 
 func runRouteList(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config route list", flag.ContinueOnError)
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidRoute, err.Error(),
@@ -405,6 +513,12 @@ func runRouteList(args []string, ctx commandContext) int {
 		}
 		rows = append(rows, []string{r.Dst, cfg.Interface, r.Via, metric, "config"})
 	}
+	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
+		return 1
+	}
+	if _, err := fmt.Fprintln(ctx.stdout); err != nil {
+		return 1
+	}
 	if err := WriteTable(ctx.stdout, columns, rows, 0); err != nil {
 		return 1
 	}
@@ -412,6 +526,9 @@ func runRouteList(args []string, ctx commandContext) int {
 }
 
 func runBlockAdd(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config block add", flag.ContinueOnError)
 	var host string
 	fs.StringVar(&host, "host", "", "")
@@ -426,6 +543,9 @@ func runBlockAdd(args []string, ctx commandContext) int {
 	if _, err := config.AddBlockedHost(ctx.configPath(), host, ctx.now()); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
+	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
+		return 1
+	}
 	if _, err := fmt.Fprintf(ctx.stdout, "Host blocked: %s\n", host); err != nil {
 		return 1
 	}
@@ -433,6 +553,9 @@ func runBlockAdd(args []string, ctx commandContext) int {
 }
 
 func runBlockRemove(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config block remove", flag.ContinueOnError)
 	var host string
 	fs.StringVar(&host, "host", "", "")
@@ -448,6 +571,9 @@ func runBlockRemove(args []string, ctx commandContext) int {
 	if _, err := config.RemoveBlockedHost(ctx.configPath(), host, ctx.now()); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
+	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
+		return 1
+	}
 	if _, err := fmt.Fprintf(ctx.stdout, "Host unblocked: %s\n", host); err != nil {
 		return 1
 	}
@@ -455,6 +581,9 @@ func runBlockRemove(args []string, ctx commandContext) int {
 }
 
 func runBlockList(args []string, ctx commandContext) int {
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	fs := flag.NewFlagSet("config block list", flag.ContinueOnError)
 	if err := parseFlags(fs, args); err != nil {
 		return writeCLIError(ctx.stderr, config.CodeInvalidHost, err.Error(),
@@ -468,6 +597,12 @@ func runBlockList(args []string, ctx commandContext) int {
 	rows := make([][]string, 0, len(cfg.BlockedHosts))
 	for _, host := range cfg.BlockedHosts {
 		rows = append(rows, []string{host})
+	}
+	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
+		return 1
+	}
+	if _, err := fmt.Fprintln(ctx.stdout); err != nil {
+		return 1
 	}
 	if err := WriteTable(ctx.stdout, columns, rows, 0); err != nil {
 		return 1
@@ -484,7 +619,8 @@ func permissionDenied(stderr io.Writer) int {
 func writeCLIError(stderr io.Writer, code, message, hint string) int {
 	_ = WriteError(stderr, DetectStyle(stderr), code, message, hint)
 	switch code {
-	case config.CodeInvalidConfig, config.CodeInvalidRoute, config.CodeInvalidHost, "unknown_command", "confirmation_required":
+	case config.CodeInvalidConfig, config.CodeInvalidRoute, config.CodeInvalidHost,
+		config.CodeProfileRequired, "unknown_command", "confirmation_required":
 		return 2
 	default:
 		return 1
@@ -513,8 +649,10 @@ func errorCode(err error) string {
 
 func configErrorHint(code string) string {
 	switch code {
+	case config.CodeProfileRequired:
+		return `run "wgshift config set --profile <name> ..." or "wgshift config use <name>"`
 	case config.CodeConfigMissing:
-		return `run "wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0"`
+		return `run "wgshift config set --profile <name> --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0"`
 	case config.CodePoolInUse:
 		return `run "wgshift reset" first to clear the pool usage marks`
 	case config.CodeRouteExists:
@@ -538,7 +676,7 @@ func configErrorHint(code string) string {
 	case "host_block_failed":
 		return `check write access to the OS hosts file then try again`
 	case config.CodeInvalidConfig:
-		return `example: wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0`
+		return `example: wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0`
 	case "state_mismatch":
 		return `run "wgshift reset" to align pool state with config`
 	case "invalid_state":

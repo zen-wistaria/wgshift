@@ -1,0 +1,69 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestValidProfileName_FR017(t *testing.T) {
+	valid := []string{"default", "work", "work-1", "a_b", "0", strings.Repeat("a", 32)}
+	for _, name := range valid {
+		if !ValidProfileName(name) {
+			t.Errorf("ValidProfileName(%q) = false, want true", name)
+		}
+	}
+	invalid := []string{"", "Work", "-a", "_a", "a/b", "a.b", "a b", "con", "prn",
+		"aux", "nul", "com1", "lpt9", strings.Repeat("a", 33)}
+	for _, name := range invalid {
+		if ValidProfileName(name) {
+			t.Errorf("ValidProfileName(%q) = true, want false", name)
+		}
+	}
+}
+
+func TestProfileDataDir_FR017(t *testing.T) {
+	root := filepath.Join("data", "root")
+	if got := ProfileDataDir(root, DefaultProfile); got != root {
+		t.Errorf("ProfileDataDir(default) = %q, want %q", got, root)
+	}
+	want := filepath.Join(root, "profiles", "work")
+	if got := ProfileDataDir(root, "work"); got != want {
+		t.Errorf("ProfileDataDir(work) = %q, want %q", got, want)
+	}
+}
+
+func TestSelectedProfileRoundTrip_FR017(t *testing.T) {
+	dir := t.TempDir()
+	if name, ok, err := LoadSelectedProfile(dir); err != nil || ok || name != "" {
+		t.Fatalf("missing selection = %q ok=%v err=%v", name, ok, err)
+	}
+	if err := SaveSelectedProfile(dir, "work"); err != nil {
+		t.Fatalf("SaveSelectedProfile: %v", err)
+	}
+	name, ok, err := LoadSelectedProfile(dir)
+	if err != nil || !ok || name != "work" {
+		t.Fatalf("selection = %q ok=%v err=%v", name, ok, err)
+	}
+	if err := SaveSelectedProfile(dir, "Bad/Name"); ErrorCode(err) != CodeInvalidConfig {
+		t.Errorf("invalid save err = %v, want %s", err, CodeInvalidConfig)
+	}
+}
+
+func TestLoadSelectedProfile_Invalid(t *testing.T) {
+	cases := []string{
+		"{",
+		`{"version":2,"name":"work"}`,
+		`{"version":1,"name":"Bad/Name"}`,
+	}
+	for _, content := range cases {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, ProfileFileName), []byte(content), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+		if _, _, err := LoadSelectedProfile(dir); ErrorCode(err) != CodeInvalidConfig {
+			t.Errorf("content %q: err = %v, want %s", content, err, CodeInvalidConfig)
+		}
+	}
+}

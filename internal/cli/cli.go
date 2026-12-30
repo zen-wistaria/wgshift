@@ -4,8 +4,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/signal"
 	"strings"
@@ -126,14 +128,40 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return writeCLIError(stderr, config.CodeInvalidConfig, err.Error(),
 			`provide a path after "--data-dir"`)
 	}
+	rest, explicitProfile, profileSet, err := extractProfile(rest)
+	if err != nil {
+		return writeCLIError(stderr, config.CodeInvalidConfig, err.Error(),
+			`use a lowercase profile name (letters, digits, "-", "_"; max 32 chars)`)
+	}
+	if profileSet && !(len(rest) >= 2 && rest[0] == "config" && rest[1] == "set") {
+		return writeCLIError(stderr, config.CodeInvalidConfig,
+			`flag "--profile" is only supported by "config set"`,
+			`select a profile with "wgshift config set --profile <name> ..." or "wgshift config use <name>"`)
+	}
 	if dataDir == "" {
 		dataDir = config.DefaultDataDir()
 	}
+	profile, selected, err := resolveProfile(dataDir, explicitProfile)
+	if err != nil {
+		code := errorCode(err)
+		if code == "" {
+			if errors.Is(err, fs.ErrPermission) {
+				code = config.CodePermissionDenied
+			} else {
+				code = config.CodeInvalidConfig
+			}
+		}
+		return writeCLIError(stderr, code, err.Error(), configErrorHint(code))
+	}
 	ctx := commandContext{
-		dataDir: dataDir,
-		stdout:  stdout,
-		stderr:  stderr,
-		opts:    opts,
+		dataDir:         config.ProfileDataDir(dataDir, profile),
+		baseDir:         dataDir,
+		profile:         profile,
+		profileSet:      profileSet,
+		profileSelected: selected,
+		stdout:          stdout,
+		stderr:          stderr,
+		opts:            opts,
 	}
 	if daemonChild {
 		return runBackgroundSession(ctx)
@@ -173,26 +201,67 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 // extractDataDir removes --data-dir <path> / --data-dir=<path> from args at any
 // position (PRD §9) and returns the remaining arguments.
 func extractDataDir(args []string) ([]string, string, error) {
+	return extractOption(args, "--data-dir", "path")
+}
+
+// extractProfile removes --profile <name> / --profile=<name> from args at any
+// position (FR-017) and reports whether the flag was given explicitly.
+func extractProfile(args []string) ([]string, string, bool, error) {
+	rest, profile, err := extractOption(args, "--profile", "name")
+	if err != nil {
+		return nil, "", false, err
+	}
+	if profile == "" {
+		return rest, "", false, nil
+	}
+	if !config.ValidProfileName(profile) {
+		return nil, "", false, fmt.Errorf("invalid profile name %q", profile)
+	}
+	return rest, profile, true, nil
+}
+
+// resolveProfile picks the explicit profile, the selected default, or the
+// legacy root config as the default profile for existing installs.
+func resolveProfile(baseDir, explicit string) (string, bool, error) {
+	if explicit != "" {
+		return explicit, true, nil
+	}
+	name, ok, err := config.LoadSelectedProfile(baseDir)
+	if err != nil {
+		return "", false, err
+	}
+	if ok {
+		return name, true, nil
+	}
+	if _, err := os.Stat(config.ConfigPath(baseDir)); err == nil {
+		return config.DefaultProfile, true, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", false, fmt.Errorf("read default profile config: %w", err)
+	}
+	return config.DefaultProfile, false, nil
+}
+
+func extractOption(args []string, name, noun string) ([]string, string, error) {
 	rest := make([]string, 0, len(args))
-	var dataDir string
+	var value string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
-		case arg == "--data-dir":
+		case arg == name:
 			if i+1 >= len(args) {
-				return nil, "", fmt.Errorf("flag --data-dir requires a path")
+				return nil, "", fmt.Errorf("flag %s requires a %s", name, noun)
 			}
 			i++
-			dataDir = args[i]
-		case strings.HasPrefix(arg, "--data-dir="):
-			dataDir = strings.TrimPrefix(arg, "--data-dir=")
+			value = args[i]
+		case strings.HasPrefix(arg, name+"="):
+			value = strings.TrimPrefix(arg, name+"=")
 		default:
 			rest = append(rest, arg)
 			continue
 		}
-		if dataDir == "" {
-			return nil, "", fmt.Errorf("flag --data-dir cannot be empty")
+		if value == "" {
+			return nil, "", fmt.Errorf("flag %s cannot be empty", name)
 		}
 	}
-	return rest, dataDir, nil
+	return rest, value, nil
 }

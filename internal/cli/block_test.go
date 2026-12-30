@@ -21,7 +21,7 @@ func TestBlockHost_AddListRemove_FR012(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("block add code=%d stderr=%q", res.code, res.stderr)
 	}
-	if res.stdout != "Host blocked: fb.com\n" {
+	if res.stdout != "Profile: default\nHost blocked: fb.com\n" {
 		t.Errorf("block add stdout = %q", res.stdout)
 	}
 
@@ -29,7 +29,7 @@ func TestBlockHost_AddListRemove_FR012(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("block list code=%d stderr=%q", res.code, res.stderr)
 	}
-	if res.stdout != "HOST\nfb.com\n" {
+	if res.stdout != "Profile: default\n\nHOST\nfb.com\n" {
 		t.Errorf("block list stdout = %q", res.stdout)
 	}
 
@@ -42,7 +42,7 @@ func TestBlockHost_AddListRemove_FR012(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("block remove code=%d stderr=%q", res.code, res.stderr)
 	}
-	if res.stdout != "Host unblocked: fb.com\n" {
+	if res.stdout != "Profile: default\nHost unblocked: fb.com\n" {
 		t.Errorf("block remove stdout = %q", res.stdout)
 	}
 	cfg, err := config.Load(config.ConfigPath(dir))

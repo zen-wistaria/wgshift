@@ -85,10 +85,32 @@ interface` di Windows).
 Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 (kecuali `version`, `about`, `help`, dan `status` bila file terbaca).
 
+### Profil
+
+`wgshift` mendukung beberapa profil lokal (misalnya satu akun WireGuard per
+profil). Profil `default` memakai akar direktori data; profil bernama `<name>`
+memakai `<data-dir>/profiles/<name>` (Linux `/var/lib/wgshift/profiles/<name>`,
+Windows `%ProgramData%\wgshift\profiles\<name>`). Setiap profil punya config,
+state, session, lock, kanal kontrol, dan log sendiri sehingga satu sesi dapat
+berjalan per profil.
+
+Pilih profil saat menjalankan `config set --profile <name>`; profil itu dibuat
+atau diperbarui sekaligus dijadikan default terpilih. Semua perintah berikutnya
+tanpa `--profile` (`config set/show/route/block`, `start`, `stop`, `rotate`,
+`status`, `reset`) memakai profil default terpilih, sehingga perubahan config
+tidak menimpa profil lain. Ganti default dengan `config use <name>`, dan
+tampilkan default aktif dengan `config use` (`Default profile: <name>`).
+`--profile` hanya diterima oleh `config set`; `start --profile ...` ditolak agar
+profil yang dikonfigurasi dan dijalankan selalu sama. Output config, `start`,
+dan `status` menampilkan profil aktif (`Profile: <name>` / baris `profile`).
+Direktori data kosong tanpa profil terpilih menolak perintah berprofil dengan
+`error[profile_required]`; instalasi lama dengan `config.json` di akar otomatis
+memakai profil `default`.
+
 ### Linux
 
 ```bash
-sudo wgshift config set \
+sudo wgshift config set --profile default \
   --prefix 2001:db8:abcd:1200::/60 \
   --loopback-prefix 64 \
   --interface wg0
@@ -106,7 +128,7 @@ menunggu Enter sebelum ditutup (`Press Enter to close...`), lalu exit code
 dikembalikan ke terminal asal.
 
 ```powershell
-wgshift.exe config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+wgshift.exe config set --profile default --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
 wgshift.exe config route add --dst ::/0 --via fe80::1 --metric 100
 wgshift.exe config route list
 wgshift.exe config show
@@ -212,10 +234,12 @@ Jalankan sesi sebagai proses background (kembali setelah sesi siap atau gagal):
 sudo wgshift start
 ```
 
-Output menampilkan `Session started in background` dan path log
-(`Log: /var/lib/wgshift/daemon.log` di Linux, `Log: C:\ProgramData\wgshift\daemon.log`
-di Windows). Event sesi ditulis ke log tersebut dan tetap bisa dibaca selama sesi
-berjalan. Hentikan sesi dan tunggu cleanup selesai dengan:
+Output menampilkan `Session started in background`, `Profile: <name>`, dan path
+log (`Log: /var/lib/wgshift/daemon.log` di Linux atau
+`C:\ProgramData\wgshift\daemon.log` di Windows untuk profil `default`; profil
+bernama memakai `<data-dir>/profiles/<name>/daemon.log`). Event sesi ditulis ke
+log tersebut dan tetap bisa dibaca selama sesi berjalan. Hentikan sesi dan
+tunggu cleanup selesai dengan:
 
 ```bash
 sudo wgshift stop
@@ -319,7 +343,10 @@ Alamat aktif kini dipasang di interface WireGuard, bukan loopback; sesi basi
 dari versi lama yang belum mencatat `active_address_dev` tetap dibersihkan dari
 loopback saat rekonsiliasi atau `reset`. Field `blocked_hosts` di config dan
 `owned_hosts` di `RunSession` bersifat opsional: file lama tanpa field itu
-dimuat sebagai daftar kosong dan file hosts OS tidak disentuh.
+dimuat sebagai daftar kosong dan file hosts OS tidak disentuh. Instalasi lama
+dengan `config.json` di akar direktori data otomatis terpakai sebagai profil
+`default` saat belum ada `profile.json`; `config use default` atau `config set`
+berikutnya menulis pilihan profil `default` tanpa memindahkan config lama.
 
 ## Format Output dan Kode Keluar
 
@@ -331,6 +358,8 @@ dimuat sebagai daftar kosong dan file hosts OS tidak disentuh.
 - Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi.
 - Kode error block hosts: `invalid_host` (exit 2), `host_exists`, `host_not_found`,
   `host_limit`, dan `host_block_failed` (exit 1).
+- Kode error profil: `profile_required` dan `invalid_config` (keduanya exit 2),
+  serta `config_missing` (exit 1).
 - Warna hanya aktif bila stdout TTY, `NO_COLOR` tidak diset, dan `TERM` bukan
   `dumb`; status selalu memiliki label teks.
 

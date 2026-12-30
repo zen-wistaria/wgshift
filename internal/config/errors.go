@@ -22,6 +22,9 @@ const (
 	CodePoolInUse = "pool_in_use"
 	// CodeConfigMissing is returned when config.json does not exist.
 	CodeConfigMissing = "config_missing"
+	// CodeProfileRequired is returned when no profile is selected or passed
+	// explicitly (FR-017).
+	CodeProfileRequired = "profile_required"
 	// CodePermissionDenied is returned when admin/root rights or file
 	// permissions are missing (FR-006).
 	CodePermissionDenied = "permission_denied"

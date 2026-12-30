@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.17 |
+| Versi | 0.19 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -16,7 +16,7 @@
 - **Untuk siapa:** Operator mesin Windows/Linux yang sudah tersambung ke WireGuard dan menerima route IPv6 (contoh `/60`).
 - **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route/entri hosts milik aplikasi tertinggal setelah penghentian normal (M-3).
-- **Lingkup Fase 1:** Profil persisten, route persisten dan block hosts IPv4 yang ditambahkan saat `start` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, rekonsiliasi sesi basi, serta elevasi UAC otomatis dan prompt interaktif Windows untuk double-click.
+- **Lingkup Fase 1:** Profil persisten dengan profil bernama dan profil default tersimpan, route persisten dan block hosts IPv4 yang ditambahkan saat `start` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, rekonsiliasi sesi basi, serta elevasi UAC otomatis dan prompt interaktif Windows untuk double-click.
 
 ## 2. Masalah & Bukti
 
@@ -53,7 +53,7 @@
 | NG-1 | Membuat, memutus, atau mengonfigurasi tunnel WireGuard | Tunnel sudah tersambung sebelum CLI dijalankan (A-2); di luar tanggung jawab alat |
 | NG-2 | Proxy, TUN, SOCKS, atau binding socket per aplikasi | Fase 1 mengandalkan source address selection OS dengan alamat aktif terpasang di interface WireGuard; dievaluasi ulang bila Q-2 menunjukkan perlu |
 | NG-3 | Rotasi berbasis byte jaringan, health check, atau kualitas koneksi | Fase 1 hanya interval, ambang penggunaan token OpenCode, dan pemicu manual |
-| NG-4 | Multi-profil, multi-prefix bersamaan, atau API multi-pengguna | Satu mesin, satu profil, satu operator; evaluasi Fase 2 |
+| NG-4 | Multi-pengguna, API multi-pengguna, atau orkestrasi beberapa sesi sekaligus | Profil bernama didukung lokal untuk beberapa akun WireGuard dengan satu profil default aktif; evaluasi orkestrasi Fase 2 |
 | NG-5 | Instalasi sebagai systemd service atau Windows Service, GUI, dan dukungan macOS/BSD | Fase 2; Fase 1 berupa proses background yang dijalankan operator lewat `start`/`stop` |
 | NG-6 | Reset otomatis saat pool habis | Mencegah pemakaian ulang alamat tanpa persetujuan operator |
 | NG-7 | Block hosts untuk IPv6, blokir berdasarkan wildcard/subdomain, atau lewat firewall/routing | Block hosts hanya menulis entri IPv4 `0.0.0.0 <host>` ke file hosts OS untuk hostname persis; izin IPv6 tetap ditentukan route di config (Q-8) |
@@ -70,9 +70,9 @@
 | Fase | Tujuan fase | FR yang termasuk | Kriteria selesai |
 |---|---|---|---|
 | Fase 0 — Walking skeleton | Membuktikan operasi alamat/route di Windows dan Linux lalu menjalankan alur inti `config` → `start` → `stop` | FR-001, FR-002, FR-003, FR-004, FR-005, FR-006 | Spike Windows/Linux lulus untuk `/62` dan `/64`; `start` menambah route + alamat pertama di mesin uji dengan WireGuard nyata; Ctrl+C membersihkan keduanya; CI unit lulus di Windows dan Linux |
-| Fase 1 — MVP | Melengkapi rotasi otomatis/manual, pemicu token OpenCode, status, reset, pemulihan sesi basi, block hosts IPv4, serta UAC otomatis dan prompt interaktif Windows | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-014 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset`, rekonsiliasi, block hosts, pemicu token, dan double-click/UAC Windows teruji; metrik M-1 sampai M-3 terpenuhi |
+| Fase 1 — MVP | Melengkapi rotasi otomatis/manual, pemicu token OpenCode, status, reset, pemulihan sesi basi, block hosts IPv4, UAC otomatis dan prompt interaktif Windows, serta profil bernama dengan default tersimpan | FR-007, FR-008, FR-009, FR-010, FR-011, FR-012, FR-013, FR-014, FR-017 | Pilot 7 hari di Windows dan Linux; `rotate` dari terminal lain bekerja; `reset`, rekonsiliasi, block hosts, pemicu token, double-click/UAC Windows, dan pemilihan profil teruji; metrik M-1 sampai M-3 terpenuhi |
 
-MoSCoW: Must 12 · Should 1 · Could 0 · Won't (rilis ini) 7.
+MoSCoW: Must 15 · Should 2 · Could 0 · Won't (rilis ini) 7.
 
 ## 6. Perjalanan Pengguna
 
@@ -89,9 +89,9 @@ flowchart LR
   G --> H[wgshift stop / SIGTERM]
   H --> I[Lepas hosts + alamat + route, lock dilepas]
 ```
-1. Operator mengisi prefix routed utama (sekaligus blok pool, mis. `/60`), panjang prefix loopback (mis. `/64`), dan interface WireGuard; interval rotasi berbasis waktu opsional dengan default 0 (nonaktif) — FR-001.
-2. Operator menambah route persisten yang diperlukan — FR-002 — dan host yang ingin diblokir untuk IPv4 — FR-012.
-3. `start` memeriksa hak admin, lock, konfigurasi, dan interface, lalu menulis entri block hosts, menambah route, dan memasang alamat pertama — FR-004, FR-003, FR-012.
+1. Operator memilih profil dengan `config set --profile <name>` (atau memakai profil default lama) lalu mengisi prefix routed utama (sekaligus blok pool, mis. `/60`), panjang prefix loopback (mis. `/64`), dan interface WireGuard; interval rotasi berbasis waktu opsional dengan default 0 (nonaktif) — FR-001, FR-017. Profil terpilih menjadi default dan ditampilkan di layar.
+2. Operator menambah route persisten yang diperlukan — FR-002 — dan host yang ingin diblokir untuk IPv4 — FR-012; keduanya memakai profil default terpilih.
+3. `start` tanpa `--profile` memakai profil default terpilih, memeriksa hak admin, lock, konfigurasi, dan interface, lalu menulis entri block hosts, menambah route, dan memasang alamat pertama — FR-004, FR-003, FR-012, FR-017.
 4. Saat `wgshift stop` dijalankan (atau SIGTERM diterima), entri hosts, alamat, dan route milik sesi dilepas dari OS; tanda terpakai dan `active_address` tetap disimpan sehingga `start` berikutnya memakai ulang alamat aktif yang sama sampai `rotate` atau `reset` — FR-005, FR-012.
 
 Di Windows, langkah-langkah di atas dapat dijalankan dari PowerShell/cmd biasa atau dari prompt interaktif `wgshift>` setelah double-click `wgshift.exe`; UAC diminta otomatis untuk perintah yang memerlukan admin — FR-014.
@@ -138,12 +138,12 @@ flowchart LR
 
 **FR-001 — Profil konfigurasi persisten** · Must · Fase 0
 Ketika operator menjalankan `wgshift config set` dengan prefix routed utama (blok pool), panjang prefix loopback, dan interface WireGuard yang valid, sistem harus menyimpan profil secara atomik dan menampilkan ringkasannya; `--interval` opsional dengan default 0 (rotasi berbasis waktu nonaktif) agar tidak bertabrakan dengan pemicu rotasi token OpenCode.
-- AC1 Diberikan belum ada config, ketika operator menjalankan `config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0` tanpa `--interval`, maka `config.json` tersimpan dengan `interval_seconds: 0` dan tanpa field `pool_prefix_len`, dan `config show` menampilkan prefix `/60`, loopback prefix `/64`, pool size `16 subnets`, interval `0s`, `token rotate false`, serta `token threshold 0m`; bila `--interval 10m` diberikan, nilainya tersimpan `600`.
+- AC1 Diberikan profil dipilih dan belum ada config, ketika operator menjalankan `config set --profile default --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0` tanpa `--interval`, maka `config.json` tersimpan dengan `interval_seconds: 0` dan tanpa field `pool_prefix_len`, dan `config show` menampilkan `Profile: default`, prefix `/60`, loopback prefix `/64`, pool size `16 subnets`, interval `0s`, `token rotate false`, serta `token threshold 0m`; bila `--interval 10m` diberikan, nilainya tersimpan `600`. Profil dan aturan pemilihan profil mengikuti FR-017.
 - AC2 Diberikan `--prefix 2001:db8:abcd:1200::/60 --loopback-prefix 60`, ketika `config set` dijalankan, maka sistem menolak dengan `error[invalid_config]`, exit code 2, dan config lama tidak berubah karena `loopback_prefix_len` harus lebih panjang dari prefix.
 - AC3 Diberikan `next_index` bernilai 3 di `state.json`, ketika operator mengubah `--prefix` atau `--loopback-prefix`, maka sistem menolak dengan `error[pool_in_use]` dan meminta `reset` lebih dulu; mengubah `--interval`, `--interface`, pengaturan token, route, atau block hosts tetap diizinkan tanpa `reset` dan tidak mengubah `config_fingerprint`.
 - AC4 Diberikan `--interval 0` atau `--interval` tidak diberikan saat `config set` pertama, ketika `config set` dijalankan, maka rotasi berbasis waktu tersimpan nonaktif; nilai negatif atau di bawah 1 detik ditolak dengan `error[invalid_config]`; pada pemanggilan berikutnya tanpa `--interval`, nilai interval lama dipertahankan.
 - AC5 Diberikan `config set --auto-rotate-tokens --token-threshold 15m`, maka `config.json` menyimpan `auto_rotate_tokens: true` dan `token_threshold_millions: 15` serta `config show` menampilkan `token rotate true` dan `token threshold 15m`; `--token-threshold 1000m` disimpan sebagai `1000` (1.000.000.000 token). Nilai bukan bilangan bulat positif diikuti `m`, atau `auto_rotate_tokens: true` tanpa `token_threshold_millions > 0`, ditolak dengan `error[invalid_config]` exit code 2 tanpa mengubah config.
-- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState · Catatan: `config set` pertama wajib mengisi field prefix, loopback prefix, dan interface; interval default 0, dan pemanggilan berikutnya boleh parsial, termasuk flag token. Validasi: prefix routed harus unicast dan kanonik, `prefix_len < loopback_prefix_len ≤ 128`, dan `loopback_prefix_len - prefix_len ≤ 32`. Ukuran pool adalah `2^(loopback_prefix_len - prefix_len)` subnet, mis. `/60` dengan loopback `/64` menghasilkan 16 subnet. Config lama tanpa field token dimuat dengan `auto_rotate_tokens: false` dan `token_threshold_millions: 0`.
+- Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState, E-06 ProfileSelection · Catatan: `config set` pertama wajib memilih profil (FR-017) serta mengisi field prefix, loopback prefix, dan interface; interval default 0, dan pemanggilan berikutnya boleh parsial, termasuk flag token, dengan tetap memakai profil default terpilih. Validasi: prefix routed harus unicast dan kanonik, `prefix_len < loopback_prefix_len ≤ 128`, dan `loopback_prefix_len - prefix_len ≤ 32`. Ukuran pool adalah `2^(loopback_prefix_len - prefix_len)` subnet, mis. `/60` dengan loopback `/64` menghasilkan 16 subnet. Config lama tanpa field token dimuat dengan `auto_rotate_tokens: false` dan `token_threshold_millions: 0`.
 
 **FR-002 — Pengelolaan route persisten** · Must · Fase 0
 Ketika operator menambah, melihat, atau menghapus route pada profil, sistem harus memvalidasi tujuan, gateway, dan metric lalu menyimpan perubahan secara atomik bersama config. Route selalu memakai interface dari profil (`E-01.interface`); `config route add` dan `config route remove` tidak menerima `--dev`.
@@ -263,12 +263,12 @@ Pada Windows, ketika `wgshift.exe` dijalankan tanpa hak administrator untuk peri
 
 **FR-015 — Sesi background: `start`, `stop`, log, dan ikon Windows** · Must · Fase 1
 Ketika operator menjalankan `wgshift start` sebagai administrator/root dengan konfigurasi valid, sistem harus menjalankan sesi sebagai proses background terpisah, menunggu handshake kesiapan atau kegagalan awal, lalu kembali ke terminal dengan pesan singkat dan path log; `wgshift stop` harus menghentikan sesi background lewat kanal kontrol dan menunggu cleanup selesai. Proses background menulis event log ke `daemon.log` di direktori data, dan binary Windows menyematkan ikon `icon.png`.
-- AC1 Diberikan config valid dan interface ada, ketika `start` dijalankan, maka proses background melakukan preflight, menerapkan route/alamat, menulis `start.result`, lalu `start` mencetak `Session started in background` beserta `Log: <data-dir>/daemon.log` dengan exit code 0 tanpa menahan terminal.
+- AC1 Diberikan profil default terpilih, config valid, dan interface ada, ketika `start` dijalankan tanpa `--profile`, maka proses background memakai direktori profil terpilih, melakukan preflight, menerapkan route/alamat, menulis `start.result`, lalu `start` mencetak `Session started in background`, `Profile: <nama>`, dan `Log: <profile-dir>/daemon.log` dengan exit code 0 tanpa menahan terminal.
 - AC2 Diberikan kegagalan preflight di proses background (mis. `route_add_failed`), ketika `start` dijalankan, maka `start` menampilkan `error[kode]` yang sama dengan exit code 1 dan `start.result` tidak meninggalkan sesi/lock aktif.
 - AC3 Diberikan proses background gagal dijalankan atau tidak menulis handshake dalam batas waktu, ketika `start` dijalankan, maka sistem keluar dengan `error[start_failed]` atau `error[timeout]` dan exit code 1.
 - AC4 Diberikan sesi background aktif, ketika `stop` dijalankan, maka permintaan `action: "stop"` dikirim lewat `control/request.json`, sesi melakukan cleanup dan menulis response, `stop` mencetak `Session stopped` dengan exit code 0, dan lock bebas; bila tidak ada sesi aktif keluar dengan `error[not_running]`.
 - AC5 Diberikan binary Windows hasil build, maka explorer menampilkan ikon dari `icon.png`; pada Linux tidak ada resource ikon yang ditautkan.
-- Layar: S-02, S-06 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage · Catatan: proses background dijalankan ulang dari executable yang sama dengan argumen internal `--wgshift-daemon` dan `--data-dir`; di Windows memakai `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP` + `HideWindow`, di Linux `Setsid`; stdout/stderr ditambahkan ke `daemon.log`; handshake memakai file atomik `start.result` yang dihapus setelah dibaca; timeout `start` 30 detik dan `stop` 15 detik.
+- Layar: S-02, S-06 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage, E-06 ProfileSelection · Catatan: proses background dijalankan ulang dari executable yang sama dengan argumen internal `--wgshift-daemon` dan `--data-dir` yang sudah di-resolve ke direktori profil terpilih (FR-017); di Windows memakai `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP` + `HideWindow`, di Linux `Setsid`; stdout/stderr ditambahkan ke `daemon.log`; handshake memakai file atomik `start.result` yang dihapus setelah dibaca; timeout `start` 30 detik dan `stop` 15 detik.
 
 **FR-016 — `about`, metadata build, dan lisensi MIT** · Must · Fase 1
 Sistem harus menyediakan perintah `wgshift about` yang menampilkan nama proyek, versi, author, lisensi (`MIT`), dan deskripsi singkat; versi dan author dapat diisi saat build lewat `-ldflags -X wgshift/internal/cli.Version=...` dan `-X wgshift/internal/cli.Author=...`, dengan default author `zen-wistaria`. Repositori menyertakan berkas `LICENSE` MIT dan workflow rilis yang terpicu oleh tag `v*`.
@@ -278,11 +278,22 @@ Sistem harus menyediakan perintah `wgshift about` yang menampilkan nama proyek, 
 - AC4 Diberikan Windows non-admin, ketika `wgshift.exe about` dijalankan, maka tidak ada UAC dan output tampil biasa; `about` juga dapat dijalankan dari prompt interaktif `wgshift> `.
 - Layar: S-01 (bantuan) · Catatan: metadata berada di `internal/cli/cli.go` (`Version`, `Author`, `License`); `about` dan `version` tidak menyentuh config/state/jaringan.
 
+**FR-017 — Profil bernama dan profil default tersimpan** · Must · Fase 1
+Sistem harus mendukung beberapa profil lokal dengan nama default `default`; profil `default` memakai direktori data root, sedangkan profil bernama `<name>` memakai `<data-dir>/profiles/<name>`. Pemilihan profil default disimpan atomik di `<data-dir>/profile.json`. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; semua perintah berikutnya tanpa `--profile` (config set/show/route/block, start, stop, rotate, status, reset) memakai profil default terpilih, sehingga perubahan config tidak menimpa profil lain. `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` menampilkan profil default. `--profile` hanya diterima oleh `config set`; `start --profile <name>` dan pemakaian `--profile` pada perintah lain ditolak. Perintah config menampilkan `Profile: <nama>` di layar; `status` menampilkan baris `profile` dan `start` menampilkan `Profile: <nama>`. Setiap profil memiliki config, state, session, lock, kanal kontrol, dan log background sendiri.
+- AC1 Diberikan direktori data kosong tanpa profil terpilih, ketika `config set` dijalankan tanpa `--profile`, maka sistem menolak dengan `error[profile_required]` exit code 2 tanpa membuat file; ketika `config set --profile work --prefix 2001:db8:ef00::/60 --loopback-prefix 64 --interface wg1` dijalankan, maka config tersimpan di `<data-dir>/profiles/work/config.json`, `profile.json` berisi `{"version":1,"name":"work"}`, stdout memuat `Profile: work`, dan config root `default` tidak dibuat.
+- AC2 Diberikan profil `work` sudah dipilih lewat `config set --profile work`, ketika operator menjalankan `config set --interval 20m`, `config route add`, atau `config block add` tanpa `--profile`, maka perubahan masuk ke profil `work`, stdout tetap memuat `Profile: work`, dan config root `default` tidak dibuat atau diubah.
+- AC3 Diberikan profil `default` dan `work` ada, ketika `config use default` dijalankan, maka `profile.json` menunjuk `default`, `config show` berikutnya menampilkan `Profile: default` beserta config root, dan `config use` tanpa nama mencetak `Default profile: default`; `config use` untuk profil yang belum punya config gagal `error[config_missing]` exit code 1 tanpa mengubah pilihan.
+- AC4 Diberikan profil `work` terpilih, ketika `start` dijalankan tanpa `--profile`, maka sesi memakai `profiles/work`, stdout memuat `Profile: work` dan log di `profiles/work/daemon.log`, serta proses background menerima `--data-dir <data-dir>/profiles/work`; ketika `start --profile work`, `stop --profile work`, `status --profile work`, `rotate --profile work`, `reset --profile work`, atau perintah `config` selain `config set` memakai `--profile`, sistem menolak dengan `error[invalid_config]` exit code 2 tanpa spawn/cleanup/perubahan file.
+- AC5 Diberikan nama profil tidak valid (kosong, huruf besar, berisi `/`, `\`, `.`, spasi, tanda `-`/`_` di awal, lebih dari 32 karakter, atau nama perangkat Windows seperti `con`, `nul`, `com1`, `lpt1`), ketika `config set --profile <name>` dijalankan, maka sistem menolak dengan `error[invalid_config]` exit code 2 tanpa menyentuh direktori data.
+- AC6 Diberikan instalasi lama dengan `config.json` di root dan belum ada `profile.json`, ketika `config show`, `config use`, atau `config set` dijalankan tanpa `--profile`, maka profil `default` root tetap dipakai dan ditampilkan sebagai `Profile: default`; `config set` menyimpan `profile.json` menunjuk `default` tanpa memindahkan atau menghapus config lama.
+- AC7 Diberikan lock sesi pada profil `default` sedang dipegang, ketika profil `work` dipilih lalu `rotate` dijalankan tanpa `--profile`, maka perintah menargetkan lock profil `work` (bukan `default`) dan mengembalikan `error[not_running]` bila sesi `work` tidak aktif; tiap profil memakai file lock, session, control, state, dan log sendiri di direktorinya.
+- Layar: S-01, S-02, S-04 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage, E-06 ProfileSelection · Catatan: nama profil memenuhi `^[a-z0-9][a-z0-9_-]{0,31}$` dan bukan nama perangkat Windows yang dicadangkan; `profile.json` ditulis atomik dengan `version: 1`; `config use` membutuhkan hak admin/root; `start` tidak menerima `--profile` agar profil yang dikonfigurasi dan dijalankan selalu sama.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
 |---|---|---|
-| `config set`, `config route add`, `config route remove`, `config block add`, `config block remove` | ✓ | ✗ |
+| `config set`, `config use`, `config route add`, `config route remove`, `config block add`, `config block remove` | ✓ | ✗ |
 | `config show`, `config route list`, `config block list` | ✓ | ✗ (direktori data hanya untuk admin) |
 | `start` | ✓ | ✗ |
 | `rotate` | ✓ | ✗ |
@@ -292,19 +303,20 @@ Sistem harus menyediakan perintah `wgshift about` yang menampilkan nama proyek, 
 
 Di Windows, P-2 yang menjalankan perintah admin (termasuk `status`) akan diminta elevasi UAC sesuai FR-014; bila dibatalkan atau gagal berlaku `permission_denied`. Di Linux tidak ada elevasi otomatis.
 
-Model isolasi: satu penyewa lokal (satu mesin), satu profil, satu sesi aktif aktif; tidak ada multi-tenancy atau autentikasi jaringan.
+Model isolasi: satu penyewa lokal (satu mesin), beberapa profil lokal terisolasi dengan satu profil default tersimpan untuk perintah berikutnya, dan satu sesi aktif per profil; tidak ada multi-tenancy atau autentikasi jaringan.
 
 ## 9. Model Data
 
 ```mermaid
 erDiagram
+  PROFILE_SELECTION ||--|| CONFIG : memilih_profil_default
   CONFIG ||--o{ ROUTE_CONFIG : berisi
   CONFIG ||--|| POOL_STATE : dipetakan_fingerprint
   POOL_STATE ||--o{ RUN_SESSION : dipakai_saat
   RUN_SESSION ||--o{ CONTROL_MESSAGE : memproses
 ```
 
-Semua file berada di direktori data sistem: Linux `/var/lib/wgshift` untuk config dan state; Windows `%ProgramData%\wgshift` untuk keduanya. Flag global `--data-dir` mengganti lokasi akar untuk pengujian. Semua waktu disimpan UTC dalam format RFC 3339. File hosts yang diubah untuk block hosts tetap berada di lokasi OS: `/etc/hosts` (Linux) dan `%SystemRoot%\System32\drivers\etc\hosts` (Windows).
+Semua file berada di direktori data sistem: Linux `/var/lib/wgshift` untuk config dan state; Windows `%ProgramData%\wgshift` untuk keduanya. Flag global `--data-dir` mengganti lokasi akar untuk pengujian. Profil `default` berada langsung di akar direktori data (kompatibel dengan instalasi lama); profil bernama `<name>` berada di `<data-dir>/profiles/<name>` dan memiliki `config.json`, `state.json`, `session.json`, `run.lock`, direktori `control/`, `daemon.log`, serta `start.result` sendiri. Pemilihan profil default disimpan di `<data-dir>/profile.json` (E-06). Semua waktu disimpan UTC dalam format RFC 3339. File hosts yang diubah untuk block hosts tetap berada di lokasi OS: `/etc/hosts` (Linux) dan `%SystemRoot%\System32\drivers\etc\hosts` (Windows).
 
 ### E-01 Config
 | Field | Type | Required | Constraints / default | PII | Notes |
@@ -369,29 +381,38 @@ File dihapus setelah penghentian bersih; dipertahankan bila `cleanup_failed` ata
 
 File request/response dibatasi maksimum 4 KiB; pesan dengan ukuran lebih besar atau JSON tidak valid ditolak dan dihapus oleh `start`.
 
+### E-06 ProfileSelection
+| Field | Type | Required | Constraints / default | PII | Notes |
+|---|---|---|---|---|---|
+| version | integer | ya | `1` | tidak | versi skema |
+| name | string | ya | `^[a-z0-9][a-z0-9_-]{0,31}$`; bukan `con`, `prn`, `aux`, `nul`, `com1`–`com9`, `lpt1`–`lpt9` | tidak | nama profil default terpilih, mis. `default` atau `work` |
+
+File `profile.json` berada di akar direktori data dan ditulis atomik (temp + `fsync` + rename). Jika file tidak ada, instalasi dengan `config.json` di akar memakai profil `default`; instalasi kosong harus memilih profil lewat `config set --profile <name>` sebelum perintah lain yang membutuhkan profil. Nama profil yang tidak valid ditolak tanpa menyentuh disk.
+
 ## 10. Kontrak API & Integrasi
 
 Style: CLI lokal, bukan HTTP. Semua output CLI, kode error, dan teks `hint` berbahasa Inggris; dokumen dan komentar kode memakai Bahasa Indonesia. Output data ke stdout; error ke stderr dengan format `error[kode]: message`, baris `hint` opsional yang titik duanya sejajar dengan titik dua `error[kode]:`, dan satu baris kosong di akhir blok error. Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi. Tidak ada warna wajib; output tetap terbaca tanpa TTY.
 
 | ID | Aksi | Tujuan | Peran | Request | Response | Error | FR |
 |---|---|---|---|---|---|---|---|
-| API-01 | `config set` | Membuat atau mengubah profil | P-1 | flag `--prefix`, `--loopback-prefix`, `--interface` (wajib saat pertama), `--interval` opsional (default 0 = nonaktif) | ringkasan config, exit 0 | `invalid_config`, `pool_in_use`, `permission_denied` | FR-001, FR-006 |
-| API-02 | `config show` | Menampilkan profil tersimpan | P-1 | tidak ada | tabel config, exit 0 | `config_missing`, `permission_denied` | FR-001 |
-| API-03 | `config route add` | Menambah route persisten | P-1 | `--dst`, `--via` opsional, `--metric` opsional; dev dari `E-01.interface` | ringkasan route, exit 0 | `config_missing`, `invalid_route`, `route_exists`, `route_limit`, `permission_denied` | FR-002, FR-006 |
-| API-04 | `config route remove` | Menghapus route persisten | P-1 | `--dst` | konfirmasi, exit 0 | `route_not_found`, `permission_denied` | FR-002, FR-006 |
-| API-05 | `config route list` | Menampilkan daftar route | P-1 | tidak ada | tabel route, exit 0 | `permission_denied` | FR-002 |
-| API-06 | `start` | Menjalankan sesi background | P-1 | tidak ada | `Session started in background` + path log, exit 0 | `config_missing`, `permission_denied`, `run_active`, `state_mismatch`, `interface_missing`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `start_failed`, `timeout` | FR-003, FR-004, FR-005, FR-006, FR-007, FR-011, FR-012, FR-015 |
-| API-07 | `rotate` | Meminta rotasi manual ke sesi aktif | P-1 | tidak ada | alamat baru, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `timeout` | FR-006, FR-008 |
-| API-08 | `status` | Menampilkan status read-only | P-1, P-2 bila terbaca | tidak ada | ringkasan config (termasuk status token), sesi, pool, route, exit 0 | `config_missing`, `permission_denied` | FR-006, FR-009, FR-013 |
-| API-09 | `reset` | Mengosongkan tanda terpakai | P-1 | `--yes` opsional; konfirmasi interaktif bila tidak ada | ringkasan pool setelah reset, exit 0 | `permission_denied`, `run_active`, `confirmation_required`, `cleanup_failed` | FR-006, FR-010, FR-011 |
+| API-01 | `config set` | Membuat atau mengubah profil dan menjadikannya default | P-1 | `--profile <name>` untuk memilih/membuat profil (wajib bila belum ada pilihan); flag `--prefix`, `--loopback-prefix`, `--interface` (wajib saat pertama), `--interval` opsional (default 0 = nonaktif) | ringkasan config dengan `Profile: <name>`, exit 0 | `invalid_config`, `profile_required`, `pool_in_use`, `permission_denied` | FR-001, FR-006, FR-017 |
+| API-02 | `config show` | Menampilkan profil default tersimpan | P-1 | tidak ada | tabel config dengan `Profile: <name>`, exit 0 | `profile_required`, `config_missing`, `permission_denied` | FR-001, FR-017 |
+| API-03 | `config route add` | Menambah route persisten pada profil default | P-1 | `--dst`, `--via` opsional, `--metric` opsional; dev dari `E-01.interface` | `Profile: <name>` + ringkasan route, exit 0 | `profile_required`, `config_missing`, `invalid_route`, `route_exists`, `route_limit`, `permission_denied` | FR-002, FR-006, FR-017 |
+| API-04 | `config route remove` | Menghapus route persisten pada profil default | P-1 | `--dst` | `Profile: <name>` + konfirmasi, exit 0 | `profile_required`, `route_not_found`, `permission_denied` | FR-002, FR-006, FR-017 |
+| API-05 | `config route list` | Menampilkan daftar route profil default | P-1 | tidak ada | `Profile: <name>` + tabel route, exit 0 | `profile_required`, `permission_denied` | FR-002, FR-017 |
+| API-06 | `start` | Menjalankan sesi background profil default | P-1 | tidak ada (tanpa `--profile`) | `Session started in background`, `Profile: <name>` + path log, exit 0 | `profile_required`, `invalid_config` (bila `--profile`), `config_missing`, `permission_denied`, `run_active`, `state_mismatch`, `interface_missing`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `start_failed`, `timeout` | FR-003, FR-004, FR-005, FR-006, FR-007, FR-011, FR-012, FR-015, FR-017 |
+| API-07 | `rotate` | Meminta rotasi manual ke sesi aktif profil default | P-1 | tidak ada | alamat baru, exit 0 | `profile_required`, `permission_denied`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `timeout` | FR-006, FR-008, FR-017 |
+| API-08 | `status` | Menampilkan status read-only profil default | P-1, P-2 bila terbaca | tidak ada | ringkasan config (termasuk `profile` dan status token), sesi, pool, route, exit 0 | `profile_required`, `config_missing`, `permission_denied` | FR-006, FR-009, FR-013, FR-017 |
+| API-09 | `reset` | Mengosongkan tanda terpakai profil default | P-1 | `--yes` opsional; konfirmasi interaktif bila tidak ada | ringkasan pool setelah reset, exit 0 | `profile_required`, `permission_denied`, `run_active`, `confirmation_required`, `cleanup_failed` | FR-006, FR-010, FR-011, FR-017 |
 | API-10 | `version`, `help` | Versi dan bantuan; tanpa argumen sama dengan `help` (exit 0) | P-1, P-2 | tidak ada | teks bantuan, exit 0 | tidak ada | — |
-| API-11 | `config block add` | Menambah host ke daftar block IPv4 | P-1 | `--host <domain>` | `Host blocked: <host>`, exit 0 | `config_missing`, `invalid_host`, `host_exists`, `host_limit`, `permission_denied` | FR-012, FR-006 |
-| API-12 | `config block remove` | Menghapus host dari daftar block | P-1 | `--host <domain>` | `Host unblocked: <host>`, exit 0 | `config_missing`, `host_not_found`, `permission_denied` | FR-012, FR-006 |
-| API-13 | `config block list` | Menampilkan daftar host yang diblokir | P-1 | tidak ada | tabel `HOST`, exit 0 | `config_missing`, `permission_denied` | FR-012 |
-| API-14 | `stop` | Menghentikan sesi background | P-1 | tidak ada | `Session stopped`, exit 0 | `permission_denied`, `not_running`, `shutting_down`, `cleanup_failed`, `timeout` | FR-006, FR-015 |
+| API-11 | `config block add` | Menambah host ke daftar block IPv4 profil default | P-1 | `--host <domain>` | `Profile: <name>` + `Host blocked: <host>`, exit 0 | `profile_required`, `config_missing`, `invalid_host`, `host_exists`, `host_limit`, `permission_denied` | FR-012, FR-006, FR-017 |
+| API-12 | `config block remove` | Menghapus host dari daftar block profil default | P-1 | `--host <domain>` | `Profile: <name>` + `Host unblocked: <host>`, exit 0 | `profile_required`, `config_missing`, `host_not_found`, `permission_denied` | FR-012, FR-006, FR-017 |
+| API-13 | `config block list` | Menampilkan daftar host yang diblokir pada profil default | P-1 | tidak ada | `Profile: <name>` + tabel `HOST`, exit 0 | `profile_required`, `config_missing`, `permission_denied` | FR-012, FR-017 |
+| API-14 | `stop` | Menghentikan sesi background profil default | P-1 | tidak ada | `Session stopped`, exit 0 | `profile_required`, `permission_denied`, `not_running`, `shutting_down`, `cleanup_failed`, `timeout` | FR-006, FR-015, FR-017 |
 | API-15 | `about` | Menampilkan nama proyek, versi, author, dan lisensi | P-1, P-2 | tidak ada | ringkasan `version`, `author`, `license` (MIT), `description`, exit 0 | tidak ada | FR-016 |
+| API-16 | `config use` | Memilih profil yang ada sebagai default atau menampilkan default | P-1 | `<name>` opsional | `Default profile: <name>` (atau `none`), exit 0 | `invalid_config`, `config_missing`, `permission_denied` | FR-017 |
 
-Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `start_failed`, `timeout`, `unknown_command`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`.
+Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `config_missing`, `profile_required`, `permission_denied`, `run_active`, `not_running`, `shutting_down`, `rotate_in_progress`, `pool_exhausted`, `state_mismatch`, `confirmation_required`, `interface_missing`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `start_failed`, `timeout`, `unknown_command`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`.
 
 Integrasi:
 | Sistem | Tujuan | Arah | Metode | Penanganan kegagalan |
@@ -569,7 +590,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | A-2 | Tunnel WireGuard sudah tersambung dan server sudah me-route prefix utama (mis. `/60`, sekaligus blok pool) kembali ke mesin klien sebelum CLI dijalankan | Konfirmasi operator dan cek tabel route sebelum `start` | Awal Fase 0 |
 | A-3 | Alamat aktif dipasang di interface WireGuard sehingga source selection OS memilih alamat dari prefix untuk tujuan global, sementara alamat tunnel (mis. `fdab::3`) tetap dipakai untuk tujuan di subnet tunnel; server meneruskan prefix pool tanpa NAT66 ke alamat lain | Uji `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 dengan WireGuard nyata; lihat Q-2 dan Q-5 | Gate Fase 0 |
 | A-4 | Target resmi: Windows 10/11 22H2+ (amd64) dan Linux dengan iproute2 (amd64/arm64) | Konfirmasi operator; CI matrix dan pilot di mesin nyata | Sebelum Fase 1 |
-| A-5 | Satu operator admin, satu profil, satu sesi aktif per mesin | Tinjauan kebutuhan dan penggunaan pilot | Sebelum Fase 1 |
+| A-5 | Satu operator admin, beberapa profil lokal dengan satu profil default terpilih, dan satu sesi aktif per profil di satu mesin | Tinjauan kebutuhan dan penggunaan pilot | Sebelum Fase 1 |
 | A-6 | Prefix routed/blok pool dari penyedia tetap selama sesi; bila berubah, operator menghentikan `start`, `reset`, lalu memperbarui config | Prosedur di README dan uji perubahan prefix | Sebelum Fase 1 |
 | A-7 | Program yang membuka koneksi keluar memakai source address selection OS tanpa binding manual, dan alamat aktif di interface WireGuard dipilih untuk tujuan global | Uji koneksi nyata di Fase 0; bila tidak, buka kembali NG-2 | Gate Fase 0 |
 | A-8 | Operator memahami bahwa block hosts hanya memblokir hostname persis untuk IPv4 selama sesi aktif aktif; subdomain harus ditambahkan terpisah dan IPv6 hanya lewat bila route tujuannya ada di config | Dokumentasi README dan uji manual `ping -4`/`ping -6` saat sesi aktif dan setelah stop | Sebelum rilis |
@@ -593,11 +614,11 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 |---|---|---|---|---|---|---|
 | FR-001 | Must | 0 | S-01 | E-01, E-02, E-03 | API-01, API-02 | `TestConfigSet_Valid`, `TestConfigSet_RejectAddressChangeWhenPoolUsed` |
 | FR-002 | Must | 0 | S-01 | E-01, E-02 | API-03, API-04, API-05 | `TestRoute_AddListRemove`, `TestRoute_Validation` |
-| FR-003 | Must | 0 | S-02 | Sesi background | `start`, `stop` | P-1 | Menjalankan sesi background dan menghentikannya lewat kanal kontrol | pesan started/stopped, path log, event di `daemon.log` | kosong (config belum ada) · progres (`starting`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `run_active`, `state_mismatch`, `start_failed`, `not_running`, `timeout`) · tanpa izin (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`) | FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-015 |
-| FR-004 | Must | 0 | S-02 | Sesi background | `start`, `stop` | P-1 | Menjalankan sesi background dan menghentikannya lewat kanal kontrol | pesan started/stopped, path log, event di `daemon.log` | kosong (config belum ada) · progres (`starting`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `run_active`, `state_mismatch`, `start_failed`, `not_running`, `timeout`) · tanpa izin (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`) | FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-015 |
+| FR-003 | Must | 0 | S-02 | E-03, E-04 | API-06 | `TestRun_StartAndApply`, `TestRun_LegacyActiveAddressReused`, `TestRun_AdoptsFingerprintWhenNextIndexZero` |
+| FR-004 | Must | 0 | S-02 | E-03, E-04 | API-06 | `TestRun_StartAndApply`, `TestRun_RollbackOnRouteFailure`, `TestRun_AddrAddFailedRollback` |
 | FR-005 | Must | 0 | S-02, S-03 | E-03, E-04 | API-06 | `TestRun_CleanShutdown`, `TestRun_CleanupFailure` |
 | FR-006 | Must | 0 | S-01, S-02, S-03, S-04, S-05 | E-01, E-03, E-04, E-05 | API-01, API-03, API-06, API-07, API-09 | `TestPrivilege_NonAdminDenied` |
-| FR-007 | Must | 1 | S-02 | Sesi background | `start`, `stop` | P-1 | Menjalankan sesi background dan menghentikannya lewat kanal kontrol | pesan started/stopped, path log, event di `daemon.log` | kosong (config belum ada) · progres (`starting`, `rotating`, `stopping`) · error (`route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`, `run_active`, `state_mismatch`, `start_failed`, `not_running`, `timeout`) · tanpa izin (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`) | FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-015 |
+| FR-007 | Must | 1 | S-02 | E-01, E-03, E-04 | API-06 | `TestRun_AutoRotate_IntervalRotatesOnSchedule`, `TestRun_AutoRotate_ZeroIntervalDisabled`, `TestRun_AutoRotate_ManualSuccessResetsTimer`, `TestRun_AutoRotate_PoolExhaustedKeepsRunning` |
 | FR-008 | Must | 1 | S-02, S-03 | E-03, E-04, E-05 | API-07 | `TestRotate_ManualSuccess`, `TestRotate_NoSessionAndTimeout` |
 | FR-009 | Should | 1 | S-04 | E-01, E-03, E-04 | API-08 | `TestStatus_RunningStoppedStale` |
 | FR-010 | Must | 1 | S-05 | E-03, E-04 | API-09 | `TestReset_ConfirmAndClear`, `TestReset_RefusedWhileRunning` |
@@ -605,8 +626,9 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-012 | Must | 1 | S-01, S-02 | E-01, E-04 | API-06, API-11, API-12, API-13 | `TestBlockHost_AddListRemove_FR012`, `TestHostsBlock_AppendAndRemovePreservesUserContent_FR012`, `TestRun_BlockHostsStopCleanup_FR012`, `TestRun_BlockHostFailureRollsBack_FR012`, `TestRecovery_RemovesStaleOwnedHosts_FR012` |
 | FR-013 | Should | 1 | S-01, S-02, S-04 | E-01, E-03, E-04 | API-01, API-02, API-06, API-08 | `TestParseOpenCodeTokenUsage_FR013`, `TestRun_TokenRotate_Thresholds`, `TestRun_TokenRotate_StartupBaselineAndDayRollover`, `TestRun_TokenRotate_StatsFailureRetries`, `TestRun_TokenRotate_StopsWhenPoolExhausted`, `TestRun_TokenRotate_RetriesAfterNonPoolFailure` |
 | FR-015 | Must | 1 | S-02, S-06 | E-01, E-03, E-04, E-05 | API-06, API-14 | `TestStart_LaunchesBackgroundAndReportsSuccess`, `TestBackgroundSession_SuccessEventsAndCleanStop`, `TestStop_ControlSuccess`, `TestControl_FR015_StopRequest` |
-| FR-014 | Must | 1 | S-06 | Prompt interaktif Windows | `wgshift.exe` tanpa argumen (TTY) | P-1 | Menjalankan perintah berulang di jendela elevated setelah double-click | prompt `wgshift> `, output perintah, blok error | kosong (baris kosong diabaikan) · progres (`start`/`stop`) · error (tidak menutup prompt) · tanpa izin (UAC dibatalkan -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0) | FR-006, FR-014, FR-015 |
+| FR-014 | Must | 1 | S-06 | — | API-06 | `TestRunEntry_ElevatesAdminCommand_FR014`, `TestRunEntry_ElevationCancelled_FR014`, `TestRunInteractive_FR014`, `TestCommandNeedsElevation_FR014` |
 | FR-016 | Must | 1 | — | — | API-15 | `TestAbout_ShowsVersionAuthorLicense`, `TestRunEntry_NoElevationForHelpVersion_FR014` |
+| FR-017 | Must | 1 | S-01, S-02, S-04 | E-01, E-03, E-04, E-05, E-06 | API-01, API-02, API-06, API-16 | `TestProfile_DefaultAndNamedDirs_FR017`, `TestProfile_StickySelection_FR017`, `TestProfile_UseSwitchesDefault_FR017`, `TestProfile_LegacyRootConfig_FR017`, `TestProfile_RequiredBeforeConfig_FR017`, `TestProfile_FlagOnlyForConfigSet_FR017`, `TestProfile_InvalidNames_FR017`, `TestStart_SelectedProfileUsesProfileDir_FR017`, `TestProfile_IndependentLock_FR017`, `TestValidProfileName_FR017`, `TestProfileDataDir_FR017`, `TestSelectedProfileRoundTrip_FR017` |
 
 ## 22. Glosarium & Change Log
 
@@ -626,6 +648,8 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Sesi basi | `RunSession` yang masih ada padahal lock sudah bebas, biasanya akibat proses mati mendadak |
 | Rekonsiliasi | Pembersihan alamat, route, dan entri hosts milik sesi basi sebelum `start` atau `reset` melanjutkan |
 | `pool_exhausted` | Kondisi `next_index` sama dengan ukuran pool sehingga tidak ada subnet baru untuk dialokasikan |
+| Profil | Kumpulan config, state, session, lock, kanal kontrol, dan log dalam satu direktori data; profil `default` berada di akar direktori data, profil bernama di `<data-dir>/profiles/<name>`; satu profil dipilih sebagai default di `profile.json` |
+| Profil default | Profil yang dipakai semua perintah tanpa `--profile`; dipilih lewat `config set --profile <name>` atau `config use <name>` |
 
 | Tanggal | Versi | Perubahan | Oleh |
 |---|---|---|---|
@@ -641,6 +665,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.9 | Tambah FR-012 block hosts IPv4: `blocked_hosts` di Config, `owned_hosts` di RunSession, `config block add/remove/list`, entri `0.0.0.0 <host> # wgshift-block` di file hosts OS selama sesi aktif aktif dan dilepas otomatis saat stop/rollback/rekonsiliasi/reset; kode error `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `host_block_failed`; Q-7 dijawab | Agen |
 | 2026-12-29 | 0.11 | Tambah FR-013 rotasi otomatis berbasis token OpenCode: provider `opencode stats --days 1 --json` tiap 30 detik (timeout 5 detik), hitungan exact seluruh counter token, config `auto_rotate_tokens`/`token_threshold_millions`, flag `--auto-rotate-tokens`/`--token-threshold <N>m`, rotasi `reason=token` tiap kelipatan ambang, baseline saat start/perubahan hari, WARN `token_stats_failed`; baris `token rotate`/`token threshold` di `config show` dan `status` | Agen |
 | 2026-12-29 | 0.12 | Tambah FR-014 elevasi UAC otomatis Windows (`ShellExecuteExW` verb `runas` untuk `config`/`run`/`rotate`/`status`/`reset` non-admin, `help`/`version` tanpa UAC) dan prompt interaktif `wgshift>` untuk double-click `wgshift.exe` di TTY tanpa argumen; jendela perintah elevated satu-kali menahan output sampai Enter | Agen |
+| 2026-12-30 | 0.19 | Tambah FR-017 profil bernama dan profil default tersimpan (`profile.json`, E-06): `config set --profile <name>` membuat/memperbarui profil sekaligus memilihnya sebagai default, `config use <name>` mengganti default, semua perintah berikutnya termasuk `start` memakai profil default terpilih, `--profile` hanya diterima `config set`, setiap profil terisolasi di direktori datanya sendiri, dan semua keluaran config/start/status menampilkan profil aktif | Agen |
 | 2026-12-30 | 0.18 | Perbaiki fingerprint state yang basi: `start` mengadopsi fingerprint pool saat `next_index == 0` sebelum menaikkan `next_index`, sehingga perubahan config selain `prefix`/`loopback_prefix_len` (termasuk block hosts, route, interface, interval, token) tidak memicu `state_mismatch` atau meminta `reset` | Agen |
 | 2026-12-30 | 0.17 | Tambah perintah `about` (versi, author, lisensi MIT, deskripsi), metadata build via `-ldflags -X` dengan default author `zen-wistaria`, berkas `LICENSE` MIT, dan workflow rilis GitHub Actions yang terpicu tag `v*` dengan author dari variabel `AUTHOR` (fallback `zen-wistaria`) | Agen |
 | 2026-12-30 | 0.16 | Memperjelas bantuan `config route add` bahwa `--via` opsional; tanpa `--via` route langsung lewat interface WireGuard | Agen |

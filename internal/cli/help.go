@@ -26,9 +26,18 @@ const usageText = `wgshift
 Usage:
   wgshift <command> [flags]
 
+Global flags (accepted at any position):
+  --data-dir <path>            Override the OS data directory.
+
+Profiles:
+  Select a profile once with "wgshift config set --profile <name> ..." or
+  "wgshift config use <name>". All commands, including start, then use the
+  selected default profile. Named profiles live under <data-dir>/profiles/<name>.
+
 Commands:
-  config set|show|route|block  Manage the persistent profile, routes, and blocked
-                               hosts (API-01..API-05, API-11..API-13)
+  config set|show|use|route|block
+                               Manage profiles, routes, and blocked hosts
+                               (API-01..API-05, API-11..API-13)
   start                        Start a background session (API-06)
   stop                         Stop the background session (API-14)
   rotate                       Request a manual rotation from the active session (API-07)
@@ -61,10 +70,13 @@ Config block commands:
   config block list            List blocked hosts.
 
 Examples:
-  wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+  wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
+    --loopback-prefix 64 --interface wg0
   wgshift config route add --dst ::/0 --via fe80::1 --metric 100
   wgshift config block add --host fb.com
   wgshift config set --interval 10m
+  wgshift config use work
+  wgshift start
 `
 
 const configHelpText = `wgshift config
@@ -73,12 +85,27 @@ Usage:
   wgshift config <subcommand> [flags]
 
 Subcommands:
-  set [flags]     Create or update the persistent profile.
+  set [flags]     Create or update a profile and select it as default.
   show            Show the saved profile.
+  use [name]      Select the default profile (or show it when omitted).
   route           Manage persistent routes (add, remove, list).
   block           Manage blocked hosts (add, remove, list).
 
 Run "wgshift config <subcommand> help" for subcommand help.
+`
+
+const configUseHelpText = `wgshift config use
+
+Usage:
+  wgshift config use <name>
+  wgshift config use
+
+Select an existing profile as the default. Later config edits and start use
+that profile. With no name, show the current default profile.
+
+Examples:
+  wgshift config use work
+  wgshift config use
 `
 
 const configSetHelpText = `wgshift config set
@@ -86,13 +113,15 @@ const configSetHelpText = `wgshift config set
 Usage:
   wgshift config set [flags]
 
-Create or update the persistent profile. On the first call, --prefix,
---loopback-prefix, and --interface are required; later calls update only the
-flags provided.
+Create or update a profile and select it as the default. On the first call,
+pass --profile <name> to choose the profile and --prefix, --loopback-prefix,
+and --interface are required; later calls update only the flags provided and
+keep using the selected default profile.
 
 ` + configSetOptionsBlock + `
 Examples:
-  wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+  wgshift config set --profile work \
+    --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
   wgshift config set --interval 10m
   wgshift config set --auto-rotate-tokens --token-threshold 15m
 `

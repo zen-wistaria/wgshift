@@ -21,6 +21,9 @@ func statusCommand(args []string, ctx commandContext) int {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
 			`command "status" accepts no arguments`)
 	}
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
@@ -85,6 +88,7 @@ func statusCommand(args []string, ctx commandContext) int {
 	}
 
 	configRows := []SummaryRow{
+		{Label: "profile", Value: ctx.profile},
 		{Label: "prefix", Value: cfg.Prefix},
 		{Label: "loopback prefix", Value: fmt.Sprintf("/%d", cfg.LoopbackPrefixLen)},
 		{Label: "pool size", Value: fmt.Sprintf("%d subnets", p.Size())},

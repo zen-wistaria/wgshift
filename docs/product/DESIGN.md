@@ -88,12 +88,12 @@ Bentuk aplikasi adalah pemanggilan perintah, bukan layar penuh. Pohon navigasi:
 
 ```
 wgshift
-+-- config set | show | route add | remove | list
-+-- run
++-- config set | show | use | route add | remove | list | block add | remove | list
++-- start | stop
 +-- rotate
 +-- status
 +-- reset [--yes]
-+-- version | help
++-- version | about | help
 
 Windows tanpa argumen (TTY):
 wgshift.exe -> UAC -> prompt interaktif wgshift>
@@ -106,6 +106,7 @@ Kerangka output `start`/`stop` dan `status`:
 ```
 $ wgshift status
 Config
+  profile           default
   prefix            2001:db8:abcd:1200::/60
   loopback prefix   /64
   pool size         16 subnets
@@ -149,7 +150,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah (termasuk `about`), bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via` opsional yang bila dihilangkan me-route langsung lewat interface WireGuard, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah (termasuk `about` dan `stop`), bagian `Profiles:` yang menjelaskan `config set --profile <name>` dan `config use <name>` serta bahwa semua perintah termasuk `start` memakai profil default terpilih, bagian `Config set options:` yang menjelaskan `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via` opsional yang bila dihilangkan me-route langsung lewat interface WireGuard, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config use`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
 - States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]: unknown command "..."`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
@@ -222,12 +223,15 @@ wgshift> exit
 
 Di Windows, permukaan S-01 sampai S-05 yang membutuhkan admin diminta elevasi UAC lebih dulu sesuai FR-014; surface S-06 adalah prompt interaktif setelah double-click.
 
-### S-01 Konfigurasi — `config set|show|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
+### S-01 Konfigurasi — `config set|show|use|route add|remove|list|block add|remove|list`
+- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
 - **Tata letak:**
 ```
-$ wgshift config show
-Config: /var/lib/wgshift/config.json
+$ wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
+    --loopback-prefix 64 --interface wg0
+Saving config...
+Profile: work
+Config: /var/lib/wgshift/profiles/work/config.json
 
   prefix            2001:db8:abcd:1200::/60
   loopback prefix   /64
@@ -239,32 +243,51 @@ Config: /var/lib/wgshift/config.json
   routes            1
   blocked hosts     1
 
+$ wgshift config show
+Profile: work
+Config: /var/lib/wgshift/profiles/work/config.json
+
+  prefix            2001:db8:abcd:1200::/60
+  ...
+
+$ wgshift config use default
+Default profile: default
+$ wgshift config use
+Default profile: default
+
 $ wgshift config route list
+Profile: work
+
 DST              DEV   VIA         METRIC  OWNER
 ::/0             wg0   fe80::1     100     config
 
 $ wgshift config block add --host fb.com
+Profile: work
 Host blocked: fb.com
 $ wgshift config block list
+Profile: work
+
 HOST
 fb.com
 $ wgshift config block remove --host fb.com
+Profile: work
 Host unblocked: fb.com
 ```
-- **Hierarki:** 1) ringkasan config, 2) tabel route atau daftar host, 3) pesan error dan baris `hint:`.
+- **Hierarki:** 1) profil terpilih dan ringkasan config, 2) tabel route atau daftar host, 3) pesan error dan baris `hint:`.
 - **Komponen:** ringkasan status, tabel route, tabel block hosts, blok error, bantuan flag.
-- **Konten realistis:** prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`, host `fb.com`.
-- **States:** kosong (`config_missing` + contoh `config set` lengkap; `config route add` dan `config block add` juga menolak sebelum config ada; `config block list` kosong tetap mencetak header `HOST`) · loading (baris `Saving config...` lalu hasil) · error (`invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`) · no-permission (`permission_denied`) · domain (config valid, 64 route, 64 host).
+- **Konten realistis:** profil `work`, prefix `2001:db8:abcd:1200::/60` (16 subnet `/64`), interface `wg0`, route `::/0 dev wg0 via fe80::1 metric 100`, host `fb.com`.
+- **States:** kosong (tanpa profil terpilih: `profile_required` + contoh `config set --profile <name>`; profil ada tanpa config: `config_missing`; `config route add` dan `config block add` juga menolak sebelum config ada; `config block list` kosong tetap mencetak header `HOST`) · loading (baris `Saving config...` lalu hasil) · error (`profile_required`, `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `config_missing`) · no-permission (`permission_denied`) · domain (config valid, 64 route, 64 host, nama profil maksimal 32 karakter).
 - **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route; hostname tidak dipotong.
-- **FRs:** FR-001, FR-002, FR-006, FR-012, FR-013, FR-014.
+- **FRs:** FR-001, FR-002, FR-006, FR-012, FR-013, FR-014, FR-017.
 
 ### S-02 Sesi background — `start` / `stop`
-- **Tujuan / aksi utama:** `start` menjalankan sesi sebagai proses background yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval dan ambang token OpenCode (`opencode stats --days 1 --json` tiap 30 detik saat `token rotate true`), dan mencatat semua event ke `daemon.log` di direktori data; `stop` menghentikan sesi lewat kanal kontrol dan menunggu cleanup. Entri hosts, route, dan alamat milik sesi dilepas saat stop.
+- **Tujuan / aksi utama:** `start` (tanpa `--profile`) menjalankan sesi background untuk profil default terpilih yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, menulis entri block hosts IPv4 dari config, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, merotasi sesuai interval dan ambang token OpenCode (`opencode stats --days 1 --json` tiap 30 detik saat `token rotate true`), dan mencatat semua event ke `daemon.log` di direktori profil; `stop` menghentikan sesi profil default terpilih lewat kanal kontrol dan menunggu cleanup. Entri hosts, route, dan alamat milik sesi dilepas saat stop. Setiap profil memiliki config, state, session, lock, kanal kontrol, dan log sendiri; `--profile` ditolak pada `start` dan `stop`.
 - **Tata letak:**
 ```
 $ sudo wgshift start
 Session started in background
-Log: /var/lib/wgshift/daemon.log
+Profile: work
+Log: /var/lib/wgshift/profiles/work/daemon.log
 $ sudo wgshift stop
 Session stopped
 ```
@@ -280,9 +303,9 @@ time=2026-12-29T10:18:00Z level=INFO event=cleanup_completed removed_address=200
 - **Hierarki:** 1) hasil `start`/`stop` atau kode error, 2) baris event di `daemon.log`, 3) ringkasan cleanup.
 - **Komponen:** pesan started/stopped, path log, baris event di `daemon.log`, blok error.
 - **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
-- **States:** kosong (`config_missing`) · loading/progres (handshake `start` ≤ 30 detik, `stop` ≤ 15 detik; event `session_started`, `rotating`, `stopping`) · error (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`, `start_failed`, `not_running`, `timeout`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
+- **States:** kosong (`profile_required`, `config_missing`) · loading/progres (handshake `start` ≤ 30 detik, `stop` ≤ 15 detik; event `session_started`, `rotating`, `stopping`) · error (`profile_required`, `invalid_config` bila `--profile`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`, `start_failed`, `not_running`, `timeout`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event di `daemon.log` tetap satu record `key=value`; output `start`/`stop` singkat dan tidak membungkus; tidak ada progress bar.
-- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-013, FR-014, FR-015.
+- **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-013, FR-014, FR-015, FR-017.
 
 ### S-03 Rotasi Manual — `rotate`
 - **Tujuan / aksi utama:** meminta satu rotasi ke sesi aktif dan menampilkan hasil akhir.
@@ -297,14 +320,15 @@ Rotation complete: 2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 (used 2/16, next_in
 - **Konten realistis:** sukses `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`; gagal `error[not_running]: no active session`.
 - **States:** kosong (tidak ada sesi, `not_running`) · loading/progres (baris tunggu ≤ 10 detik) · error (`pool_exhausted`, `timeout`, `shutting_down`) · no-permission (`permission_denied`) · domain (`rotate_in_progress`).
 - **Responsif:** baris tunggu hanya untuk TTY; output pipa hanya berisi hasil atau error.
-- **FRs:** FR-005, FR-006, FR-008, FR-014.
+- **FRs:** FR-005, FR-006, FR-008, FR-014, FR-017.
 
 ### S-04 Status — `status`
-- **Tujuan / aksi utama:** melihat ringkasan read-only config, sesi, pool, dan route.
+- **Tujuan / aksi utama:** melihat ringkasan read-only profil default terpilih, config, sesi, pool, dan route.
 - **Tata letak:**
 ```
 $ wgshift status
 Config
+  profile           default
   prefix            2001:db8:abcd:1200::/60
   loopback prefix   /64
   pool size         16 subnets
@@ -327,9 +351,9 @@ Routes
 - **Hierarki:** 1) status sesi dan alamat aktif, 2) pemakaian pool, 3) tabel route.
 - **Komponen:** ringkasan status, tabel route, blok error.
 - **Konten realistis:** status `running`, `stopped`, atau `recovery_needed`; alamat aktif `-` saat stop di tabel status (meski `active_address` disimpan di state untuk dipakai ulang); pool `2/16`.
-- **States:** kosong (`config_missing`) · loading/progres (tidak ada; read-only) · error (`config_missing`, `permission_denied`) · no-permission (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`).
+- **States:** kosong (`profile_required`, `config_missing`) · loading/progres (tidak ada; read-only) · error (`profile_required`, `config_missing`, `permission_denied`) · no-permission (`permission_denied`) · domain (`running`, `stopped`, `recovery_needed`).
 - **Responsif:** tabel route membungkus di 80 kolom; alamat IPv6 tidak dipotong.
-- **FRs:** FR-006, FR-009, FR-011, FR-013, FR-014.
+- **FRs:** FR-006, FR-009, FR-011, FR-013, FR-014, FR-017.
 
 ### S-05 Reset — `reset`
 - **Tujuan / aksi utama:** mengosongkan tanda pool setelah konfirmasi dan pembersihan sisa sesi basi (termasuk entri block hosts milik sesi).
@@ -344,7 +368,7 @@ Pool reset: 0/16 used, next_index=0
 - **Konten realistis:** sebelum `3/16`, sesudah `0/16`; bila sesi aktif: `error[run_active]: a session is still active`.
 - **States:** kosong (`0/16`, tetap minta konfirmasi kecuali `--yes`) · loading/progres (menunggu input; membersihkan sisa sesi) · error (`confirmation_required`, `cleanup_failed`) · no-permission (`permission_denied`) · domain (`run_active`, sukses, batal).
 - **Responsif:** prompt hanya di TTY; `--yes` di mode non-interaktif tidak mencetak prompt; output batal tetap satu baris.
-- **FRs:** FR-006, FR-010, FR-011, FR-014.
+- **FRs:** FR-006, FR-010, FR-011, FR-014, FR-017.
 
 ### S-06 Prompt Interaktif Windows — `wgshift.exe` tanpa argumen
 - **Tujuan / aksi utama:** menjalankan perintah CLI berulang kali di jendela elevated yang dibuka lewat double-click atau pemanggilan tanpa argumen di TTY Windows.

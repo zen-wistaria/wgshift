@@ -43,6 +43,13 @@ func saveConfig(t *testing.T, dir string, cfg config.Config) {
 	}
 }
 
+func selectProfile(t *testing.T, dir, name string) {
+	t.Helper()
+	if err := config.SaveSelectedProfile(dir, name); err != nil {
+		t.Fatalf("SaveSelectedProfile: %v", err)
+	}
+}
+
 func poolFor(t *testing.T, cfg config.Config) pool.Pool {
 	t.Helper()
 	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)

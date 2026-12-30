@@ -167,6 +167,7 @@ func TestStatus_StatesReadOnly(t *testing.T) {
 
 func TestStatus_ConfigMissing(t *testing.T) {
 	dir := t.TempDir()
+	selectProfile(t, dir, config.DefaultProfile)
 	before := snapshotTree(t, dir)
 	res := invokeWithOpts([]string{"status", "--data-dir", dir}, runOptions{
 		isAdmin: func() bool { return false },

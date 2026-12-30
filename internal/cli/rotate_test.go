@@ -106,6 +106,8 @@ func TestRotate_NonAdminDenied(t *testing.T) {
 
 func TestRotate_NotRunning(t *testing.T) {
 	dir := t.TempDir()
+	selectProfile(t, dir, "default")
+	before := snapshotTree(t, dir)
 	res := invokeWithOpts([]string{"rotate", "--data-dir", dir}, runOptions{
 		isAdmin: func() bool { return true },
 		now:     fixedNow,
@@ -117,7 +119,7 @@ func TestRotate_NotRunning(t *testing.T) {
 	if res.stdout != "" {
 		t.Errorf("stdout = %q, want empty", res.stdout)
 	}
-	assertTreeUnchanged(t, dir, map[string]string{})
+	assertTreeUnchanged(t, dir, before)
 }
 
 func TestRotate_InProgress(t *testing.T) {
@@ -146,6 +148,7 @@ func TestRotate_InProgress(t *testing.T) {
 
 func TestRotate_TimeoutCleansControl(t *testing.T) {
 	dir := t.TempDir()
+	selectProfile(t, dir, "default")
 	acquireLock(t, dir)
 	res := invokeWithOpts([]string{"rotate", "--data-dir", dir}, runOptions{
 		isAdmin:       func() bool { return true },
@@ -265,6 +268,7 @@ func TestRotate_ErrorResponses(t *testing.T) {
 	for _, code := range codes {
 		t.Run(code, func(t *testing.T) {
 			dir := t.TempDir()
+			selectProfile(t, dir, "default")
 			acquireLock(t, dir)
 			done := serveRotate(t, dir, rotateErrorResponse(code))
 			res := invokeWithOpts([]string{"rotate", "--data-dir", dir}, runOptions{

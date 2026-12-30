@@ -16,6 +16,10 @@ const interactivePrompt = "wgshift> "
 // administrator privileges on Windows.
 func commandNeedsElevation(args []string) bool {
 	rest, _, err := extractDataDir(args)
+	if err != nil {
+		return false
+	}
+	rest, _, _, err = extractProfile(rest)
 	if err != nil || len(rest) == 0 {
 		return false
 	}
@@ -34,7 +38,7 @@ func configNeedsElevation(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "set", "show":
+	case "set", "show", "use":
 		return !wantsHelp(args[1:])
 	case "route", "block":
 		if len(args) < 2 || wantsHelp(args[1:]) {

@@ -30,6 +30,9 @@ func startSessionCommand(args []string, ctx commandContext) int {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
 			`command "start" accepts no arguments`)
 	}
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	cfg, err := config.Load(ctx.configPath())
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
@@ -104,7 +107,7 @@ func launchBackgroundSession(ctx commandContext) int {
 				}
 				return writeCLIError(ctx.stderr, code, result.Message, configErrorHint(code))
 			}
-			if _, err := fmt.Fprintf(ctx.stdout, "Session started in background\nLog: %s\n", logPath); err != nil {
+			if _, err := fmt.Fprintf(ctx.stdout, "Session started in background\nProfile: %s\nLog: %s\n", ctx.profile, logPath); err != nil {
 				return 1
 			}
 			return 0

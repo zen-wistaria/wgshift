@@ -48,6 +48,7 @@ func runCLI(t *testing.T, args []string, admin bool, now time.Time) cliRun {
 func baseSetArgs(dataDir string) []string {
 	return []string{
 		"config", "set",
+		"--profile", "default",
 		"--prefix", "2001:db8:abcd:1200::/60",
 		"--loopback-prefix", "64",
 		"--interface", "wg0",
@@ -84,7 +85,7 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 	if res.stderr != "" {
 		t.Errorf("stderr = %q, want empty", res.stderr)
 	}
-	wantSummary := fmt.Sprintf("Config: %s\n\n"+
+	wantSummary := fmt.Sprintf("Profile: default\nConfig: %s\n\n"+
 		"  prefix            2001:db8:abcd:1200::/60\n"+
 		"  loopback prefix   /64\n"+
 		"  pool size         16 subnets\n"+
@@ -130,7 +131,7 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 func TestConfigCLI_SetRequiresBaseFlagsFirst(t *testing.T) {
 	dir := t.TempDir()
 	res := runCLI(t, []string{
-		"config", "set",
+		"config", "set", "--profile", "default",
 		"--prefix", "2001:db8:abcd:1200::/60",
 		"--loopback-prefix", "64",
 		"--data-dir", dir,
@@ -158,7 +159,7 @@ func TestConfigCLI_SetRequiresBaseFlagsFirst(t *testing.T) {
 func TestConfigCLI_SetIntervalOptionalDefaultsZero(t *testing.T) {
 	dir := t.TempDir()
 	res := runCLI(t, []string{
-		"config", "set",
+		"config", "set", "--profile", "default",
 		"--prefix", "2001:db8:abcd:1200::/60",
 		"--loopback-prefix", "64",
 		"--interface", "wg0",
@@ -187,7 +188,7 @@ func TestConfigCLI_PartialSetAndTimestamps(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("partial set exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	want := fmt.Sprintf("Config: %s\n\n"+
+	want := fmt.Sprintf("Profile: default\nConfig: %s\n\n"+
 		"  prefix            2001:db8:abcd:1200::/60\n"+
 		"  loopback prefix   /64\n"+
 		"  pool size         16 subnets\n"+
@@ -258,6 +259,7 @@ func TestConfigCLI_SetInvalidValues(t *testing.T) {
 
 func TestConfigCLI_ShowMissing(t *testing.T) {
 	dir := t.TempDir()
+	selectProfile(t, dir, config.DefaultProfile)
 	res := runCLI(t, []string{"config", "show", "--data-dir", dir}, true, cliTime)
 	if res.code != 1 {
 		t.Fatalf("exit = %d, want 1", res.code)
@@ -381,7 +383,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("route add exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	wantAdd := "Route added:\n" +
+	wantAdd := "Profile: default\nRoute added:\n" +
 		"  dst               ::/0\n" +
 		"  dev               wg0\n" +
 		"  via               fe80::1\n" +
@@ -394,7 +396,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("route list exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	wantList := "DST   DEV  VIA      METRIC  OWNER\n" +
+	wantList := "Profile: default\n\nDST   DEV  VIA      METRIC  OWNER\n" +
 		"::/0  wg0  fe80::1     100  config\n"
 	if res.stdout != wantList {
 		t.Errorf("route list stdout:\n%q\nwant:\n%q", res.stdout, wantList)
@@ -471,7 +473,7 @@ func TestRoute_AddListRemove(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("route remove exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	if res.stdout != "Route removed: ::/0 dev wg1\n" {
+	if res.stdout != "Profile: default\nRoute removed: ::/0 dev wg1\n" {
 		t.Errorf("route remove stdout = %q", res.stdout)
 	}
 	cfg, err = config.Load(configPath)
@@ -603,6 +605,7 @@ func TestRoute_Limit_CLI(t *testing.T) {
 
 func TestRoute_CLI_ConfigMissing(t *testing.T) {
 	dir := t.TempDir()
+	selectProfile(t, dir, config.DefaultProfile)
 	res := runCLI(t, []string{"config", "route", "list", "--data-dir", dir}, true, cliTime)
 	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") {
 		t.Errorf("route list missing config: code=%d stderr=%q", res.code, res.stderr)
@@ -624,7 +627,7 @@ func TestRoute_ListEmpty(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("exit = %d, stderr = %q", res.code, res.stderr)
 	}
-	if res.stdout != "DST  DEV  VIA  METRIC  OWNER\n" {
+	if res.stdout != "Profile: default\n\nDST  DEV  VIA  METRIC  OWNER\n" {
 		t.Errorf("empty route list stdout = %q", res.stdout)
 	}
 }
@@ -695,7 +698,7 @@ func TestCLI_DataDirAnywhere(t *testing.T) {
 	dir := t.TempDir()
 	mustConfig(t, dir)
 	configPath := config.ConfigPath(dir)
-	wantPrefix := "Config: " + configPath + "\n"
+	wantPrefix := "Profile: default\nConfig: " + configPath + "\n"
 
 	variants := [][]string{
 		{"--data-dir", dir, "config", "show"},
@@ -721,6 +724,7 @@ func TestCLI_DataDirAnywhere(t *testing.T) {
 		other := t.TempDir()
 		res := runCLI(t, []string{
 			"config", "set", "--data-dir", other,
+			"--profile", "default",
 			"--prefix", "2001:db8:abcd:1200::/60",
 			"--loopback-prefix", "64",
 			"--interface", "wg0", "--interval", "10m",
@@ -842,7 +846,7 @@ func TestConfigCLI_TokenAutoRotate(t *testing.T) {
 	t.Run("first set auto true without threshold", func(t *testing.T) {
 		fresh := t.TempDir()
 		res := runCLI(t, []string{
-			"config", "set",
+			"config", "set", "--profile", "default",
 			"--prefix", "2001:db8:abcd:1200::/60",
 			"--loopback-prefix", "64",
 			"--interface", "wg0", "--interval", "0",

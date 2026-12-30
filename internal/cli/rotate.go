@@ -27,6 +27,9 @@ func rotateCommand(args []string, ctx commandContext) int {
 		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
 			`command "rotate" accepts no arguments`)
 	}
+	if code := requireProfile(ctx); code != 0 {
+		return code
+	}
 	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
 	if err != nil {
 		return renderReadError(ctx.stderr, err, "session lock")

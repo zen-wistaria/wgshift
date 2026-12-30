@@ -29,6 +29,8 @@ func TestStop_NonAdminDenied(t *testing.T) {
 
 func TestStop_UsageAndNotRunning(t *testing.T) {
 	dir := t.TempDir()
+	selectProfile(t, dir, "default")
+	before := snapshotTree(t, dir)
 	res := invokeWithOpts([]string{"stop", "extra", "--data-dir", dir}, runOptions{
 		isAdmin: func() bool { return true },
 		now:     fixedNow,
@@ -47,7 +49,7 @@ func TestStop_UsageAndNotRunning(t *testing.T) {
 	if res.stdout != "" {
 		t.Errorf("stdout = %q, want empty", res.stdout)
 	}
-	assertTreeUnchanged(t, dir, map[string]string{})
+	assertTreeUnchanged(t, dir, before)
 }
 
 func TestStop_ControlSuccess(t *testing.T) {

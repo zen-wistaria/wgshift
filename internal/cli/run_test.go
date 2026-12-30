@@ -65,6 +65,8 @@ func TestStart_PreflightErrors(t *testing.T) {
 
 	t.Run("config missing", func(t *testing.T) {
 		dir := t.TempDir()
+		selectProfile(t, dir, config.DefaultProfile)
+		before := snapshotTree(t, dir)
 		res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
 			isAdmin: func() bool { return true },
 			now:     fixedNow,
@@ -77,7 +79,7 @@ func TestStart_PreflightErrors(t *testing.T) {
 			!strings.Contains(res.stderr, "config set") {
 			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 		}
-		assertTreeUnchanged(t, dir, map[string]string{})
+		assertTreeUnchanged(t, dir, before)
 	})
 
 	t.Run("state mismatch", func(t *testing.T) {
@@ -403,11 +405,11 @@ func TestStart_ConfigMissingDoesNotCreateDataDir(t *testing.T) {
 		isAdmin: func() bool { return true },
 		now:     fixedNow,
 	})
-	if res.code != 1 || !strings.Contains(res.stderr, "error[config_missing]:") ||
+	if res.code != 2 || !strings.Contains(res.stderr, "error[profile_required]:") ||
 		!strings.Contains(res.stderr, "hint ") {
 		t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("data dir created before config load: %v", err)
+		t.Errorf("data dir created before profile selection: %v", err)
 	}
 }

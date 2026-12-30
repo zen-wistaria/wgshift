@@ -4,7 +4,7 @@ CLI native Windows/Linux untuk merotasi alamat IPv6 dari prefix yang di-route
 lewat WireGuard dan memasang alamat aktif di interface WireGuard. Prefix utama
 (mis. `/60`) dibagi menjadi subnet `/loopback-prefix` (mis. 16 subnet `/64`);
 setiap rotasi memakai subnet
-berikutnya secara berurutan, tanda terpakai disimpan persisten, dan route yang
+acak yang belum dipakai, tanda terpakai disimpan persisten, dan route yang
 ditambahkan sesi aktif dilepas kembali saat sesi berhenti. Alamat aktif dipakai
 ulang saat `start` dijalankan lagi setelah `stop`, sampai operator menjalankan
 `rotate` atau `reset`. Daftar block hosts memblokir resolusi IPv4 domain tertentu
@@ -12,6 +12,137 @@ selama sesi aktif dan dibersihkan otomatis saat stop.
 
 Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 `docs/product/DESIGN.md`, dan rencana kerja di `docs/product/TASKS.md`.
+
+## Panduan v1.3.0
+
+Gunakan terminal Administrator atau jalankan dengan sudo di Linux. Pengaturan
+berlaku per profil. Hentikan sesi sebelum mengubah `settings`, blacklist atau
+membuat backup. Gunakan `wgshift settings` untuk melihat pengaturan saat ini.
+
+### Rotasi acak dan riwayat
+
+```text
+wgshift pool status
+wgshift pool blacklist add --ip 2001:db8:abcd:1204::/64
+wgshift pool blacklist list
+wgshift start
+wgshift rotate
+wgshift history --limit 10
+wgshift stop
+```
+
+Setiap rotasi memilih secara acak dari subnet yang masih tersedia. Alamat
+dalam subnet tersebut konsisten untuk satu pool. Tidak ada opsi `--random`.
+`next_index` menghitung jumlah alokasi pada siklus ini. Saat migrasi, indeks
+lama dari 0 sampai `next_index - 1` tetap terpakai. Riwayat menampilkan
+maksimal 1.000 alokasi terbaru sejak v1.3.0. Batas riwayat tidak menghapus
+tanda terpakai. Hindari menjalankan versi lama pada state yang sudah dimigrasi.
+
+Start ulang melanjutkan alamat terakhir. Blacklist per IP mengecualikan
+subnet yang memuat IP itu dari pengundian selanjutnya. Gunakan
+`wgshift pool blacklist remove --ip 2001:db8:abcd:1204::/64` untuk melepasnya.
+Jika pool habis, alamat aktif dipertahankan dan rotasi gagal dengan
+`pool_exhausted`. Dua pilihan untuk memakai alamat lama lagi ialah reset
+atau mengaktifkan recycle secara eksplisit.
+
+```text
+wgshift settings --recycle --recycle-after 24h
+wgshift settings --schedule 02:30
+```
+
+Setelah pool habis, rotasi berikutnya boleh membuka siklus baru ketika
+jeda sejak alokasi terakhir terpenuhi. Tanpa jeda, `--recycle` mengizinkan
+siklus baru langsung setelah pool habis. Alamat yang sedang aktif selalu
+dikecualikan dari pengundian pertama. `--recycle=false` mematikan recycle.
+Jadwal memakai UTC setiap hari dan berjalan bersama pemicu lain. Gunakan
+`--schedule=` untuk menghapusnya.
+
+### Diagnosis dan pemulihan
+
+```text
+wgshift doctor
+wgshift doctor --host fb.com --public
+wgshift settings --health 60 --reconnect
+wgshift settings --probe https://api6.ipify.org --rotate-failure
+```
+
+Jalankan doctor ketika sesi aktif. `--host` menguji A dan AAAA melalui
+resolver OS. `--public` menghubungi endpoint HTTPS IPv6 dan membandingkan
+alamat yang terlihat oleh server dengan alamat aktif. Endpoint menerima
+alamat IP Anda. Tanpa opsi ini doctor hanya melakukan pemeriksaan lokal,
+kecuali nama yang diminta lewat `--host`. Handshake yang belum terjadi dapat
+berarti tunnel belum mengirim trafik.
+
+Pemantauan diaktifkan dengan `--health` dalam detik (10 sampai 86400).
+Probe eksternal hanya dipakai berkala jika `--probe` diatur ke URL HTTPS
+yang mengembalikan IP teks biasa. Tanpa probe, pemeriksaan lokal tidak
+menjamin koneksi internet. Tiga kegagalan berturut-turut memicu tindakan
+pilihan, maksimal tiga tindakan sebelum ada pemeriksaan sehat. Reconnect
+memakai ulang alamat terakhir. Jika kedua opsi aktif, sesi tersambung dulu
+lalu alamat dirotasi. Jika pembangunan ulang tunnel gagal, cek daemon.log
+dan jalankan start kembali. Nonaktifkan dengan
+`wgshift settings --health 0 --reconnect=false --rotate-failure=false --probe=`.
+
+### DNS dan rute IPv6
+
+```text
+wgshift config block add --host "*.example.com"
+wgshift settings --cache --doh https://1.1.1.1/dns-query
+wgshift settings --domains app.example.com,api.example.com
+wgshift settings --protect 2001:db8:5::/48
+```
+
+Wildcard mencakup semua tingkat subdomain, tanpa nama induk. Filter hanya
+memblokir A. Pemetaan tetap memakai nama persis. Cache lokal menyimpan
+maksimal 512 jawaban positif A/AAAA sederhana dengan TTL maksimal lima
+menit dan dibuang saat stop. Cache atau DoH mengarahkan DNS sistem ke
+proxy untuk semua nama. URL DoH memakai IP literal dengan sertifikat TLS
+yang valid agar tidak terjadi loop. Jika DoH gagal, proxy mengembalikan
+SERVFAIL. Gunakan `--doh= --cache=false` untuk menonaktifkannya.
+
+`--domains` mengambil snapshot AAAA saat start, memakai pemetaan lokal
+lebih dahulu, lalu resolver sistem sebelum pengalihan DNS. Perubahan IP
+memerlukan start ulang. Rute /128 juga berlaku untuk situs lain yang
+berbagi IP. `--protect` memasang kill switch khusus prefix IPv6 pilihan
+selama sesi. Pastikan peer mengizinkan tujuan di AllowedIPs. Hindari
+melindungi alamat endpoint WireGuard. Batas gabungan rute sesi adalah 64.
+Gunakan `--domains= --protect=` untuk menghapus pengaturan.
+
+Linux memakai tabel rute khusus dengan rute cadangan unreachable. Windows
+memerlukan Windows Firewall aktif dan membatasi adapter selain tunnel yang
+tersedia ketika sesi dimulai. Setelah menambah adapter baru, hentikan dan
+mulai ulang sesi. Perlindungan tidak mencakup IPv4 atau waktu di luar sesi.
+
+### Layanan, tray, backup dan pembaruan
+
+```text
+wgshift autostart enable
+wgshift autostart disable
+wgshift tray
+wgshift backup profil-pribadi.json
+wgshift restore profil-pribadi.json --as cadangan
+wgshift update
+wgshift update --apply
+```
+
+Autostart memakai profil yang dipilih saat enable, direktori data standar
+dan instalasi Windows di Program Files atau Linux systemd di /usr/bin atau
+/usr/local/bin. Enable berlaku saat boot berikutnya. Disable tidak
+menghentikan sesi aktif. Lihat log dengan journalctl untuk unit systemd
+`wgshift-profile-<nama>.service`. Tray Windows menyediakan start, stop,
+rotasi, pemilihan profil, interval, status, diagnosis, log dan cek pembaruan.
+Keluar dari tray membiarkan tunnel tetap aktif.
+
+Backup mencakup konfigurasi, kunci WireGuard, dan state pool. File memiliki
+izin terbatas tetapi isinya tidak dienkripsi. Simpan di tempat privat di luar
+repositori. Restore hanya boleh ke nama profil baru dan tidak mengubah pilihan
+aktif. Hindari menjalankan salinan profil bersamaan atau memulihkan snapshot
+lama jika ingin mempertahankan seluruh tanda terpakai.
+
+Update memeriksa rilis stabil GitHub. `--apply` mengunduh binary portable
+yang lebih baru dan memeriksa ukuran serta digest SHA-256 dari metadata
+rilis. Hentikan semua sesi termasuk direktori data khusus dahulu. Gunakan
+installer atau package manager untuk instalasi yang dikelola sistem.
 
 ## Prasyarat
 
@@ -103,7 +234,7 @@ CGO_ENABLED=0 go build -o bin/wgshift ./cmd/wgshift
 python3 packaging/linux/build.py
 ```
 
-Tag versi semantik seperti `v1.2.0` memicu `.github/workflows/release.yml`.
+Tag versi semantik seperti `v1.3.0` memicu `.github/workflows/release.yml`.
 Job Linux dan Windows membangun aset secara terpisah. Job publikasi menunggu
 keduanya, memeriksa kelengkapan file, membuat `SHA256SUMS`, dan menerbitkan
 aset termasuk `THIRD-PARTY.txt` dan `WireGuardNT-LICENSE.txt`.
@@ -263,7 +394,7 @@ sudo wgshift config map list
 
 - Untuk `fb.com`, kueri A mendapat jawaban kosong (NOERROR/NODATA). Kueri
   AAAA tetap memakai DNS asli. Tambahkan `www.fb.com` secara terpisah jika
-  diperlukan. Daftar blok menerima hingga 64 nama persis, dipisahkan koma.
+  diperlukan. Daftar blok menerima hingga 64 nama atau pola wildcard, dipisahkan koma.
 - Pemetaan hanya mengganti jawaban untuk jenis alamat yang ditambahkan.
   Jika hanya IPv6 yang dipetakan, IPv4 tetap memakai DNS asli. Blok IPv4
   selalu didahulukan, termasuk jika ada pemetaan IPv4 untuk nama yang sama.
@@ -383,7 +514,7 @@ sudo wgshift reset --yes    # tanpa prompt (wajib di mode non-TTY)
 `reset` menolak bila sesi aktif masih aktif, membersihkan sisa sesi basi
 (termasuk aturan DNS dan entri hosts lama miliknya) lebih dulu, lalu mengosongkan `next_index`
 dan `active_address` sehingga alokasi
-berikutnya dimulai dari indeks 0 dan alamat pertama. Di mode non-TTY tanpa
+berikutnya memilih subnet baru secara acak. Di mode non-TTY tanpa
 `--yes`, perintah keluar dengan `error[confirmation_required]` (exit 2).
 Prompt interaktif menerima `y` atau `yes` (tidak peka huruf besar).
 Mengubah config selain `prefix` dan `loopback_prefix_len` (interface, interval,

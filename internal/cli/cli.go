@@ -20,7 +20,7 @@ import (
 // Version and Author are reported by `version`/`about` and can be overridden
 // at build time with -ldflags "-X wgshift/internal/cli.Version=... -X ...Author=...".
 var (
-	Version = "1.2.0-dev"
+	Version = "1.3.0"
 	Author  = "zen-wistaria"
 )
 

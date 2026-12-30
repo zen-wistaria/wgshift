@@ -1,5 +1,5 @@
 param(
-  [string]$Version = '1.2.0-dev',
+  [string]$Version = '1.3.0',
   [string]$Author = 'zen-wistaria',
   [switch]$Integration
 )

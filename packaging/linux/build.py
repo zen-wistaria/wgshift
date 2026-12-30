@@ -7,7 +7,7 @@ import tempfile
 from string import Template
 from pathlib import Path
 
-version = sys.argv[1] if len(sys.argv) > 1 else "1.2.0-dev"
+version = sys.argv[1] if len(sys.argv) > 1 else "1.3.0"
 author = os.environ.get("AUTHOR", "zen-wistaria")
 if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][a-zA-Z0-9.-]+)?", version) or "'" in author or not author.isprintable():
     raise SystemExit("Invalid build metadata")

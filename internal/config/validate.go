@@ -12,6 +12,9 @@ import (
 
 // Validate checks the E-01 Config schema and all nested E-02 routes.
 func (c Config) Validate() error {
+	if err := c.Features.validate(); err != nil {
+		return err
+	}
 	if c.Version != Version {
 		return errf(CodeInvalidConfig, "unsupported config version: %d; expected %d", c.Version, Version)
 	}

@@ -43,6 +43,7 @@ type RouteConfig struct {
 
 // Config is E-01: the persisted operator profile.
 type Config struct {
+	Features               Features      `json:"features,omitzero"`
 	Version                int           `json:"version"`
 	Prefix                 string        `json:"prefix"`
 	LoopbackPrefixLen      int           `json:"loopback_prefix_len"`

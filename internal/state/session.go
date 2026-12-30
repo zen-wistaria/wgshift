@@ -67,6 +67,8 @@ func (r OwnedRoute) Validate() error {
 // session reconciliation (FR-004, FR-011). The session lock, not this file,
 // determines whether a session is active.
 type RunSession struct {
+	GuardID            string         `json:"guard_id,omitempty"`
+	Protected          []string       `json:"protected,omitempty"`
 	PID                int            `json:"pid"`
 	StartedAt          string         `json:"started_at"`
 	State              SessionState   `json:"state"`
@@ -226,6 +228,14 @@ func (s *RunSession) ClearActiveAddress() {
 
 // Validate checks all E-04 fields and owned route rules.
 func (s RunSession) Validate() error {
+	if (s.GuardID != "") != (len(s.Protected) > 0) || s.GuardID != "" && (!dnsOwner.MatchString(s.GuardID) || s.OwnedTunnel == "") {
+		return errf(CodeInvalidState, "invalid guard ownership")
+	}
+	for _, prefix := range s.Protected {
+		if !validRouteDestination(prefix) {
+			return errf(CodeInvalidState, "invalid protected route")
+		}
+	}
 	if s.OwnedDNS != "" && (!dnsOwner.MatchString(s.OwnedDNS) || s.OwnedTunnel == "") {
 		return errf(CodeInvalidState, "invalid DNS ownership")
 	}
@@ -347,7 +357,7 @@ func validSessionState(s SessionState) bool {
 
 func validRotationReason(r RotationReason) bool {
 	switch r {
-	case RotationStartup, RotationAuto, RotationManual, RotationToken:
+	case RotationStartup, RotationAuto, RotationManual, RotationToken, RotationSchedule, RotationFailure:
 		return true
 	default:
 		return false

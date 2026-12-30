@@ -103,7 +103,7 @@ func extended(args []string, c commandContext) int {
 		flags.StringVar(&f.Schedule, "schedule", f.Schedule, "")
 		flags.StringVar(&f.DoH, "doh", f.DoH, "")
 		flags.BoolVar(&f.Cache, "cache", f.Cache, "")
-		for name, dest := range map[string]*[]string{"domains": &f.Domains} {
+		for name, dest := range map[string]*[]string{"domains": &f.Domains, "protect": &f.Protect} {
 			flags.Func(name, "", func(s string) error {
 				if s == "" {
 					*dest = nil

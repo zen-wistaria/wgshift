@@ -52,20 +52,21 @@ type Options struct {
 
 // Daemon owns one background session.
 type Daemon struct {
-	pick        func(uint64) uint64
-	cfg         config.Config
-	pool        pool.Pool
-	runner      runner.Runner
-	dnsProxy    io.Closer
-	dataDir     string
-	statePath   string
-	sessionPath string
-	lockPath    string
-	emit        EmitFunc
-	now         func() time.Time
-	pid         int
-	opTimeout   time.Duration
-	after       func(time.Duration) <-chan time.Time
+	reconnectGuard string
+	pick           func(uint64) uint64
+	cfg            config.Config
+	pool           pool.Pool
+	runner         runner.Runner
+	dnsProxy       io.Closer
+	dataDir        string
+	statePath      string
+	sessionPath    string
+	lockPath       string
+	emit           EmitFunc
+	now            func() time.Time
+	pid            int
+	opTimeout      time.Duration
+	after          func(time.Duration) <-chan time.Time
 
 	controlReqPath   string
 	controlRespPath  string
@@ -288,6 +289,12 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	// is recorded until the tunnel is ready.
 	d.session = state.NewRunSession(d.pid, d.now())
 	d.session.OwnedTunnel = d.cfg.Interface
+	resumingGuard := d.reconnectGuard != ""
+	if resumingGuard {
+		d.session.GuardID = d.reconnectGuard
+		d.session.Protected = d.cfg.Features.Protect
+		d.reconnectGuard = ""
+	}
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 		return err
 	}
@@ -361,6 +368,22 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 		}
 	}
 
+	if resumingGuard {
+		if err := runner.ReattachGuard(d.session.GuardID, d.cfg.Interface); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeStartFailed, Message: "cannot restore protected routes"}, false)
+		}
+	} else if len(d.cfg.Features.Protect) > 0 {
+		d.session.GuardID = "wgshift-" + rand.Text()
+		d.session.Protected = d.cfg.Features.Protect
+		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+			d.session.GuardID = ""
+			d.session.Protected = nil
+			return d.abortStartup(ctx, err, false)
+		}
+		if err := runner.Guard(ctx, d.session.GuardID, d.cfg.Interface, d.session.Protected, true); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeStartFailed, Message: "cannot activate protected IPv6 routes: " + err.Error()}, false)
+		}
+	}
 	if err := d.addAddress(ctx, d.cfg.Interface, alloc.Address); err != nil {
 		primary := &Error{
 			Code:    CodeAddrAddFailed,
@@ -448,6 +471,13 @@ func (d *Daemon) stopDNS(ctx context.Context, sess *state.RunSession) int {
 // Stop the tunnel only after all wgshift resources have been released.
 // Keep ownership on failure so stale-session recovery can retry (FR-018).
 func (d *Daemon) stopTunnel(ctx context.Context, sess *state.RunSession) error {
+	if sess.GuardID != "" && d.reconnectGuard == "" {
+		if err := runner.Guard(ctx, sess.GuardID, sess.OwnedTunnel, sess.Protected, false); err != nil {
+			return err
+		}
+		sess.GuardID = ""
+		sess.Protected = nil
+	}
 	if sess.OwnedTunnel == "" {
 		return nil
 	}
@@ -596,6 +626,11 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 			Code:    CodeCleanupFailed,
 			Message: fmt.Sprintf("stale session reconciliation failed; %d items remain", remaining),
 		}
+	}
+	if d.reconnectGuard != "" {
+		// Preserve guard ownership even if the process exits during reconnect.
+		sess.OwnedTunnel = d.cfg.Interface
+		return state.SaveRunSession(d.sessionPath, sess)
 	}
 	if err := state.DeleteRunSession(d.sessionPath); err != nil {
 		if err := sess.Transition(state.SessionCleanupFailed); err == nil {

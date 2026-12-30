@@ -22,6 +22,9 @@ func (d *Daemon) sessionRoutes(ctx context.Context) ([]config.RouteConfig, error
 			routes = append(routes, config.RouteConfig{Dst: v})
 		}
 	}
+	for _, v := range d.cfg.Features.Protect {
+		add(v)
+	}
 	ctx, cancel := context.WithTimeout(ctx, d.opTimeout)
 	defer cancel()
 	for _, name := range d.cfg.Features.Domains {

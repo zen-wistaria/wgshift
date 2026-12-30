@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"net/netip"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ type Server struct {
 
 type rules struct {
 	cache    *answerCache
+	doh      string
+	client   *http.Client
 	ctx      context.Context
 	blocked  map[string]bool
 	answers  map[string][]netip.Addr
@@ -41,7 +44,7 @@ func Start(cfg config.Config, servers []netip.Addr) (*Server, error) {
 		}
 		upstream = append(upstream, netip.AddrPortFrom(a, 53).String())
 	}
-	if len(upstream) == 0 {
+	if len(upstream) == 0 && cfg.Features.DoH == "" {
 		return nil, errors.New("no usable DNS upstream; set DNS in the WireGuard file")
 	}
 	return start(Loopback+":53", cfg, upstream)
@@ -52,6 +55,10 @@ func start(addr string, cfg config.Config, servers []string) (*Server, error) {
 	r := rules{ctx: ctx, blocked: make(map[string]bool), answers: make(map[string][]netip.Addr), upstream: servers}
 	if cfg.Features.Cache {
 		r.cache = &answerCache{entries: make(map[dns.Question]cached)}
+	}
+	if cfg.Features.DoH != "" {
+		r.doh = cfg.Features.DoH
+		r.client = &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	for _, h := range cfg.BlockedHosts {
 		r.blocked[h] = true
@@ -151,6 +158,9 @@ func (r rules) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 func (r rules) forward(req *dns.Msg, network string) *dns.Msg {
 	ctx, cancel := context.WithTimeout(r.ctx, 4*time.Second)
 	defer cancel()
+	if r.doh != "" {
+		return r.https(ctx, req)
+	}
 	for _, server := range r.upstream {
 		if ctx.Err() != nil {
 			break

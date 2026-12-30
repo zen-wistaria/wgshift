@@ -39,7 +39,7 @@ func (tunnelManager) StartDNS(cfg config.Config) (io.Closer, error) {
 		return nil, err
 	}
 	servers, _ := wireGuardDNS(cfg.WireGuardConfig)
-	if len(servers) == 0 {
+	if len(servers) == 0 && cfg.Features.DoH == "" {
 		var err error
 		servers, err = systemDNS()
 		if err != nil {
@@ -68,7 +68,7 @@ func (tunnelManager) ApplyDNS(ctx context.Context, id string, cfg config.Config)
 	for _, m := range cfg.HostMaps {
 		names = append(names, m.Host)
 	}
-	if cfg.Features.Cache {
+	if cfg.Features.DoH != "" || cfg.Features.Cache {
 		names = []string{"."}
 	}
 	for i, name := range names {

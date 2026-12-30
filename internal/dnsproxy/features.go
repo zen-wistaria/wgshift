@@ -1,7 +1,12 @@
 package dnsproxy
 
 import (
+	"bytes"
+	"context"
 	"github.com/miekg/dns"
+	"io"
+	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -80,4 +85,33 @@ func (r rules) resolve(req *dns.Msg, network string) *dns.Msg {
 		r.cache.put(resp)
 	}
 	return resp
+}
+
+// DoH is fail-closed. Do not send redirected queries or retry over plaintext.
+func (r rules) https(ctx context.Context, req *dns.Msg) *dns.Msg {
+	fail := new(dns.Msg).SetRcode(req, dns.RcodeServerFailure)
+	payload, err := req.Pack()
+	if err != nil {
+		return fail
+	}
+	call, err := http.NewRequestWithContext(ctx, http.MethodPost, r.doh, bytes.NewReader(payload))
+	if err != nil {
+		return fail
+	}
+	call.Header.Set("Content-Type", "application/dns-message")
+	call.Header.Set("Accept", "application/dns-message")
+	response, err := r.client.Do(call)
+	if err != nil {
+		return fail
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 || strings.TrimSpace(strings.Split(response.Header.Get("Content-Type"), ";")[0]) != "application/dns-message" {
+		return fail
+	}
+	b, err := io.ReadAll(io.LimitReader(response.Body, 65536))
+	msg := new(dns.Msg)
+	if err != nil || len(b) > 65535 || msg.Unpack(b) != nil || !msg.Response || msg.Id != req.Id || len(msg.Question) != 1 || msg.Question[0] != req.Question[0] {
+		return fail
+	}
+	return msg
 }

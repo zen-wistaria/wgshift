@@ -42,6 +42,7 @@ Profiles:
   selected default profile. Named profiles live under <data-dir>/profiles/<name>.
 
 Commands:
+  history [--limit N]          List recent allocations, newest first
   config set|show|use|profiles|route|block|map
                                Manage profiles, routes and DNS rules
                                (API-01..API-05, API-11..API-13, API-16, API-17)

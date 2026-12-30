@@ -231,9 +231,14 @@ Selama sesi aktif, `wgshift` menjalankan `opencode stats --days 1 --json` setiap
 30 detik tanpa shell dan menjumlahkan angka exact `tokens.input`,
 `tokens.output`, `tokens.reasoning`, `tokens.cache.read`, dan
 `tokens.cache.write`; teks tampilan seperti `12.2m` atau `1b` tidak dipakai
-untuk hitungan. Kelipatan yang sudah tercapai saat `start` dijalankan menjadi
-baseline (tidak memicu rotasi saat start), dan bila total turun karena
-pergantian hari baseline direset. Bila `opencode` tidak ada, gagal, atau
+untuk hitungan. Progres ambang (`token_tier`) dan tanggalnya (`token_day`)
+disimpan di `state.json` dan diingat antar `stop`/`start`: bila selama sesi
+tidak aktif total sudah melewati kelipatan ambang, `start` langsung mengejar
+rotasi untuk kelipatan yang terlewat sebelum lanjut, sehingga alamat aktif
+tidak melewati batas token. Bila belum ada `token_tier` tersimpan, polling
+pertama yang berhasil menjadi baseline tanpa rotasi; bila tanggal polling
+berganti atau total turun, tier direset ke 0. `reset` juga mengosongkan
+`token_tier` dan `token_day`. Bila `opencode` tidak ada, gagal, atau
 timeout, sesi tetap `running` dan log mencatat WARN `token_stats_failed`,
 lalu pemeriksaan diulang 30 detik kemudian. Setelah pool habis, sesi berhenti
 memeriksa token dan tetap `running` dengan alamat terakhir; lakukan stop lalu
@@ -361,20 +366,6 @@ dengan `config.json` di akar direktori data otomatis terpakai sebagai profil
 `default` saat belum ada `profile.json`; `config use default` atau `config set`
 berikutnya menulis pilihan profil `default` tanpa memindahkan config lama.
 
-## Format Output dan Kode Keluar
-
-- Semua output CLI, pesan error, dan hint berbahasa Inggris (dokumen dan
-  komentar proyek tetap Bahasa Indonesia).
-- stdout hanya berisi data/event; error ke stderr dengan format
-  `error[kode]: pesan` diikuti baris `hint:` opsional yang sejajar dengan kolom
-  pesan, lalu satu baris kosong di akhir blok error.
-- Exit code: `0` sukses, `1` error operasional, `2` error penggunaan/validasi.
-- Kode error block hosts: `invalid_host` (exit 2), `host_exists`, `host_not_found`,
-  `host_limit`, dan `host_block_failed` (exit 1).
-- Kode error profil: `profile_required` dan `invalid_config` (keduanya exit 2),
-  serta `config_missing` (exit 1).
-- Warna hanya aktif bila stdout TTY, `NO_COLOR` tidak diset, dan `TERM` bukan
-  `dumb`; status selalu memiliki label teks.
 
 ## Pengujian
 

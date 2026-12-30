@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"wgshift/internal/state"
 )
 
 // defaultTokenPollInterval is how often FR-013 checks today's OpenCode usage.
@@ -22,6 +24,25 @@ func (d *Daemon) poolExhausted() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.poolState.NextIndex >= d.pool.Size()
+}
+
+// setTokenProgress persists the token day/tier in PoolState so a later start
+// catches up on multiples crossed while no session was running (FR-013 AC3).
+func (d *Daemon) setTokenProgress(day string, tier uint64) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.poolState.TokenDay == day && d.poolState.TokenTier != nil && *d.poolState.TokenTier == tier {
+		return nil
+	}
+	updated := d.poolState
+	updated.TokenDay = day
+	updated.TokenTier = &tier
+	updated.UpdatedAt = state.FormatTime(d.now())
+	if err := state.SavePoolState(d.statePath, updated); err != nil {
+		return err
+	}
+	d.poolState = updated
+	return nil
 }
 
 // openCodeTokenUsage returns today's OpenCode token total using the exact

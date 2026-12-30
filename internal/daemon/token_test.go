@@ -317,3 +317,106 @@ func TestRun_TokenRotate_RetriesAfterNonPoolFailure(t *testing.T) {
 	f.assertNoSession()
 	f.assertLockFree()
 }
+
+// FR-013 AC3: token_tier persists across stop/start, so thresholds crossed
+// while no session was running are caught up with rotations on start.
+func TestRun_TokenRotate_CatchUpAfterRestart_FR013(t *testing.T) {
+	f := newFixture(t, tokenTestConfig())
+	stub := &tokenStub{}
+	stub.set(0, nil)
+	h := newServeHarness(t, f)
+	h.opts.TokenUsage = stub.fn
+	h.start()
+	h.waitEvent(EventSessionReady)
+	h.waitAfter(30 * time.Second)
+	if ps := f.loadState(); ps.TokenTier == nil || *ps.TokenTier != 0 || ps.TokenDay != "2026-12-29" {
+		t.Fatalf("baseline token progress = day %q tier %v, want 2026-12-29 and 0", ps.TokenDay, ps.TokenTier)
+	}
+	h.stop()
+
+	// While stopped, today's usage crosses two thresholds (2 * 15m).
+	stub.set(32_000_000, nil)
+	h2 := newServeHarness(t, f)
+	h2.opts.TokenUsage = stub.fn
+	h2.start()
+	h2.waitEvent(EventSessionReady)
+	h2.waitEvent(EventRotationSucceeded)
+	h2.waitEvent(EventRotationSucceeded)
+	h2.waitAfter(30 * time.Second)
+	if ps := f.loadState(); ps.NextIndex != 3 || ps.TokenTier == nil || *ps.TokenTier != 2 {
+		t.Fatalf("state after catch-up = next_index %d token_tier %v, want 3 and 2", ps.NextIndex, ps.TokenTier)
+	}
+	evs := f.eventsWithName(EventRotationSucceeded)
+	if len(evs) != 2 || evs[0].fields["reason"] != "token" || evs[1].fields["reason"] != "token" {
+		t.Fatalf("catch-up rotations = %+v", evs)
+	}
+	if sess := f.loadSession(); sess.LastRotationReason != "token" {
+		t.Fatalf("last_rotation_reason = %q, want token", sess.LastRotationReason)
+	}
+	h2.stop()
+	f.assertNoSession()
+	f.assertLockFree()
+}
+
+// FR-013 AC3: restarting before the next threshold keeps the saved tier, and
+// restarting on a new day resets the tier before catching up to the target.
+func TestRun_TokenRotate_RestartBeforeThresholdAndDayReset_FR013(t *testing.T) {
+	f := newFixture(t, tokenTestConfig())
+	stub := &tokenStub{}
+	stub.set(10_000_000, nil)
+	h := newServeHarness(t, f)
+	h.opts.TokenUsage = stub.fn
+	h.start()
+	h.waitEvent(EventSessionReady)
+	h.waitAfter(30 * time.Second)
+	if evs := f.eventsWithName(EventRotationSucceeded); len(evs) != 0 {
+		t.Fatalf("fresh baseline below threshold rotated: %+v", evs)
+	}
+	h.stop()
+
+	stub.set(12_000_000, nil)
+	h2 := newServeHarness(t, f)
+	h2.opts.TokenUsage = stub.fn
+	h2.start()
+	h2.waitEvent(EventSessionReady)
+	h2.waitAfter(30 * time.Second)
+	if evs := f.eventsWithName(EventRotationSucceeded); len(evs) != 0 {
+		t.Fatalf("restart below threshold rotated: %+v", evs)
+	}
+	stub.set(15_000_000, nil)
+	h2.fc.Advance(30 * time.Second)
+	h2.waitEvent(EventRotationSucceeded)
+	h2.waitAfter(30 * time.Second)
+	evs := f.eventsWithName(EventRotationSucceeded)
+	if len(evs) != 1 || evs[0].fields["reason"] != "token" || evs[0].fields["next_index"] != "2" {
+		t.Fatalf("rotation at threshold = %+v", evs)
+	}
+	if ps := f.loadState(); ps.TokenTier == nil || *ps.TokenTier != 1 {
+		t.Fatalf("token_tier after rotation = %v, want 1", ps.TokenTier)
+	}
+	h2.stop()
+
+	// Day rollover while stopped: on the new day usage is already 20m, whose
+	// floor(20m/15m) equals the saved tier 1. The date change must still reset
+	// the tier and rotate once so the new day's first threshold is not skipped.
+	stub.set(20_000_000, nil)
+	h3 := newServeHarness(t, f)
+	h3.fc.Advance(24 * time.Hour)
+	h3.opts.TokenUsage = stub.fn
+	h3.start()
+	h3.waitEvent(EventSessionReady)
+	h3.waitEvent(EventRotationSucceeded)
+	h3.waitAfter(30 * time.Second)
+	ps := f.loadState()
+	if ps.NextIndex != 3 || ps.TokenTier == nil || *ps.TokenTier != 1 || ps.TokenDay != "2026-12-30" {
+		t.Fatalf("state after day rollover = next_index %d day %q tier %v, want 3, 2026-12-30, 1",
+			ps.NextIndex, ps.TokenDay, ps.TokenTier)
+	}
+	evs = f.eventsWithName(EventRotationSucceeded)
+	if len(evs) != 2 || evs[1].fields["reason"] != "token" || evs[1].fields["next_index"] != "3" {
+		t.Fatalf("rotation after day rollover = %+v", evs)
+	}
+	h3.stop()
+	f.assertNoSession()
+	f.assertLockFree()
+}

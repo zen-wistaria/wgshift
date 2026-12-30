@@ -191,6 +191,10 @@ func TestState_ValidationOnLoad(t *testing.T) {
 			content: `{"version":1,"config_fingerprint":"` + valid.ConfigFingerprint + `","next_index":-1,"active_address":null,"updated_at":"2026-12-29T10:00:00Z"}`,
 		},
 		{
+			name:    "bad token day",
+			content: `{"version":1,"config_fingerprint":"` + valid.ConfigFingerprint + `","next_index":0,"active_address":null,"token_day":"29-12-2026","updated_at":"2026-12-29T10:00:00Z"}`,
+		},
+		{
 			name:    "malformed json",
 			content: `{"version":1,`,
 		},

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"wgshift/internal/pool"
@@ -34,11 +35,18 @@ func (d *Daemon) Serve(ctx context.Context) error {
 	var (
 		tokenC             <-chan time.Time
 		tokenResultCh      chan tokenResult
-		tokenBaselineReady bool
+		tokenHasTier       bool
 		tokenTier          uint64
-		tokenPrevUsage     uint64
+		tokenDay           string
 		tokenPoolExhausted bool
 	)
+	d.mu.Lock()
+	tokenDay = d.poolState.TokenDay
+	if d.poolState.TokenTier != nil {
+		tokenHasTier = true
+		tokenTier = *d.poolState.TokenTier
+	}
+	d.mu.Unlock()
 	if tokenEnabled && !d.poolExhausted() {
 		tokenC = d.after(0)
 	}
@@ -94,16 +102,15 @@ func (d *Daemon) Serve(ctx context.Context) error {
 					Field{"message", res.err.Error()})
 			} else {
 				threshold := d.cfg.TokenThresholdTokens()
-				if !tokenBaselineReady {
-					tokenBaselineReady = true
-					tokenTier = res.usage / threshold
-					tokenPrevUsage = res.usage
+				targetTier := res.usage / threshold
+				today := d.now().Format("2006-01-02")
+				if !tokenHasTier {
+					tokenHasTier = true
+					tokenTier = targetTier
 				} else {
-					if res.usage < tokenPrevUsage {
+					if (tokenDay != "" && tokenDay != today) || targetTier < tokenTier {
 						tokenTier = 0
 					}
-					tokenPrevUsage = res.usage
-					targetTier := res.usage / threshold
 					for tokenTier < targetTier && !tokenPoolExhausted {
 						if err := d.Rotate(ctx, state.RotationToken); err != nil {
 							if ErrorCode(err) == pool.CodePoolExhausted {
@@ -116,6 +123,12 @@ func (d *Daemon) Serve(ctx context.Context) error {
 							tokenPoolExhausted = true
 						}
 					}
+				}
+				tokenDay = today
+				if err := d.setTokenProgress(tokenDay, tokenTier); err != nil {
+					d.event(LevelWarn, EventTokenStatsFailed,
+						Field{"error_code", CodeTokenStatsFailed},
+						Field{"message", fmt.Sprintf("persist token progress: %v", err)})
 				}
 			}
 			if tokenEnabled && !tokenPoolExhausted && d.poolExhausted() {

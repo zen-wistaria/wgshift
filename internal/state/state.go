@@ -17,6 +17,8 @@ type PoolState struct {
 	ConfigFingerprint string  `json:"config_fingerprint"`
 	NextIndex         uint64  `json:"next_index"`
 	ActiveAddress     *string `json:"active_address"`
+	TokenDay          string  `json:"token_day,omitempty"`
+	TokenTier         *uint64 `json:"token_tier,omitempty"`
 	UpdatedAt         string  `json:"updated_at"`
 }
 
@@ -41,6 +43,11 @@ func (s PoolState) Validate() error {
 	}
 	if s.ActiveAddress != nil && !validActiveAddress(*s.ActiveAddress) {
 		return errf(CodeInvalidState, "invalid active_address: %q", *s.ActiveAddress)
+	}
+	if s.TokenDay != "" {
+		if _, err := time.Parse("2006-01-02", s.TokenDay); err != nil {
+			return errf(CodeInvalidState, "token_day must be YYYY-MM-DD: %q", s.TokenDay)
+		}
 	}
 	if !validTimestamp(s.UpdatedAt) {
 		return errf(CodeInvalidState, "updated_at must be RFC 3339 UTC: %q", s.UpdatedAt)

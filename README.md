@@ -19,7 +19,8 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 - Windows memerlukan [WireGuard for Windows](https://www.wireguard.com/install/)
   dengan `wireguard.exe` dan `wg.exe` di `C:\Program Files\WireGuard\`.
   Linux memerlukan dukungan WireGuard, `wg` dan `wg-quick` dari
-  `wireguard-tools`. Jika file memakai `DNS`, siapkan juga `resolvconf`.
+  `wireguard-tools`. Tanpa aturan proxy, `wg-quick` membutuhkan `resolvconf`
+  bila file berisi `DNS`. Untuk sesi dengan aturan lihat bagian filter IPv4.
 - Siapkan file klien WireGuard `.conf` dan matikan tunnel bernama sama
   di aplikasi lain sebelum menjalankan `wgshift start`.
 - Untuk egress IPv6 yang memakai alamat aktif, server harus me-route prefix
@@ -211,33 +212,51 @@ otomatis oleh wg-quick.
 Catatan: dukungan alamat `/62` di interface WireGuard masih menunggu hasil
 spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
 
-### Block hosts IPv4
+### Filter IPv4 dan pemetaan DNS per profil
 
-Untuk memblokir resolusi IPv4 sebuah domain selama sesi aktif (misalnya agar
-koneksi ke `fb.com` tidak lewat IPv4):
+Gunakan perintah berikut untuk memfilter jawaban IPv4 `fb.com` dan memetakan
+`app.example` ke alamat IPv6 dan IPv4. Di Windows gunakan `wgshift.exe` tanpa
+`sudo`. Semua aturan disimpan di profil terpilih dan berlaku pada `start` berikutnya.
 
 ```bash
 sudo wgshift config block add --host fb.com
 sudo wgshift config block list
+sudo wgshift config map add --host app.example --ip 2001:db8::123
+sudo wgshift config map add --host app.example --ip 192.0.2.1
+sudo wgshift config map list
+```
+
+- Untuk `fb.com`, kueri A mendapat jawaban kosong (NOERROR/NODATA). Kueri
+  AAAA tetap memakai DNS asli. Tambahkan `www.fb.com` secara terpisah jika
+  diperlukan. Daftar blok menerima hingga 64 nama persis, dipisahkan koma.
+- Pemetaan hanya mengganti jawaban untuk jenis alamat yang ditambahkan.
+  Jika hanya IPv6 yang dipetakan, IPv4 tetap memakai DNS asli. Blok IPv4
+  selalu didahulukan, termasuk jika ada pemetaan IPv4 untuk nama yang sama.
+- Ulangi `map add` untuk beberapa alamat. Gunakan `--ip` untuk menghapus
+  satu alamat saja atau hapus seluruh pemetaan nama dengan menghilangkan flag itu.
+
+```bash
+sudo wgshift config map remove --host app.example --ip 192.0.2.1
+sudo wgshift config map remove --host app.example
 sudo wgshift config block remove --host fb.com
 ```
 
-Beberapa host bisa ditambahkan sekaligus dengan nama dipisah koma:
-`config block add --host fb.com,abc.com`. Di Windows jalankan perintah yang
-sama dari PowerShell/cmd biasa (`wgshift.exe config block add --host fb.com`,
-dan seterusnya); UAC diminta otomatis.
+Jika ada aturan, proxy bawaan memakai `127.0.0.85:53` (UDP dan TCP).
+Hanya satu sesi dengan aturan DNS dapat aktif per mesin. Alamat server DNS
+diambil dari file WireGuard, atau dari resolver sistem jika tidak tersedia.
+Jika port sibuk atau tidak ada server DNS yang dapat dipakai tanpa loop,
+`start` gagal. Pastikan ada route ke server DNS dan tujuan IPv6.
 
-Saat `start` dijalankan, `wgshift` menulis baris `0.0.0.0 fb.com # wgshift-block` ke
-file hosts OS (`/etc/hosts` di Linux, `%SystemRoot%\System32\drivers\etc\hosts`
-di Windows). Resolusi IPv4 `fb.com` menjadi `0.0.0.0` (gagal/localhost),
-sedangkan resolusi IPv6 (AAAA) tidak diubah; trafik IPv6 hanya lewat bila route
-tujuannya ada di config. Saat sesi dihentikan dengan `stop` (atau SIGTERM), rollback,
-rekonsiliasi sesi basi, atau `reset`, semua baris bertanda `# wgshift-block`
-milik sesi dihapus otomatis tanpa mengubah baris hosts pengguna. Yang diblokir
-hanya hostname persis (tambahkan `www.fb.com` sendiri bila perlu), hanya IPv4,
-dan maksimum 64 host. Perubahan daftar host berlaku pada `start` berikutnya.
-Aplikasi yang punya cache DNS sendiri bisa menyimpan hasil lama sampai cache-nya
-kedaluwarsa; tutup/restart aplikasi atau flush cache DNS bila perlu.
+Windows memakai NRPT untuk nama yang terdaftar. Linux memerlukan
+`systemd-resolved` dengan `resolvectl` atau `resolvconf` yang mendukung
+`-x` (openresolv). Linux dapat meneruskan kueri lain lewat proxy ke DNS
+upstream. Tidak perlu memasang aplikasi proxy tambahan. `stop` melepas
+aturan dan menghentikan proxy. Sesi baru tidak menulis file hosts OS.
+
+Aplikasi dengan DNS sendiri (misalnya DoH), cache, alamat IP langsung atau
+petunjuk alamat dalam record HTTPS dapat melewati filter ini. Uji dengan
+resolver sistem, misalnya `ping -6 fb.com` di Windows. Periksa apakah nama
+berhasil diterjemahkan ke IPv6 meskipun server tidak menjawab ping.
 
 ### Rotasi otomatis berbasis token OpenCode
 
@@ -298,13 +317,13 @@ Rotasi manual ke sesi aktif (menunggu maksimal 10 detik):
 sudo wgshift rotate
 ```
 
-Setelah tunnel siap, `start` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
+Setelah tunnel siap, `start` memasang route dari config, lalu
 alamat dari subnet terpilih dengan host identifier penuh deterministik (bukan
 `subnet::1` flat) pada interface WireGuard profil. Karena
 alamat aktif berada di interface yang sama dengan route keluar, OS memilihnya
 sebagai source untuk tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai
 untuk trafik ke subnet tunnel. Saat `stop` atau SIGTERM, wgshift menghentikan rotasi dan
-melepas alamat aktif, route, dan entri hosts milik sesi sebelum menghentikan
+melepas kebijakan DNS, alamat aktif, dan route milik sesi sebelum menghentikan
 layanan tunnel Windows atau menjalankan `wg-quick down` di Linux.
 `next_index`, tanda terpakai, dan
 `active_address` di state dipertahankan sehingga `start` berikutnya memakai ulang
@@ -327,13 +346,13 @@ sudo wgshift reset --yes    # tanpa prompt (wajib di mode non-TTY)
 ```
 
 `reset` menolak bila sesi aktif masih aktif, membersihkan sisa sesi basi
-(termasuk entri block hosts miliknya) lebih dulu, lalu mengosongkan `next_index`
+(termasuk aturan DNS dan entri hosts lama miliknya) lebih dulu, lalu mengosongkan `next_index`
 dan `active_address` sehingga alokasi
 berikutnya dimulai dari indeks 0 dan alamat pertama. Di mode non-TTY tanpa
 `--yes`, perintah keluar dengan `error[confirmation_required]` (exit 2).
 Prompt interaktif menerima `y` atau `yes` (tidak peka huruf besar).
 Mengubah config selain `prefix` dan `loopback_prefix_len` (interface, interval,
-token, route, atau block hosts) tidak membutuhkan `reset`; `stop` lalu `start`
+token, route, atau aturan DNS) tidak membutuhkan `reset`; `stop` lalu `start`
 tetap memakai `active_address` yang sama. Perubahan `prefix`/`loopback_prefix_len`
 hanya ditolak saat pool masih terpakai (`pool_in_use`).
 

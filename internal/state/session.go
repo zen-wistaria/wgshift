@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"regexp"
 	"time"
 )
 
@@ -69,6 +70,7 @@ type RunSession struct {
 	State              SessionState   `json:"state"`
 	ActiveAddress      *string        `json:"active_address"`
 	ActiveAddressDev   string         `json:"active_address_dev,omitempty"`
+	OwnedDNS           string         `json:"owned_dns,omitempty"`
 	OwnedTunnel        string         `json:"owned_tunnel,omitempty"`
 	OwnedRoutes        []OwnedRoute   `json:"owned_routes"`
 	OwnedHosts         []string       `json:"owned_hosts"`
@@ -76,6 +78,8 @@ type RunSession struct {
 	LastRotationReason RotationReason `json:"last_rotation_reason,omitempty"`
 	LastError          string         `json:"last_error,omitempty"`
 }
+
+var dnsOwner = regexp.MustCompile("^wgshift-[A-Z2-7]{26}$")
 
 var sessionTransitions = map[SessionState][]SessionState{
 	SessionStarting:      {SessionRunning, SessionStopping, SessionCleanupFailed},
@@ -220,6 +224,9 @@ func (s *RunSession) ClearActiveAddress() {
 
 // Validate checks all E-04 fields and owned route rules.
 func (s RunSession) Validate() error {
+	if s.OwnedDNS != "" && (!dnsOwner.MatchString(s.OwnedDNS) || s.OwnedTunnel == "") {
+		return errf(CodeInvalidState, "invalid DNS ownership")
+	}
 	if s.OwnedTunnel != "" && !validInterfaceName(s.OwnedTunnel) {
 		return errf(CodeInvalidState, "invalid owned tunnel")
 	}

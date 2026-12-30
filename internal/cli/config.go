@@ -91,6 +91,8 @@ func runConfig(args []string, ctx commandContext) int {
 		return runConfigProfiles(args[1:], ctx)
 	case "route":
 		return runConfigRoute(args[1:], ctx)
+	case "map":
+		return runConfigMap(args[1:], ctx)
 	case "block":
 		return runConfigBlock(args[1:], ctx)
 	default:
@@ -432,6 +434,9 @@ func writeConfigSummary(w io.Writer, profile, configPath string, cfg config.Conf
 		{Label: "routes", Value: strconv.Itoa(len(cfg.Routes))},
 		{Label: "blocked hosts", Value: strconv.Itoa(len(cfg.BlockedHosts))},
 	}
+	if len(cfg.HostMaps) > 0 {
+		rows = append(rows, SummaryRow{Label: "host mappings", Value: strconv.Itoa(len(cfg.HostMaps))})
+	}
 	return WriteSummary(w, rows)
 }
 
@@ -759,7 +764,7 @@ func configErrorHint(code string) string {
 	case config.CodeHostLimit:
 		return `remove unused hosts with "wgshift config block remove"`
 	case "host_block_failed":
-		return `check write access to the OS hosts file then try again`
+		return `check DNS servers, loopback port 53 and OS resolver permissions`
 	case config.CodeInvalidConfig:
 		return `example: wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf`
 	case "state_mismatch":

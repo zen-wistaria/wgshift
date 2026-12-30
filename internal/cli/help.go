@@ -42,8 +42,8 @@ Profiles:
   selected default profile. Named profiles live under <data-dir>/profiles/<name>.
 
 Commands:
-  config set|show|use|profiles|route|block
-                               Manage profiles, routes, and blocked hosts
+  config set|show|use|profiles|route|block|map
+                               Manage profiles, routes and DNS rules
                                (API-01..API-05, API-11..API-13, API-16, API-17)
   start                        Start WireGuard and a background session (API-06)
   stop                         Stop the session, then WireGuard (API-14)
@@ -54,7 +54,7 @@ Commands:
   about                        Show version, author, and license
   help                         Show this help
 
-Run "wgshift config set|show|use|profiles|route|block help" for subcommand help.
+Run "wgshift config set|show|use|profiles|route|block|map help" for subcommand help.
 
 ` + configSetOptionsBlock + `
 Config route commands:
@@ -71,12 +71,16 @@ Config route commands:
 
 Config block commands:
   config block add --host <domain[,...]>
-                               Block one or more comma-separated hostnames during
-                               active sessions through the OS hosts file
-                               (IPv4 0.0.0.0), e.g. fb.com,abc.com.
+                               Filter IPv4 answers in the local DNS proxy.
+                               Exact names only, e.g. fb.com,abc.com.
   config block remove --host <domain>
                                Remove a hostname from the blocked list.
   config block list            List blocked hosts.
+
+Config map commands:
+  config map add --host <domain> --ip <IPv4-or-IPv6>
+  config map remove --host <domain> [--ip <IPv4-or-IPv6>]
+  config map list              List exact DNS mappings.
 
 Examples:
   wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
@@ -100,6 +104,7 @@ Subcommands:
   profiles        List existing profiles and mark the default.
   route           Manage persistent routes (add, remove, list).
   block           Manage blocked hosts (add, remove, list).
+  map             Manage local DNS mappings (add, remove, list).
 
 Run "wgshift config <subcommand> help" for subcommand help.
 `
@@ -224,13 +229,29 @@ Usage:
 List the persistent routes stored in the profile.
 `
 
+const mapHelpText = `wgshift config map
+
+Usage:
+  wgshift config map add --host <domain> --ip <IPv4-or-IPv6>
+  wgshift config map remove --host <domain> [--ip <IPv4-or-IPv6>]
+  wgshift config map list
+
+Map an exact hostname in the local DNS proxy. Repeat add for multiple IPs.
+Omit --ip on remove to delete all addresses for the host. Unmapped address
+families use upstream DNS. An IPv4 block takes priority. Changes apply on start.
+
+Examples:
+  wgshift config map add --host app.example --ip 2001:db8::1
+  wgshift config map add --host app.example --ip 192.0.2.1
+`
+
 const configBlockHelpText = `wgshift config block
 
 Usage:
   wgshift config block <subcommand> [flags]
 
-Manage hosts blocked while a session is running. Blocked hosts are added to the
-OS hosts file as IPv4 0.0.0.0 entries during active sessions and removed on stop.
+Manage hosts blocked while a session is running. The local DNS proxy returns
+no A records for listed names. AAAA queries are unaffected by the block.
 
 Subcommands:
   add --host <domain[,...]> Add one or more comma-separated hostnames.
@@ -249,8 +270,8 @@ const blockAddHelpText = `wgshift config block add
 Usage:
   wgshift config block add --host <domain[,...]>
 
-Add one or more hostnames to the blocked list. Each hostname is blocked during
-active sessions by writing an IPv4 0.0.0.0 entry to the OS hosts file. A bad or
+Add one or more hostnames to the blocked list. The local DNS proxy filters
+only IPv4 answers for exact names during active sessions. A bad or
 duplicate entry rejects the whole list without changing config.
 
 Options:

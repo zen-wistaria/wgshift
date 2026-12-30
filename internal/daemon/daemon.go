@@ -5,6 +5,7 @@ package daemon
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -53,6 +54,7 @@ type Daemon struct {
 	cfg         config.Config
 	pool        pool.Pool
 	runner      runner.Runner
+	dnsProxy    io.Closer
 	dataDir     string
 	statePath   string
 	sessionPath string
@@ -286,8 +288,16 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 		return err
 	}
+	if d.cfg.HasDNSRules() {
+		proxy, err := d.runner.StartDNS(d.cfg)
+		if err != nil {
+			d.session.OwnedTunnel = ""
+			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed, Message: fmt.Sprintf("start local DNS: %v", err)}, false)
+		}
+		d.dnsProxy = proxy
+	}
 	upCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	owned, err := d.runner.TunnelUp(upCtx, d.dataDir, d.cfg.Interface, d.cfg.WireGuardConfig)
+	owned, err := d.runner.TunnelUp(upCtx, d.dataDir, d.cfg.Interface, d.cfg.TunnelConfig())
 	cancel()
 	if err != nil {
 		if !owned {
@@ -317,24 +327,6 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	}
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 		return d.abortStartup(ctx, err, false)
-	}
-
-	for _, host := range d.cfg.BlockedHosts {
-		if err := d.session.AddOwnedHost(host); err != nil {
-			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed, Message: err.Error()}, false)
-		}
-		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
-			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed,
-				Message: fmt.Sprintf("record blocked host %s: %v", host, err)}, false)
-		}
-		if err := d.blockHost(ctx, host); err != nil {
-			d.session.RemoveOwnedHost(host)
-			primary := &Error{
-				Code:    CodeHostBlockFailed,
-				Message: fmt.Sprintf("block host %s: %v", host, err),
-			}
-			return d.abortStartup(ctx, primary, false)
-		}
 	}
 
 	for _, rc := range d.cfg.Routes {
@@ -370,6 +362,17 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 		return d.abortStartup(ctx, primary, false)
 	}
 
+	// FR-012/019: only redirect DNS once upstream routes are ready.
+	if d.cfg.HasDNSRules() {
+		d.session.OwnedDNS = "wgshift-" + rand.Text()
+		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+			d.session.OwnedDNS = ""
+			return d.abortStartup(ctx, err, true)
+		}
+		if err := d.runner.ApplyDNS(ctx, d.session.OwnedDNS, d.cfg); err != nil {
+			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed, Message: fmt.Sprintf("activate local DNS: %v", err)}, true)
+		}
+	}
 	// Session becomes running before PoolState advances: a crash between the
 	// two leaves a stale session pointing at the new address while next_index
 	// is still unchanged, so reconciliation removes it and reuses the index.
@@ -416,6 +419,25 @@ func persistedError(action string, err error) error {
 	return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("%s: %v", action, err)}
 }
 
+// FR-012: remove the recorded OS rule on stop, rollback and crash recovery.
+func (d *Daemon) stopDNS(ctx context.Context, sess *state.RunSession) int {
+	var err error
+	if sess.OwnedDNS != "" {
+		cleanup, cancel := context.WithTimeout(ctx, d.opTimeout)
+		defer cancel()
+		err = d.runner.RemoveDNS(cleanup, sess.OwnedDNS, sess.OwnedTunnel)
+	}
+	if d.dnsProxy != nil {
+		err = errors.Join(err, d.dnsProxy.Close())
+		d.dnsProxy = nil
+	}
+	if err != nil {
+		return 1
+	}
+	sess.OwnedDNS = ""
+	return 0
+}
+
 // Stop the tunnel only after all wgshift resources have been released.
 // Keep ownership on failure so stale-session recovery can retry (FR-018).
 func (d *Daemon) stopTunnel(ctx context.Context, sess *state.RunSession) error {
@@ -436,7 +458,7 @@ func (d *Daemon) stopTunnel(ctx context.Context, sess *state.RunSession) error {
 // persist cleanup_failed and return error[cleanup_failed].
 func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied bool) error {
 	rollbackCtx := context.WithoutCancel(ctx)
-	remaining := 0
+	remaining := d.stopDNS(rollbackCtx, &d.session)
 	if addressApplied && d.session.ActiveAddress != nil {
 		addrStr := *d.session.ActiveAddress
 		p, err := netip.ParsePrefix(addrStr)
@@ -451,8 +473,7 @@ func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied
 	}
 	routesRemaining, _ := d.rollbackRoutes(rollbackCtx)
 	remaining += routesRemaining
-	hostsRemaining, _ := d.rollbackHosts(rollbackCtx)
-	remaining += hostsRemaining
+
 	if remaining == 0 && d.stopTunnel(rollbackCtx, &d.session) != nil {
 		remaining++
 	}
@@ -493,22 +514,6 @@ func (d *Daemon) rollbackRoutes(ctx context.Context) (int, error) {
 	return remaining, firstErr
 }
 
-func (d *Daemon) rollbackHosts(ctx context.Context) (int, error) {
-	remaining := 0
-	var firstErr error
-	for _, host := range append([]string(nil), d.session.OwnedHosts...) {
-		if err := d.unblockHost(ctx, host); err != nil {
-			remaining++
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		d.session.RemoveOwnedHost(host)
-	}
-	return remaining, firstErr
-}
-
 func (d *Daemon) markCleanupFailed(remaining int) {
 	if err := d.session.Transition(state.SessionCleanupFailed); err != nil {
 		// Same-state transition is allowed; other invalid transitions leave
@@ -537,7 +542,7 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 	removedAddr := "-"
 	removedRoutes := 0
 	removedHosts := 0
-	remaining := 0
+	remaining := d.stopDNS(ctx, &sess)
 	if sess.ActiveAddress != nil {
 		addrStr := *sess.ActiveAddress
 		p, err := netip.ParsePrefix(addrStr)
@@ -619,7 +624,7 @@ func (d *Daemon) Stop(ctx context.Context) error {
 	}
 
 	removedAddr := "-"
-	remaining := 0
+	remaining := d.stopDNS(stopCtx, &d.session)
 	if d.session.ActiveAddress != nil {
 		addrStr := *d.session.ActiveAddress
 		p, err := netip.ParsePrefix(addrStr)

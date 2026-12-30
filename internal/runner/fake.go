@@ -2,8 +2,11 @@ package runner
 
 import (
 	"context"
+	"io"
 	"net/netip"
 	"sync"
+
+	"wgshift/internal/config"
 )
 
 // Op identifies a Runner method recorded by Fake.
@@ -18,7 +21,9 @@ const (
 	OpDeleteRoute     Op = "delete_route"
 	OpInterfaceExists Op = "interface_exists"
 	OpLoopback        Op = "loopback_interface"
-	OpBlockHost       Op = "block_host"
+	OpDNSStart        Op = "dns_start"
+	OpDNSApply        Op = "dns_apply"
+	OpDNSRemove       Op = "dns_remove"
 	OpUnblockHost     Op = "unblock_host"
 )
 
@@ -43,8 +48,8 @@ type Fake struct {
 	DeleteRouteErr     error
 	InterfaceExistsErr error
 	LoopbackErr        error
-	BlockHostErr       error
-	UnblockHostErr     error
+
+	UnblockHostErr error
 
 	// LoopbackName overrides the name returned by LoopbackInterface (default
 	// "lo").
@@ -125,8 +130,14 @@ func (f *Fake) InterfaceExists(name string) (bool, error) {
 	return interfaces[name], nil
 }
 
-func (f *Fake) BlockHost(ctx context.Context, host string) error {
-	return f.record(Call{Op: OpBlockHost, Host: host}, &f.BlockHostErr)
+func (f *Fake) StartDNS(cfg config.Config) (io.Closer, error) {
+	return nil, f.record(Call{Op: OpDNSStart}, nil)
+}
+func (f *Fake) ApplyDNS(ctx context.Context, id string, cfg config.Config) error {
+	return f.record(Call{Op: OpDNSApply, Iface: cfg.Interface, Host: id}, nil)
+}
+func (f *Fake) RemoveDNS(ctx context.Context, id, iface string) error {
+	return f.record(Call{Op: OpDNSRemove, Iface: iface, Host: id}, nil)
 }
 
 func (f *Fake) UnblockHost(ctx context.Context, host string) error {

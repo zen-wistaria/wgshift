@@ -19,110 +19,103 @@ func hostsTestConfig(hosts ...string) config.Config {
 	return cfg
 }
 
-func TestRun_BlockHostsStopCleanup_FR012(t *testing.T) {
-	cfg := hostsTestConfig("fb.com", "www.example.com")
-	f := newFixture(t, cfg)
-	d := f.newDaemon()
-	if err := d.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	sess := f.loadSession()
-	if !reflect.DeepEqual(sess.OwnedHosts, []string{"fb.com", "www.example.com"}) {
-		t.Fatalf("session OwnedHosts = %v", sess.OwnedHosts)
-	}
-	calls := f.fake.Calls()
-	blocked := 0
-	for _, c := range calls {
-		if c.Op == runner.OpBlockHost {
-			blocked++
+func TestDNSLifecycle_FR012(t *testing.T) {
+	for _, mapsOnly := range []bool{false, true} {
+		cfg := hostsTestConfig("fb.com")
+		if mapsOnly {
+			cfg.BlockedHosts = nil
+			cfg.HostMaps = []config.HostMap{{Host: "app.example", IP: "::1"}}
 		}
+		f := newFixture(t, cfg)
+		f.fake.ErrFunc = func(op runner.Op, n int) error {
+			if op == runner.OpDNSApply && f.loadSession().OwnedDNS == "" {
+				t.Fatal("missing write-ahead DNS record")
+			}
+			return nil
+		}
+		d := f.newDaemon()
+		if err := d.Start(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.loadSession().OwnedHosts) != 0 {
+			t.Fatal("new sessions must not edit hosts")
+		}
+		if err := d.Stop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		want := []runner.Op{runner.OpDNSStart, runner.OpTunnelUp, runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpAddRoute, runner.OpAddAddress, runner.OpDNSApply, runner.OpDNSRemove, runner.OpDeleteAddress, runner.OpDeleteRoute, runner.OpTunnelDown}
+		if got := ops(f.fake.Calls()); !reflect.DeepEqual(want, got) {
+			t.Fatalf("ops=%v", got)
+		}
+		f.assertNoSession()
 	}
-	if blocked != 2 {
-		t.Fatalf("BlockHost calls = %d, want 2; calls=%+v", blocked, calls)
-	}
+}
 
-	if err := d.Stop(context.Background()); err != nil {
-		t.Fatalf("Stop: %v", err)
-	}
-	calls = f.fake.Calls()
-	var unblocked []string
-	for _, c := range calls {
-		if c.Op == runner.OpUnblockHost {
-			unblocked = append(unblocked, c.Host)
+func TestDNSPortBusy_FR012(t *testing.T) {
+	f := newFixture(t, hostsTestConfig("fb.com"))
+	f.fake.ErrFunc = func(op runner.Op, n int) error {
+		if op == runner.OpDNSStart {
+			return errors.New("port busy")
 		}
+		return nil
 	}
-	if !reflect.DeepEqual(unblocked, []string{"fb.com", "www.example.com"}) {
-		t.Fatalf("UnblockHost calls = %v", unblocked)
-	}
-	ev, ok := f.findEvent(EventCleanupCompleted)
-	if !ok {
-		t.Fatalf("cleanup_completed missing; events=%v", f.eventNames())
-	}
-	if ev.fields["removed_hosts"] != "2" {
-		t.Fatalf("cleanup_completed = %+v", ev)
+	if err := f.newDaemon().Start(t.Context()); ErrorCode(err) != CodeHostBlockFailed || len(f.fake.Calls()) != 1 {
+		t.Fatalf("unexpected changes on listener failure: %v %v", err, ops(f.fake.Calls()))
 	}
 	f.assertNoSession()
 	f.assertLockFree()
 }
 
-func TestRun_BlockHostFailureRollsBack_FR012(t *testing.T) {
-	cfg := hostsTestConfig("a.example", "b.example", "c.example")
-	f := newFixture(t, cfg)
+func TestDNSRollback_FR012(t *testing.T) {
+	f := newFixture(t, hostsTestConfig("fb.com"))
 	f.fake.ErrFunc = func(op runner.Op, n int) error {
-		if op == runner.OpBlockHost && n == 2 {
-			return errors.New("hosts file is locked")
+		if op == runner.OpDNSApply {
+			return errors.New("port busy")
 		}
 		return nil
 	}
-	d := f.newDaemon()
-	err := d.Start(context.Background())
-	if ErrorCode(err) != CodeHostBlockFailed {
-		t.Fatalf("Start err = %v, code = %q; want %s", err, ErrorCode(err), CodeHostBlockFailed)
+	if err := f.newDaemon().Start(t.Context()); ErrorCode(err) != CodeHostBlockFailed {
+		t.Fatalf("start: %v", err)
 	}
-	calls := f.fake.Calls()
-	var unblocked []string
-	for _, c := range calls {
-		if c.Op == runner.OpUnblockHost {
-			unblocked = append(unblocked, c.Host)
+	for _, op := range []runner.Op{runner.OpDNSRemove, runner.OpDeleteAddress, runner.OpTunnelDown} {
+		if countOp(f.fake.Calls(), op) != 1 {
+			t.Fatal("missing rollback", op)
 		}
-		if c.Op == runner.OpAddRoute || c.Op == runner.OpAddAddress {
-			t.Fatalf("unexpected op after host block failure: %+v", c)
-		}
-	}
-	if !reflect.DeepEqual(unblocked, []string{"a.example"}) {
-		t.Fatalf("rollback UnblockHost = %v, want [a.example]", unblocked)
 	}
 	f.assertNoSession()
 	f.assertLockFree()
 	if _, err := os.Stat(f.statePath()); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("pool state created despite failed startup: %v", err)
+		t.Fatal("pool advanced")
 	}
 }
 
-func TestStop_UnblockHostFailureCleanupFailed_FR012(t *testing.T) {
-	cfg := hostsTestConfig("fb.com")
-	f := newFixture(t, cfg)
+func TestDNSRecovery_FR012(t *testing.T) {
+	f := newFixture(t, hostsTestConfig("fb.com"))
 	d := f.newDaemon()
-	if err := d.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
+	if err := d.Start(t.Context()); err != nil {
+		t.Fatal(err)
 	}
-	f.fake.UnblockHostErr = errors.New("hosts file busy")
-	err := d.Stop(context.Background())
-	if ErrorCode(err) != CodeCleanupFailed {
-		t.Fatalf("Stop err = %v, code = %q; want %s", err, ErrorCode(err), CodeCleanupFailed)
+	f.fake.ErrFunc = func(op runner.Op, n int) error {
+		if op == runner.OpDNSRemove {
+			return errors.New("resolver busy")
+		}
+		return nil
 	}
-	sess := f.loadSession()
-	if !reflect.DeepEqual(sess.OwnedHosts, []string{"fb.com"}) {
-		t.Fatalf("session OwnedHosts after failed cleanup = %v", sess.OwnedHosts)
+	if err := d.Stop(t.Context()); ErrorCode(err) != CodeCleanupFailed {
+		t.Fatal(err)
 	}
-	if sess.State != state.SessionCleanupFailed {
-		t.Fatalf("session state = %q, want %q", sess.State, state.SessionCleanupFailed)
+	if sess := f.loadSession(); sess.OwnedDNS == "" || sess.State != state.SessionCleanupFailed {
+		t.Fatal("lost DNS intent")
 	}
-	ev, ok := f.findEvent(EventCleanupFailed)
-	if !ok || ev.fields["remaining_items"] != "1" {
-		t.Fatalf("cleanup_failed event = %+v ok=%v", ev, ok)
+	f.fake.ErrFunc = nil
+	f.fake.Reset()
+	if err := CleanupStale(t.Context(), f.options()); err != nil {
+		t.Fatal(err)
 	}
-	f.assertLockFree()
+	if countOp(f.fake.Calls(), runner.OpDNSRemove) != 1 {
+		t.Fatal("missing retry")
+	}
+	f.assertNoSession()
 }
 
 func TestRecovery_RemovesStaleOwnedHosts_FR012(t *testing.T) {

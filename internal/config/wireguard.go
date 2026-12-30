@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/base64"
 	"io"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -135,4 +136,58 @@ func WriteTunnelFile(path, data string) error {
 		return errf(CodeInvalidConfig, "invalid WireGuard configuration")
 	}
 	return writeFileAtomic(path, []byte(data))
+}
+
+func (c Config) HasDNSRules() bool { return len(c.HostMaps) > 0 || len(c.BlockedHosts) > 0 }
+
+const DNSLoopback = "127.0.0.85"
+
+func (c Config) TunnelConfig() string { return c.tunnelConfigFor(runtime.GOOS) }
+
+// FR-012: keep upstream servers in the imported copy. Linux installs DNS
+// through the resolver manager after the tunnel routes are ready. WireGuard
+// for Windows restricts DNS to the listed servers for single-peer /0 tunnels.
+func (c Config) tunnelConfigFor(platform string) string {
+	data := c.WireGuardConfig
+	if !c.HasDNSRules() {
+		return data
+	}
+	var b strings.Builder
+	peers, dnsAt := 0, -1
+	full := false
+	for line := range strings.SplitAfterSeq(data, "\n") {
+		content, _, _ := strings.Cut(line, "#")
+		key, v, _ := strings.Cut(content, "=")
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "dns":
+			if platform == "linux" {
+				continue
+			}
+			for item := range strings.SplitSeq(v, ",") {
+				if ip, err := netip.ParseAddr(strings.TrimSpace(item)); err == nil {
+					if ip.Unmap().String() == DNSLoopback {
+						return data
+					}
+					dnsAt = b.Len() + len(strings.TrimRight(content, " \t\n"))
+				}
+			}
+		case "table":
+			if platform == "windows" && strings.TrimSpace(v) == "off" {
+				return data
+			}
+		case "[peer]":
+			peers++
+		case "allowedips":
+			for item := range strings.SplitSeq(v, ",") {
+				if prefix, err := netip.ParsePrefix(strings.TrimSpace(item)); err == nil && prefix.Bits() == 0 {
+					full = true
+				}
+			}
+		}
+		b.WriteString(line)
+	}
+	if platform == "windows" && peers == 1 && full && dnsAt >= 0 {
+		return data[:dnsAt] + ", " + DNSLoopback + data[dnsAt:]
+	}
+	return b.String()
 }

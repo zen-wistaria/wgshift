@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/netip"
@@ -18,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"wgshift/internal/config"
 )
 
 // Error codes emitted by the runner (PRD §10).
@@ -69,9 +72,10 @@ type Runner interface {
 	InterfaceExists(name string) (bool, error)
 	// LoopbackInterface cleans up legacy sessions without active_address_dev (FR-011).
 	LoopbackInterface() (string, error)
-	// BlockHost adds a wgshift-owned 0.0.0.0 entry for host to the OS hosts
-	// file so IPv4 resolution fails while AAAA remains available (FR-012).
-	BlockHost(ctx context.Context, host string) error
+	// FR-012: cleanup detaches resolver policy before closing the proxy.
+	StartDNS(cfg config.Config) (io.Closer, error)
+	ApplyDNS(ctx context.Context, id string, cfg config.Config) error
+	RemoveDNS(ctx context.Context, id, iface string) error
 	// UnblockHost removes the wgshift-owned entry for host; an absent entry
 	// counts as clean (FR-012, R-4).
 	UnblockHost(ctx context.Context, host string) error

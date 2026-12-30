@@ -29,7 +29,7 @@ func TestTunnelLifecycle_FR018(t *testing.T) {
 		t.Fatalf("stop: %v", err)
 	}
 	calls := f.fake.Calls()
-	if calls[0].Op != runner.OpTunnelUp || calls[len(calls)-2].Op != runner.OpUnblockHost || countOp(calls, runner.OpDeleteRoute) != 4 || calls[len(calls)-1].Op != runner.OpTunnelDown {
+	if calls[0].Op != runner.OpDNSStart || calls[1].Op != runner.OpTunnelUp || calls[len(calls)-2].Op != runner.OpDeleteRoute || countOp(calls, runner.OpDNSRemove) != 1 || calls[len(calls)-1].Op != runner.OpTunnelDown {
 		t.Fatalf("order: %v", ops(calls))
 	}
 	s := f.loadSession()

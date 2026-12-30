@@ -15,14 +15,10 @@ import (
 // only entries written by this tool (FR-012, R-4).
 const hostBlockMarker = "# wgshift-block"
 
-// hostBlocker edits the OS hosts file. path is overridable in tests; an empty
+// hostBlocker removes legacy wgshift entries only. path is overridable in tests; an empty
 // path uses the platform hosts file.
 type hostBlocker struct {
 	path string
-}
-
-func (h hostBlocker) BlockHost(ctx context.Context, host string) error {
-	return blockHost(ctx, h.pathOrDefault(), host)
 }
 
 func (h hostBlocker) UnblockHost(ctx context.Context, host string) error {
@@ -70,31 +66,6 @@ func validHost(s string) bool {
 	return true
 }
 
-func blockHost(ctx context.Context, path, host string) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if !validHost(host) {
-		return fmt.Errorf("invalid host: %q", host)
-	}
-	target, data, mode, err := readHostsForBlock(path)
-	if err != nil {
-		return err
-	}
-	line := hostBlockLine(host)
-	for _, raw := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(raw) == line {
-			return nil
-		}
-	}
-	text := string(data)
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	text += line + "\n"
-	return writeHostsFile(target, []byte(text), mode)
-}
-
 func unblockHost(ctx context.Context, path, host string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -140,8 +111,7 @@ func resolveHostsTarget(path string) (string, error) {
 		return resolved, nil
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		// A missing hosts file is created on block and treated as clean on
-		// unblock; a dangling symlink still resolves to its link target.
+		// A dangling symlink still resolves to its link target.
 		if target, linkErr := os.Readlink(path); linkErr == nil {
 			if !filepath.IsAbs(target) {
 				target = filepath.Join(filepath.Dir(path), target)
@@ -151,25 +121,6 @@ func resolveHostsTarget(path string) (string, error) {
 		return path, nil
 	}
 	return "", err
-}
-
-func readHostsForBlock(path string) (target string, data []byte, mode fs.FileMode, err error) {
-	target, err = resolveHostsTarget(path)
-	if err != nil {
-		return "", nil, 0, err
-	}
-	info, err := os.Stat(target)
-	if errors.Is(err, fs.ErrNotExist) {
-		return target, nil, 0o644, nil
-	}
-	if err != nil {
-		return "", nil, 0, err
-	}
-	data, err = os.ReadFile(target)
-	if err != nil {
-		return "", nil, 0, err
-	}
-	return target, data, info.Mode().Perm(), nil
 }
 
 func writeHostsFile(target string, data []byte, mode fs.FileMode) (err error) {

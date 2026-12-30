@@ -52,6 +52,7 @@ type Config struct {
 	AutoRotateTokens       bool          `json:"auto_rotate_tokens"`
 	TokenThresholdMillions int           `json:"token_threshold_millions"`
 	Routes                 []RouteConfig `json:"routes"`
+	HostMaps               []HostMap     `json:"host_maps,omitempty"`
 	BlockedHosts           []string      `json:"blocked_hosts"`
 	UpdatedAt              string        `json:"updated_at"`
 }

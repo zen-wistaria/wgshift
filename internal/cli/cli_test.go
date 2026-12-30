@@ -139,7 +139,8 @@ func TestHelp_RouteBlockOptionsDetailed(t *testing.T) {
 		"config block add --host <domain[,...]>",
 		"config block remove --host <domain>",
 		"config block list",
-		"OS hosts file",
+		"local DNS proxy",
+		"config map add",
 		"Examples:",
 	} {
 		if !strings.Contains(out, want) {
@@ -204,7 +205,7 @@ func TestPublicCommandsSkipPrivateProfile_FR014(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "profile.json"), []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"version"}, {"about"}, {"help"}, {"config", "set", "--help"}} {
+	for _, args := range [][]string{{"version"}, {"about"}, {"help"}, {"config", "set", "--help"}, {"config", "map", "--help"}} {
 		var stdout, stderr bytes.Buffer
 		if code := Run(append(args, "--data-dir", dir), &stdout, &stderr); code != 0 || stdout.Len() == 0 {
 			t.Fatalf("%v: exit %d, stderr %s", args, code, &stderr)

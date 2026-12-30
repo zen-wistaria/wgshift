@@ -73,12 +73,6 @@ func (d *Daemon) deleteRoute(ctx context.Context, r runner.Route) error {
 	return nil
 }
 
-func (d *Daemon) blockHost(ctx context.Context, host string) error {
-	c, cancel := context.WithTimeout(ctx, d.opTimeout)
-	defer cancel()
-	return d.runner.BlockHost(c, host)
-}
-
 func (d *Daemon) unblockHost(ctx context.Context, host string) error {
 	c, cancel := context.WithTimeout(ctx, d.opTimeout)
 	defer cancel()

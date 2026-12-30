@@ -71,7 +71,7 @@ func (c Config) Validate() error {
 		}
 		seenHosts[host] = struct{}{}
 	}
-	return nil
+	return validateMaps(c.HostMaps)
 }
 
 // Validate checks the E-02 RouteConfig rules.

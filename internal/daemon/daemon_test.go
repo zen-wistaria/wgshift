@@ -86,6 +86,7 @@ func (f *fixture) emit(at time.Time, level Level, event string, fields ...Field)
 
 func (f *fixture) options() Options {
 	return Options{
+		Pick:    func(uint64) uint64 { return 0 },
 		DataDir: f.dir,
 		Config:  f.cfg,
 		Runner:  f.fake,

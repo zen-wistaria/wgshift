@@ -556,7 +556,15 @@ func TestReset_NextRunStartsAtIndexZero(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("run code=%d stderr=%q", res.code, res.stderr)
 	}
-	const wantAddr = "2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64"
+	saved, err := state.LoadPoolStateFor(state.StatePath(dir), poolFor(t, cfg))
+	if err != nil || len(saved.Draws) != 1 {
+		t.Fatal(saved, err)
+	}
+	expected, err := poolFor(t, cfg).Address(saved.ActiveIndex())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAddr := expected.String()
 	added := false
 	for _, call := range fake.Calls() {
 		if call.Op == runner.OpAddAddress && call.Addr.String() == wantAddr {

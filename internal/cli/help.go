@@ -47,7 +47,7 @@ Commands:
                                (API-01..API-05, API-11..API-13, API-16, API-17)
   start                        Start WireGuard and a background session (API-06)
   stop                         Stop the session, then WireGuard (API-14)
-  rotate                       Request a manual rotation from the active session (API-07)
+  rotate                       Draw an unused subnet at random (API-07)
   status                       Show read-only status (API-08)
   reset [--yes]                Clear pool usage marks (API-09)
   version                      Show version

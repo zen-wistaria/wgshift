@@ -27,6 +27,7 @@ const defaultOpTimeout = 5 * time.Second
 // Options holds the dependencies and configuration for one session.
 // The CLI checks admin rights and loads/validates config before calling Run.
 type Options struct {
+	Pick    func(uint64) uint64
 	DataDir string
 	Config  config.Config
 	Runner  runner.Runner
@@ -51,6 +52,7 @@ type Options struct {
 
 // Daemon owns one background session.
 type Daemon struct {
+	pick        func(uint64) uint64
 	cfg         config.Config
 	pool        pool.Pool
 	runner      runner.Runner
@@ -124,6 +126,7 @@ func New(opts Options) (*Daemon, error) {
 		tokenUsage = openCodeTokenUsage
 	}
 	d := &Daemon{
+		pick:             opts.Pick,
 		cfg:              opts.Config,
 		pool:             p,
 		runner:           opts.Runner,
@@ -218,7 +221,7 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 		if d.poolState.NextIndex == 0 {
 			return &Error{Code: state.CodeInvalidState, Message: "active_address present with next_index 0"}
 		}
-		index := d.poolState.NextIndex - 1
+		index := d.poolState.ActiveIndex()
 		want, err := d.pool.Address(index)
 		if err != nil {
 			return err
@@ -236,7 +239,7 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 		alloc = pool.Allocation{Index: index, Subnet: subnet, Address: addr}
 		reuse = true
 	} else {
-		alloc, err = d.pool.Allocate(d.poolState.NextIndex)
+		alloc, _, err = d.poolState.Draw(d.pool, nil, false, d.pick)
 		if err != nil {
 			return err
 		}
@@ -387,7 +390,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 
 	updated := d.poolState
 	if !reuse {
-		updated.NextIndex = alloc.Index + 1
+		updated.Record(alloc, false, "startup", d.now())
 	}
 	updated.ActiveAddress = &addrStr
 	updated.UpdatedAt = state.FormatTime(d.now())

@@ -142,7 +142,7 @@ func handleRotateResponse(ctx commandContext, resp state.ControlMessage) int {
 func rotateFailureMessage(code string) string {
 	switch code {
 	case pool.CodePoolExhausted:
-		return "all pool subnets are already used"
+		return "no unused eligible subnets remain"
 	case daemon.CodeNotRunning:
 		return "no active session"
 	case daemon.CodeShuttingDown:

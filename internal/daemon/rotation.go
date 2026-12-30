@@ -40,7 +40,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 			Field{"duration_ms", strconv.FormatInt(durationMillis(start, d.now()), 10)})
 		return err
 	}
-	alloc, err := d.pool.Allocate(oldNext)
+	alloc, cycle, err := d.poolState.Draw(d.pool, nil, false, d.pick)
 	if err != nil {
 		code := pool.ErrorCode(err)
 		if code == "" {
@@ -96,7 +96,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	}
 
 	updated := d.poolState
-	updated.NextIndex = alloc.Index + 1
+	updated.Record(alloc, cycle, string(reason), successAt)
 	updated.ActiveAddress = &newStr
 	updated.UpdatedAt = state.FormatTime(d.now())
 	if err := state.SavePoolState(d.statePath, updated); err != nil {

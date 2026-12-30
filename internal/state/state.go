@@ -11,15 +11,17 @@ import (
 const StateVersion = 1
 
 // PoolState is E-03: persisted pool cursor and last applied address.
-// Used subnets are always 0..NextIndex-1 (FR-003).
+// NextIndex counts used subnets in the current cycle (FR-021).
 type PoolState struct {
-	Version           int     `json:"version"`
-	ConfigFingerprint string  `json:"config_fingerprint"`
-	NextIndex         uint64  `json:"next_index"`
-	ActiveAddress     *string `json:"active_address"`
-	TokenDay          string  `json:"token_day,omitempty"`
-	TokenTier         *uint64 `json:"token_tier,omitempty"`
-	UpdatedAt         string  `json:"updated_at"`
+	Draws             []uint64   `json:"draws,omitempty"`
+	History           []Rotation `json:"history,omitempty"`
+	Version           int        `json:"version"`
+	ConfigFingerprint string     `json:"config_fingerprint"`
+	NextIndex         uint64     `json:"next_index"`
+	ActiveAddress     *string    `json:"active_address"`
+	TokenDay          string     `json:"token_day,omitempty"`
+	TokenTier         *uint64    `json:"token_tier,omitempty"`
+	UpdatedAt         string     `json:"updated_at"`
 }
 
 // NewPoolState creates an empty PoolState for the given fingerprint (E-03).
@@ -77,6 +79,22 @@ func (s PoolState) ValidateFor(p pool.Pool) error {
 	}
 	if err := s.CheckFingerprint(p.Fingerprint()); err != nil {
 		return err
+	}
+	if uint64(len(s.Draws)) > s.NextIndex {
+		return errf(CodeInvalidState, "invalid allocation count")
+	}
+	legacy := s.NextIndex - uint64(len(s.Draws))
+	seen := map[uint64]bool{}
+	for _, index := range s.Draws {
+		if index < legacy || index >= p.Size() || seen[index] {
+			return errf(CodeInvalidState, "invalid or repeated subnet")
+		}
+		seen[index] = true
+	}
+	for _, item := range s.History {
+		if !validTimestamp(item.At) || !validActiveAddress(item.Address) || !validRotationReason(RotationReason(item.Reason)) {
+			return errf(CodeInvalidState, "invalid rotation history")
+		}
 	}
 	if s.NextIndex > p.Size() {
 		return errf(CodeInvalidState,

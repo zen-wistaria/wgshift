@@ -75,7 +75,7 @@ func runEntry(args []string, stdout, stderr io.Writer, opts runOptions) int {
 
 	if hold {
 		code := runWith(args, stdout, stderr, opts)
-		if opts.stdinIsTTY() && isTTYWriter(stdout) {
+		if (len(args) == 0 || args[0] != "tray") && opts.stdinIsTTY() && isTTYWriter(stdout) {
 			_, _ = io.WriteString(stderr, "Press Enter to close...")
 			_, _ = readLine(opts.stdin)
 		}
@@ -86,7 +86,7 @@ func runEntry(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	if (interactive || commandNeedsElevation(args)) && !opts.isAdmin() {
 		childArgs := args
 		wait := false
-		if !interactive {
+		if !interactive && args[0] != "tray" {
 			childArgs = append(append([]string{}, args...), elevatedHoldArg)
 			wait = true
 		}

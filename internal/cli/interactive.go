@@ -26,7 +26,7 @@ func commandNeedsElevation(args []string) bool {
 	switch rest[0] {
 	case "config":
 		return configNeedsElevation(rest[1:])
-	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update":
+	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update", "tray":
 		return !wantsHelp(rest[1:])
 	case "start", "stop", "rotate", "status", "reset":
 		return true

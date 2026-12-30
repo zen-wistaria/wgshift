@@ -12,7 +12,22 @@ import (
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history, pool, settings, doctor, backup, restore, update, autostart\n"
+const featureHelp = `wgshift 1.3 commands
+  settings [--recycle] [--recycle-after 24h] [--schedule HH:MM]
+           [--health seconds]
+           [--reconnect] [--rotate-failure] [--probe https://host/path]
+           [--cache] [--doh https://IP/dns-query]
+           [--domains host,host] [--protect IPv6/CIDR,...]
+  pool status | pool blacklist list
+  pool blacklist add|remove --ip IPv6[/prefix]
+  history [--limit N] | doctor [--host name] [--public]
+  autostart enable|disable | tray | update [--apply]
+  backup file | restore file --as newname
+
+Settings apply on next start. Schedule is UTC. Set booleans to =false
+or text to = to disable. Recycle only starts after the pool is exhausted.
+Backups include private keys. Store them in a trusted private directory.
+`
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -39,6 +54,11 @@ func extended(args []string, c commandContext) int {
 		return 0
 	case "update":
 		return updateCommand(c, args)
+	case "tray":
+		if len(args) != 0 {
+			return bad("unexpected argument")
+		}
+		return trayCommand(c)
 	}
 	if code := requireProfile(c); code != 0 {
 		return code

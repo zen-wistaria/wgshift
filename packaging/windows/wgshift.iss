@@ -32,6 +32,7 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
+Name: "{commonprograms}\wgshift Tray"; Filename: "{app}\wgshift.exe"; Parameters: "tray"; WorkingDir: "{app}"
 Name: "{commonprograms}\wgshift"; Filename: "{app}\wgshift.exe"; WorkingDir: "{app}"
 
 [Code]

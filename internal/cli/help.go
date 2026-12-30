@@ -47,6 +47,7 @@ Commands:
   pool status|blacklist        Inspect usage or exclude IPv6 subnets
   history [--limit N]          List recent allocations, newest first
   autostart enable|disable     Manage boot startup for this profile
+  tray                         Open the Windows notification icon
   backup <file>                Save private config and pool state
   restore <file> --as <name>   Restore into a new named profile
   update [--apply]             Check or update a portable installation

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"time"
 
 	"wgshift/internal/pool"
 	"wgshift/internal/state"
@@ -40,7 +41,17 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 			Field{"duration_ms", strconv.FormatInt(durationMillis(start, d.now()), 10)})
 		return err
 	}
-	alloc, cycle, err := d.poolState.Draw(d.pool, d.cfg.Features.Blacklist, false, d.pick)
+	recycle := d.cfg.Features.Recycle
+	if recycle && d.cfg.Features.RecycleAfter != "" {
+		delay, _ := time.ParseDuration(d.cfg.Features.RecycleAfter)
+		last := d.poolState.UpdatedAt
+		if len(d.poolState.History) > 0 {
+			last = d.poolState.History[len(d.poolState.History)-1].At
+		}
+		at, _ := time.Parse(time.RFC3339, last)
+		recycle = !start.Before(at.Add(delay))
+	}
+	alloc, cycle, err := d.poolState.Draw(d.pool, d.cfg.Features.Blacklist, recycle, d.pick)
 	if err != nil {
 		code := pool.ErrorCode(err)
 		if code == "" {

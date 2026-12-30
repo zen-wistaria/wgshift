@@ -23,7 +23,7 @@ type tokenResult struct {
 func (d *Daemon) poolExhausted() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.poolState.NextIndex >= d.pool.Size()
+	return !d.cfg.Features.Recycle && d.poolState.NextIndex >= d.pool.Size()
 }
 
 // setTokenProgress persists the token day/tier in PoolState so a later start

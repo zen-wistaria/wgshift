@@ -113,7 +113,7 @@ func (d *Daemon) Serve(ctx context.Context) error {
 					}
 					for tokenTier < targetTier && !tokenPoolExhausted {
 						if err := d.Rotate(ctx, state.RotationToken); err != nil {
-							if ErrorCode(err) == pool.CodePoolExhausted {
+							if ErrorCode(err) == pool.CodePoolExhausted && !d.cfg.Features.Recycle {
 								tokenPoolExhausted = true
 							}
 							break

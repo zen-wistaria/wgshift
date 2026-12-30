@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strings"
 	"wgshift/internal/config"
 	"wgshift/internal/pool"
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history, pool\n"
+const featureHelp = "wgshift commands: history, pool, settings\n"
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -37,7 +38,7 @@ func extended(args []string, c commandContext) int {
 	if err != nil {
 		return fail(err)
 	}
-	mutate := cmd == "pool" && len(args) > 2
+	mutate := cmd == "settings" && len(args) > 0 || cmd == "pool" && len(args) > 2
 	if mutate {
 		lock := state.NewLock(state.LockPath(c.dataDir))
 		if err := lock.Acquire(); err != nil {
@@ -94,6 +95,17 @@ func extended(args []string, c commandContext) int {
 			f.Blacklist = slices.Delete(f.Blacklist, idx, idx+1)
 		default:
 			return bad("expected add or remove")
+		}
+	case "settings":
+		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
+		flags.BoolVar(&f.Recycle, "recycle", f.Recycle, "")
+		flags.StringVar(&f.RecycleAfter, "recycle-after", f.RecycleAfter, "")
+		if err := parseFlags(flags, args); err != nil {
+			return bad(err.Error())
+		}
+		if len(args) == 0 {
+			fmt.Fprintln(c.stdout, "Recycle:", f.Recycle)
+			return 0
 		}
 	}
 	cfg.UpdatedAt = state.FormatTime(c.now())

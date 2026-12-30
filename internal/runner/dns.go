@@ -68,6 +68,9 @@ func (tunnelManager) ApplyDNS(ctx context.Context, id string, cfg config.Config)
 	for _, m := range cfg.HostMaps {
 		names = append(names, m.Host)
 	}
+	if cfg.Features.Cache {
+		names = []string{"."}
+	}
 	for i, name := range names {
 		names[i] = strings.TrimPrefix(name, "*")
 	}

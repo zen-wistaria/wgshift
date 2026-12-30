@@ -138,7 +138,9 @@ func WriteTunnelFile(path, data string) error {
 	return writeFileAtomic(path, []byte(data))
 }
 
-func (c Config) HasDNSRules() bool { return len(c.HostMaps) > 0 || len(c.BlockedHosts) > 0 }
+func (c Config) HasDNSRules() bool {
+	return c.Features.Cache || len(c.HostMaps) > 0 || len(c.BlockedHosts) > 0
+}
 
 const DNSLoopback = "127.0.0.85"
 

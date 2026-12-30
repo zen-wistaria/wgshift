@@ -24,6 +24,7 @@ type Server struct {
 }
 
 type rules struct {
+	cache    *answerCache
 	ctx      context.Context
 	blocked  map[string]bool
 	answers  map[string][]netip.Addr
@@ -49,6 +50,9 @@ func Start(cfg config.Config, servers []netip.Addr) (*Server, error) {
 func start(addr string, cfg config.Config, servers []string) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := rules{ctx: ctx, blocked: make(map[string]bool), answers: make(map[string][]netip.Addr), upstream: servers}
+	if cfg.Features.Cache {
+		r.cache = &answerCache{entries: make(map[dns.Question]cached)}
+	}
 	for _, h := range cfg.BlockedHosts {
 		r.blocked[h] = true
 	}
@@ -129,7 +133,7 @@ func (r rules) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 			}
 		}
 		if len(msg.Answer) == 0 {
-			msg = r.forward(req, w.RemoteAddr().Network())
+			msg = r.resolve(req, w.RemoteAddr().Network())
 		}
 	}
 	// A blocked A query deliberately returns NOERROR without answers, never

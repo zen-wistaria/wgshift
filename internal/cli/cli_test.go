@@ -154,7 +154,7 @@ func TestSubcommandHelp(t *testing.T) {
 		{"config help", []string{"config", "help"}, []string{"wgshift config", "set [flags]", "route", "block"}},
 		{"config -h", []string{"config", "-h"}, []string{"wgshift config", "Subcommands:"}},
 		{"config set help", []string{"config", "set", "help"}, []string{"wgshift config set", "--prefix <ipv6/prefix>", "--interval <duration>", "Examples:"}},
-		{"config set -h", []string{"config", "set", "-h"}, []string{"wgshift config set", "--auto-rotate-tokens[=bool]"}},
+		{"config set -h", []string{"config", "set", "-h"}, []string{"wgshift config set", "--profile <name>", "--auto-rotate-tokens[=bool]"}},
 		{"config set --help", []string{"config", "set", "--help"}, []string{"wgshift config set", "--token-threshold <N>m"}},
 		{"config show help", []string{"config", "show", "help"}, []string{"wgshift config show", "Show the saved profile."}},
 		{"config route help", []string{"config", "route", "help"}, []string{"wgshift config route", "add --dst", "remove --dst", "list"}},

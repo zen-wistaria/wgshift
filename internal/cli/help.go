@@ -3,6 +3,11 @@ package cli
 // Help texts (DESIGN.md §10 S-01) and help-detection helpers.
 
 const configSetOptionsBlock = `Config set options:
+  --profile <name>             Profile to create or update, and select as the
+                               default. Required on the first config set when no
+                               profile is selected. Names: a-z, 0-9, "-", "_" (max
+                               32 chars, lowercase). Uses <data-dir>/profiles/<name>;
+                               "default" uses the data directory root.
   --prefix <ipv6/prefix>       IPv6 block routed to this host; its subnets are the
                                rotation pool. Example: 2001:db8:abcd:1200::/60 with
                                --loopback-prefix 64 gives 16 /64 subnets.
@@ -17,8 +22,9 @@ const configSetOptionsBlock = `Config set options:
                                threshold (default false).
   --token-threshold <N>m       Token threshold in millions (e.g. 15m; default 0).
 
---prefix, --loopback-prefix, and --interface are required on first config set.
-Later config set calls update only the flags provided.
+--prefix, --loopback-prefix, and --interface are required on first config set of
+a profile. Later config set calls update only the flags provided and keep using
+the selected default profile unless --profile is given again.
 `
 
 const usageText = `wgshift

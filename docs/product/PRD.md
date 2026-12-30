@@ -2,13 +2,12 @@
 
 | Field | Nilai |
 |---|---|
-| 2026-12-31 | 1.3.0 | Rotasi acak, pemantauan, DNS, distribusi dan otomasi | Agen |
-| Versi | 0.25 |
+| Versi | 1.3.0 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
-| Terakhir diperbarui | 2026-12-30 |
-| Target rilis | Fase 1: setelah gate Fase 0 lulus |
+| Terakhir diperbarui | 2026-12-31 |
+| Target rilis | v1.3.0 |
 | Bahasa dokumen | Bahasa Indonesia (ID teknis, nama file, dan output/error CLI dalam bahasa Inggris) |
 
 ## 1. Ringkasan
@@ -53,11 +52,11 @@
 |---|---|---|
 | NG-1 | Mengelola server, membuat kunci atau memasang software WireGuard | FR-018 memakai satu konfigurasi klien yang sudah disediakan operator |
 | NG-2 | Proxy trafik aplikasi, TUN, SOCKS, atau binding socket per aplikasi | Fase 1 mengandalkan source address selection OS dengan alamat aktif terpasang di interface WireGuard; dievaluasi ulang bila Q-2 menunjukkan perlu |
-| NG-3 | Rotasi berbasis byte jaringan, health check, atau kualitas koneksi | Fase 1 hanya interval, ambang penggunaan token OpenCode, dan pemicu manual |
+| NG-3 | Rotasi berdasarkan kuota byte jaringan | FR-022 menyediakan pemantauan dan pemulihan opsional |
 | NG-4 | Multi-pengguna, API multi-pengguna, atau orkestrasi beberapa sesi sekaligus | Profil bernama didukung lokal untuk beberapa akun WireGuard dengan satu profil default aktif; evaluasi orkestrasi Fase 2 |
-| NG-5 | Instalasi sebagai systemd service atau Windows Service, GUI, dan dukungan macOS/BSD | Fase 2; Fase 1 berupa proses background yang dijalankan operator lewat `start`/`stop` |
-| NG-6 | Reset otomatis saat pool habis | Mencegah pemakaian ulang alamat tanpa persetujuan operator |
-| NG-7 | Block hosts untuk IPv6, blokir berdasarkan wildcard/subdomain, atau lewat firewall/routing | Block hosts memakai NODATA pada pertanyaan A untuk hostname persis; izin IPv6 tetap ditentukan route di config (Q-8) |
+| NG-5 | GUI penuh dan dukungan macOS/BSD | FR-024 menambahkan tray Windows dan layanan Windows/Linux |
+| NG-6 | Pemakaian ulang tanpa persetujuan | Recycle harus diaktifkan secara eksplisit atau operator menjalankan reset |
+| NG-7 | Pemblokiran DNS IPv6 | FR-023 memfilter A untuk nama persis dan wildcard. AAAA tetap tersedia |
 
 ### Metrik keberhasilan
 | ID | Metrik | Jenis | Baseline | Target | Cara ukur |
@@ -158,10 +157,10 @@ Ketika operator menambah, melihat, atau menghapus route pada profil, sistem haru
 - Layar: S-01 · Entitas: E-01 Config, E-02 RouteConfig · Catatan: identitas route adalah `dst`; `--dst` menerima satu prefix IPv6 atau daftar dipisah koma (spasi di sekitar koma diabaikan) yang berbagi `--via` dan `--metric`; prefix IPv4 ditolak; `via` dan `metric` opsional; `metric` 1–9999; dev tidak disimpan di E-02 dan selalu mengikuti `E-01.interface`; nama interface divalidasi terhadap daftar interface OS saat `start`.
 
 **FR-003 — Alokasi alamat IPv6 dan penandaan terpakai** · Must · Fase 0
-Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool berindeks terendah yang belum ditandai terpakai, membentuk alamat dengan host identifier penuh (seluruh bit setelah prefix length loopback) yang diturunkan deterministik dari prefix, `loopback_prefix_len`, dan indeks subnet sehingga tiap subnet memakai variasi alamat penuh yang tidak flat (`subnet::1`), lalu menandai subnet terpakai hanya setelah alamat berhasil terpasang di interface WireGuard (`E-01.interface`).
+Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih secara acak satu subnet pool yang belum terpakai dan tidak masuk blacklist, membentuk alamat dengan host identifier penuh (seluruh bit setelah prefix length loopback) yang diturunkan deterministik dari prefix, `loopback_prefix_len`, dan indeks subnet sehingga tiap subnet memakai variasi alamat penuh yang tidak flat (`subnet::1`), lalu menandai subnet terpakai hanya setelah alamat berhasil terpasang di interface WireGuard (`E-01.interface`).
 - AC1 Dua alokasi memilih subnet berbeda secara acak, next_index menjadi 2. Tidak ada flag --random.
-- AC2 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/62`, ketika dua alokasi berturut-turut berhasil, maka alamat terpasang `2001:db8:abcd:1200:f022:a886:2fec:741/62` lalu `2001:db8:abcd:1205:a312:15f8:1297:ca15/62` (subnet `2001:db8:abcd:1200::/62` dan `2001:db8:abcd:1204::/62`).
-- AC3 Diberikan `next_index` sama dengan ukuran pool (16 untuk `/60` ke `/64`), ketika alokasi diminta, maka sistem mengembalikan `error[pool_exhausted]` dan tidak mengubah alamat aktif maupun `next_index`.
+- AC2 Pool /60 ke /62 menyediakan empat subnet. Dua alokasi berturut-turut menghasilkan alamat dari dua subnet berbeda tanpa urutan tetap.
+- AC3 Jika recycle nonaktif dan `next_index` sama dengan ukuran pool (16 untuk `/60` ke `/64`), ketika alokasi diminta, maka sistem mengembalikan `error[pool_exhausted]` dan tidak mengubah alamat aktif maupun `next_index`.
 - AC4 Diberikan pemasangan alamat baru ke OS gagal, ketika alokasi dijalankan, maka `next_index` tidak bertambah dan alamat lama tetap aktif.
 - AC5 Diberikan `PoolState` lama berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64`, ketika `start` dijalankan, maka alamat lama itu tetap dipakai ulang tanpa `state_mismatch`. Rotasi memilih indeks acak yang belum dipakai.
 - Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah jumlah subnet terpakai. Alamat per indeks deterministik dan stop/start melanjutkan alamat aktif. FR-021 menggantikan ketentuan urutan lama.
@@ -222,7 +221,7 @@ Sistem harus menyediakan perintah `wgshift status` yang menampilkan konfigurasi 
 Ketika operator menjalankan `wgshift reset` dan sesi aktif tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route/aturan DNS milik sesi basi, lalu mengosongkan tanda terpakai dan `active_address` sehingga alokasi berikutnya memilih subnet secara acak.
 - AC1 Diberikan sesi aktif masih aktif, ketika `reset --yes` dijalankan, maka sistem menolak dengan `error[run_active]`, exit code 1, dan pool tidak berubah.
 - AC2 Diberikan terminal interaktif dan 3 subnet terpakai, ketika `reset` dijalankan lalu operator menjawab `n`, maka pool tetap 3/16; jawaban `y`/`yes` melanjutkan; ketika dijalankan lagi tanpa `--yes` di mode non-interaktif, maka proses keluar dengan `error[confirmation_required]` dan exit code 2.
-- AC3 Diberikan 3 subnet terpakai dan sesi berhenti bersih, ketika `reset --yes` dijalankan, maka `next_index` menjadi 0 dan `active_address` menjadi null; `start` berikutnya memasang `2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64` dan `status` menampilkan `1/16`.
+- AC3 Setelah reset terkonfirmasi, next_index kembali 0 dan active_address kosong. Start berikutnya memilih subnet acak yang diizinkan dan status menunjukkan 1/16 untuk /60 ke /64.
 - AC4 Diberikan `RunSession` basi dengan alamat/route/aturan DNS sisa, ketika `reset --yes` dijalankan dan pembersihan sisa gagal, maka sistem keluar dengan `error[cleanup_failed]`, pool tidak dikosongkan, dan sisa sesi tetap tercatat.
 - Layar: S-05 · Entitas: E-03 PoolState, E-04 RunSession · Catatan: `reset` tidak memerlukan sesi aktif, tetapi menolak bila lock sesi sedang dipegang.
 
@@ -644,7 +643,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Q-2 | Alamat apa saja yang ada di interface WireGuard target (hanya link-local, atau ada ULA/global), dan apakah dengan memasang alamat aktif di interface WireGuard source selection OS memilih alamat dari prefix (bukan alamat ULA tunnel) untuk tujuan global tanpa policy routing tambahan? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007 |
 | Q-5 | Apakah server WireGuard sudah me-route prefix pool kembali ke klien, mengizinkan prefix tersebut di `AllowedIPs` peer klien, dan meneruskan paket tanpa NAT66 sehingga exit IP sama dengan alamat aktif hasil rotasi? Bagaimana hasil `ping -6 -S <alamat-aktif>` dan layanan echo IPv6? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007, G-1 |
 | Q-3 | Apakah dukungan resmi cukup Windows 10/11 22H2+ dan Linux dengan kernel WireGuard (amd64/arm64), atau ada versi/distro lain yang wajib diuji? | Operator | Awal Fase 1 | NFR-006 |
-| Q-4 | Apakah Fase 2 memerlukan `start` sebagai service (systemd/Windows Service) atau cukup dijalankan manual dari terminal? | Operator | Awal Fase 2 | NG-5 |
+| Q-4 | Layanan systemd dan Windows Service didukung mulai v1.3.0 | Operator | Terjawab | FR-024 |
 | Q-6 | Setelah route default WireGuard dihapus saat `start`, apakah trafik IPv6 yang tidak ada di daftar route harus diblokir total di OS (termasuk lewat interface fisik/Wi-Fi, mis. dengan firewall atau blackhole route), atau cukup tidak lewat interface WireGuard? | Operator + Eng | Sebelum implementasi | FR-004 |
 | Q-7 | Dijawab 2026-12-29: block hosts ditulis ke file hosts OS sebagai entri IPv4 `0.0.0.0 <host> # wgshift-block` (bukan firewall), hanya berlaku selama sesi aktif aktif, dan dibersihkan otomatis saat stop/rekonsiliasi/reset; hanya hostname persis (bukan wildcard subdomain) dan IPv6 tidak diubah | Operator + Eng | Sudah dijawab | FR-012 |
 | Q-8 | Apakah route IPv6 untuk host seperti `fb.com` ditulis sebagai CIDR `--dst` biasa atau sebagai hostname (mis. `--host fb.com`) yang di-resolve AAAA saat `start`/`rotate`? Bila hostname, bagaimana menangani banyak alamat/CDN dan perubahan DNS? | Operator + Eng | Sebelum implementasi | FR-002, FR baru |
@@ -672,6 +671,10 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-017 | Must | 1 | S-01, S-02, S-04 | E-01, E-03, E-04, E-05, E-06 | API-01, API-02, API-06, API-16, API-17 | `TestProfile_DefaultAndNamedDirs_FR017`, `TestProfile_StickySelection_FR017`, `TestProfile_UseSwitchesDefault_FR017`, `TestProfile_LegacyRootConfig_FR017`, `TestProfile_RequiredBeforeConfig_FR017`, `TestProfile_FlagOnlyForConfigSet_FR017`, `TestProfile_InvalidNames_FR017`, `TestStart_SelectedProfileUsesProfileDir_FR017`, `TestProfile_IndependentLock_FR017`, `TestProfile_ListProfiles_FR017`, `TestListProfiles_FR017`, `TestValidProfileName_FR017`, `TestProfileDataDir_FR017`, `TestSelectedProfileRoundTrip_FR017` |
 | FR-018 | Must | 1 | S-01, S-02 | E-01, E-04 | API-01, API-06, API-14 | `TestImport_FR018`, `TestTunnelLifecycle_FR018`, `TestIntegrationTunnel_FR018` |
 | FR-019 | Must | 1 | S-01, S-02 | E-01, E-04 | API-18 | TestMap_FR019, TestRules_FR012_FR019 |
+| FR-021 | Must | 1.3 | S-02, S-04 | E-03 | rotate, pool, history | TestRandomRestart_FR021, TestLargePool_FR021 |
+| FR-022 | Must | 1.3 | S-04 | E-01, E-04 | doctor, settings | TestMonitor_FR022, TestReconnect_FR022 |
+| FR-023 | Must | 1.3 | S-01, S-02 | E-01, E-04 | settings, config block | TestWildcard_FR023, TestDoHCache_FR023, TestIntegrationGuard_FR023 |
+| FR-024 | Must | 1.3 | S-01 | E-01, E-03 | autostart, tray, backup, restore, update | TestDigest_FR024, TestRoadmap_FR021_FR024 |
 | FR-020 | Must | 1 | S-04 | E-04 | API-08 | TestInterfaceStatus_FR020, TestPeerStatus_FR020, TestMaintenance_FR020, TestEmbeddedDriver_FR020, TestIntegrationLocalPeers_FR020 |
 
 ## 22. Glosarium & Change Log
@@ -709,6 +712,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.9 | Tambah FR-012 block hosts IPv4: `blocked_hosts` di Config, `owned_hosts` di RunSession, `config block add/remove/list`, entri `0.0.0.0 <host> # wgshift-block` di file hosts OS selama sesi aktif aktif dan dilepas otomatis saat stop/rollback/rekonsiliasi/reset; kode error `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `host_block_failed`; Q-7 dijawab | Agen |
 | 2026-12-29 | 0.11 | Tambah FR-013 rotasi otomatis berbasis token OpenCode: provider `opencode stats --days 1 --json` tiap 30 detik (timeout 5 detik), hitungan exact seluruh counter token, config `auto_rotate_tokens`/`token_threshold_millions`, flag `--auto-rotate-tokens`/`--token-threshold <N>m`, rotasi `reason=token` tiap kelipatan ambang, baseline saat start/perubahan hari, WARN `token_stats_failed`; baris `token rotate`/`token threshold` di `config show` dan `status` | Agen |
 | 2026-12-29 | 0.12 | Tambah FR-014 elevasi UAC otomatis Windows (`ShellExecuteExW` verb `runas` untuk `config`/`run`/`rotate`/`status`/`reset` non-admin, `help`/`version` tanpa UAC) dan prompt interaktif `wgshift>` untuk double-click `wgshift.exe` di TTY tanpa argumen; jendela perintah elevated satu-kali menahan output sampai Enter | Agen |
+| 2026-12-31 | 1.3.0 | Rotasi acak, pemantauan, DNS, distribusi dan otomasi | Agen |
 | 2026-12-30 | 0.25 | FR-020 tunnel mandiri, status peer, installer dan paket rilis | Agen |
 | 2026-12-30 | 0.24 | Proxy DNS lokal menggantikan block hosts. Pemetaan A dan AAAA per profil melalui config map. | Agen |
 | 2026-12-30 | 0.23 | Impor satu .conf per profil, start dan stop WireGuard otomatis, migrasi wajib sebelum start (FR-018) | Agen |

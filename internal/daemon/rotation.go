@@ -40,7 +40,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 			Field{"duration_ms", strconv.FormatInt(durationMillis(start, d.now()), 10)})
 		return err
 	}
-	alloc, cycle, err := d.poolState.Draw(d.pool, nil, false, d.pick)
+	alloc, cycle, err := d.poolState.Draw(d.pool, d.cfg.Features.Blacklist, false, d.pick)
 	if err != nil {
 		code := pool.ErrorCode(err)
 		if code == "" {

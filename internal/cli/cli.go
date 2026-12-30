@@ -175,7 +175,7 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return 0
 	}
 	switch rest[0] {
-	case "history":
+	case "pool", "history":
 		return extended(rest, ctx)
 	case "--wgshift-maintenance":
 		if len(rest) != 1 {

@@ -42,6 +42,7 @@ Profiles:
   selected default profile. Named profiles live under <data-dir>/profiles/<name>.
 
 Commands:
+  pool status|blacklist        Inspect usage or exclude IPv6 subnets
   history [--limit N]          List recent allocations, newest first
   config set|show|use|profiles|route|block|map
                                Manage profiles, routes and DNS rules

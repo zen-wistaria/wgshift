@@ -239,7 +239,7 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 		alloc = pool.Allocation{Index: index, Subnet: subnet, Address: addr}
 		reuse = true
 	} else {
-		alloc, _, err = d.poolState.Draw(d.pool, nil, false, d.pick)
+		alloc, _, err = d.poolState.Draw(d.pool, d.cfg.Features.Blacklist, false, d.pick)
 		if err != nil {
 			return err
 		}

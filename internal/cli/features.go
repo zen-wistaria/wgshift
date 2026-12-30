@@ -5,12 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"slices"
 	"wgshift/internal/config"
 	"wgshift/internal/pool"
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history\n"
+const featureHelp = "wgshift commands: history, pool\n"
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -36,12 +37,21 @@ func extended(args []string, c commandContext) int {
 	if err != nil {
 		return fail(err)
 	}
+	mutate := cmd == "pool" && len(args) > 2
+	if mutate {
+		lock := state.NewLock(state.LockPath(c.dataDir))
+		if err := lock.Acquire(); err != nil {
+			return fail(err)
+		}
+		defer lock.Release()
+	}
 	ps, err := state.LoadPoolStateFor(c.statePath(), p)
 	if errors.Is(err, fs.ErrNotExist) {
 		ps = state.NewPoolState(p.Fingerprint(), c.now())
 	} else if err != nil {
 		return fail(err)
 	}
+	f := &cfg.Features
 	switch cmd {
 	case "history":
 		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -58,6 +68,38 @@ func extended(args []string, c commandContext) int {
 			fmt.Fprintln(c.stdout, h.At, h.Reason, h.Address)
 		}
 		return 0
+	case "pool":
+		if slices.Equal(args, []string{"status"}) || slices.Equal(args, []string{"blacklist", "list"}) {
+			fmt.Fprintf(c.stdout, "Pool used: %d/%d\nRecycle: %t\nBlacklist: %d\n", ps.NextIndex, p.Size(), f.Recycle, len(f.Blacklist))
+			for _, v := range f.Blacklist {
+				fmt.Fprintln(c.stdout, v)
+			}
+			return 0
+		}
+		if len(args) != 4 || args[0] != "blacklist" || args[2] != "--ip" {
+			return bad("expected blacklist add|remove --ip IPv6[/prefix]")
+		}
+		raw := args[3]
+		idx := slices.Index(f.Blacklist, raw)
+		switch args[1] {
+		case "add":
+			if idx >= 0 {
+				return bad("already blacklisted")
+			}
+			f.Blacklist = append(f.Blacklist, raw)
+		case "remove":
+			if idx < 0 {
+				return bad("entry not found")
+			}
+			f.Blacklist = slices.Delete(f.Blacklist, idx, idx+1)
+		default:
+			return bad("expected add or remove")
+		}
 	}
-	return bad("unknown command")
+	cfg.UpdatedAt = state.FormatTime(c.now())
+	if err := config.Save(c.configPath(), cfg); err != nil {
+		return renderCommandError(c.stderr, err, "")
+	}
+	fmt.Fprintln(c.stdout, "Saved profile:", c.profile)
+	return 0
 }

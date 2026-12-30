@@ -20,8 +20,10 @@ modules["wgshift"] = Path(".")
 Path("dist").mkdir(exist_ok=True)
 with Path("dist/THIRD-PARTY.txt").open("w", encoding="utf8", newline="\n") as out:
     for name, root in sorted(modules.items()):
-        license_file = next((root / f for f in ("LICENSE", "LICENSE.txt", "LICENSE.md", "COPYING")
-                             if (root / f).is_file()), None)
+        # Go modules may use lowercase names even on case-sensitive filesystems.
+        files = {p.name.casefold(): p for p in sorted(root.iterdir()) if p.is_file()}
+        license_file = next((files[f] for f in ("license", "license.txt", "license.md", "copying")
+                             if f in files), None)
         if not license_file:
             raise SystemExit(f"No license found for {name}")
         print(name, "=" * len(name), license_file.read_text(encoding="utf8"), "", sep="\n", file=out)

@@ -12,7 +12,7 @@ import (
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history, pool, settings, doctor\n"
+const featureHelp = "wgshift commands: history, pool, settings, doctor, backup, restore\n"
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -27,6 +27,17 @@ func extended(args []string, c commandContext) int {
 		return writeCLIError(c.stderr, config.CodeInvalidConfig, s, "see wgshift "+cmd+" --help")
 	}
 	fail := func(err error) int { return renderReadError(c.stderr, err, cmd) }
+	switch cmd {
+	case "restore":
+		if len(args) != 3 || args[1] != "--as" || !config.ValidProfileName(args[2]) || args[2] == config.DefaultProfile {
+			return bad("expected file --as newname")
+		}
+		if err := config.Restore(c.baseDir, args[0], args[2]); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(c.stdout, "Restored profile:", args[2])
+		return 0
+	}
 	if code := requireProfile(c); code != 0 {
 		return code
 	}
@@ -41,7 +52,7 @@ func extended(args []string, c commandContext) int {
 	if err != nil {
 		return fail(err)
 	}
-	mutate := cmd == "settings" && len(args) > 0 || cmd == "pool" && len(args) > 2
+	mutate := cmd == "settings" && len(args) > 0 || cmd == "backup" || cmd == "pool" && len(args) > 2
 	if mutate {
 		lock := state.NewLock(state.LockPath(c.dataDir))
 		if err := lock.Acquire(); err != nil {
@@ -57,6 +68,15 @@ func extended(args []string, c commandContext) int {
 	}
 	f := &cfg.Features
 	switch cmd {
+	case "backup":
+		if len(args) != 1 {
+			return bad("expected a new backup file")
+		}
+		if err := config.Backup(args[0], cfg, ps); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(c.stdout, "Private backup created. Keep this file secure.")
+		return 0
 	case "history":
 		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 		n := flags.Int("limit", 20, "")

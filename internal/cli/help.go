@@ -46,6 +46,8 @@ Commands:
   settings [flags]             Show or edit automation and DNS settings
   pool status|blacklist        Inspect usage or exclude IPv6 subnets
   history [--limit N]          List recent allocations, newest first
+  backup <file>                Save private config and pool state
+  restore <file> --as <name>   Restore into a new named profile
   config set|show|use|profiles|route|block|map
                                Manage profiles, routes and DNS rules
                                (API-01..API-05, API-11..API-13, API-16, API-17)

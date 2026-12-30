@@ -103,6 +103,16 @@ func extended(args []string, c commandContext) int {
 		flags.StringVar(&f.Schedule, "schedule", f.Schedule, "")
 		flags.StringVar(&f.DoH, "doh", f.DoH, "")
 		flags.BoolVar(&f.Cache, "cache", f.Cache, "")
+		for name, dest := range map[string]*[]string{"domains": &f.Domains} {
+			flags.Func(name, "", func(s string) error {
+				if s == "" {
+					*dest = nil
+				} else {
+					*dest = strings.Split(s, ",")
+				}
+				return nil
+			})
+		}
 		if err := parseFlags(flags, args); err != nil {
 			return bad(err.Error())
 		}

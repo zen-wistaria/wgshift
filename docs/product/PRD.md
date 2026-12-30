@@ -311,14 +311,21 @@ Sistem harus mendukung beberapa profil lokal dengan nama default `default`; prof
 - AC3 Tag v* menghasilkan tiga binary portable, installer Inno Setup Windows, DEB dan RPM Linux untuk dua arsitektur, pemberitahuan lisensi dan SHA256SUMS. Installer menambah PATH dan menjaga profil pada upgrade. Uninstall mempertahankan data secara default. Hentikan sesi sebelum upgrade atau uninstall. Jangan ubah aplikasi WireGuard lain.
 - AC4 Uji build bersih, tunnel lokal tanpa endpoint eksternal, penolakan konfigurasi berbahaya, stop, pemulihan, format paket dan checksum.
 
-### v1.3.0 — T-122 sampai T-125
+### v1.3.0 — T-122 sampai T-126
 Ketentuan ini menggantikan ketentuan sebelumnya jika menyangkut urutan indeks, aturan DNS, fitur otomatis dan ruang lingkup.
 - FR-021 (T-122) E-03 menyimpan jumlah terpakai, indeks acak berurutan sesuai waktu alokasi dan riwayat waktu UTC, alamat serta alasan. Indeks lama 0 sampai next_index lama dikurangi satu tetap terpakai tanpa enumerasi. Semua pemicu memilih seragam dari subnet tersisa, tidak mengulang sampai reset atau recycle eksplisit ketika habis. Recycle tidak memilih alamat aktif dan mendukung jeda opsional sejak alokasi terakhir. Blacklist IP atau subnet melarang alokasi subnet yang dicakup. Stop/start melanjutkan alamat aktif. Kegagalan rotasi mempertahankan state. Riwayat dibatasi 1000 entri.
 - FR-022 (T-123) E-01 menambah opsi profil untuk jadwal UTC harian, pemantauan berkala, verifikasi egress IPv6 via HTTPS, reconnect dan rotasi setelah gagal berulang, dengan batas percobaan. Doctor melaporkan kondisi lokal dan opsional uji DNS dan IP publik. Fitur tambahan nonaktif secara default.
-- FR-023 (T-124) Wildcard *.domain hanya memblokir A subdomain, dengan apex tetap mengikuti aturan biasa. Proxy mendukung cache TTL terbatas dan DoH HTTPS tanpa fallback plaintext. Route domain IPv6 menggunakan AAAA dan kepemilikan sesi. Kill switch membatasi tujuan IPv6 pilihan ke tunnel selama sesi. Tidak ada fitur blok DNS IPv6.
+- FR-023 (T-124) Wildcard *.domain hanya memblokir A subdomain, dengan apex tetap mengikuti aturan biasa. Proxy mendukung cache TTL terbatas dan DoH HTTPS tanpa fallback plaintext. Route domain IPv6 menggunakan AAAA dan kepemilikan sesi sesuai FR-025. Kill switch membatasi tujuan IPv6 pilihan ke tunnel selama sesi. Tidak ada fitur blok DNS IPv6.
 - FR-024 (T-125) Autostart profil melalui layanan sistem, tray native Windows, pemeriksaan dan pemasangan pembaruan portable terverifikasi, backup privat dan restore ke profil baru tanpa menimpa state. Seluruhnya memakai executable yang sama. Tidak ada pengaktifan otomatis saat upgrade.
 
 E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds, reconnect, rotate_failure, probe, cache, doh, domains dan protect. E-03 draws menyimpan indeks pilihan acak. Panjang bagian sekuensial lama adalah next_index dikurangi banyaknya draws. E-03 history menampung 1000 hasil terakhir. E-04 guard_id dan protected dicatat sebelum aturan OS. Pemicu tambahan schedule dan failure memakai mekanisme rotasi yang sama. Perintah dan batas operasional di README bagian Panduan v1.3.0.
+
+### FR-025 — Pembaruan rute domain dinamis (T-126)
+
+- AC1 `settings --domains abc.com,*.abc.com` menyimpan nama persis dan pola satu wildcard paling kiri per profil. Pola mencakup subdomain bertingkat, tidak mencakup nama induk. Daftar kosong menonaktifkan fitur.
+- AC2 Daftar aktif mengaktifkan proxy DNS dan kebijakan resolver sesi. Nama persis diambil saat start dari upstream profil atau pemetaan IPv6 lokal. Kegagalan awal nama persis membatalkan start. Wildcard mempelajari nama konkret dari kueri AAAA yang cocok, tanpa kueri literal ke wildcard. Jawaban positif menunggu pemasangan rute /128 sebelum dikirim. Pemetaan lokal menetap selama sesi.
+- AC3 Perbarui nama aktif saat TTL DNS berakhir melalui upstream proxy yang sama, tanpa memakai cache sistem atau restart. TTL rantai CNAME membatasi TTL AAAA. TTL nol dijadwalkan ulang setelah minimal satu detik. Jawaban negatif menghapus rute yang kedaluwarsa. Gangguan sementara dicoba ulang secara terbatas frekuensinya.
+- AC4 Tambahkan rute baru sebelum membuang yang lama. Pertahankan rute yang masih dipakai nama lain, rute statis, rute milik pihak lain dan alamat rotasi. Patuhi batas gabungan 64 rute, catat kepemilikan sebelum operasi OS, pulihkan kegagalan parsial, dan batalkan pembaruan saat stop, reconnect, atau rollback. Simpan hanya rute milik sesi di E-04, tanpa menyimpan riwayat nama DNS.
 
 ## 8. Peran & Izin
 
@@ -674,6 +681,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-021 | Must | 1.3 | S-02, S-04 | E-03 | rotate, pool, history | TestRandomRestart_FR021, TestLargePool_FR021 |
 | FR-022 | Must | 1.3 | S-04 | E-01, E-04 | doctor, settings | TestMonitor_FR022, TestReconnect_FR022 |
 | FR-023 | Must | 1.3 | S-01, S-02 | E-01, E-04 | settings, config block | TestWildcard_FR023, TestDoHCache_FR023, TestIntegrationGuard_FR023 |
+| FR-025 | Must | 1.3 | S-01, S-04 | E-01, E-04 | settings, status | TestDomainTTL_FR025, TestRouteAnswers_FR025 |
 | FR-024 | Must | 1.3 | S-01 | E-01, E-03 | autostart, tray, backup, restore, update | TestDigest_FR024, TestRoadmap_FR021_FR024 |
 | FR-020 | Must | 1 | S-04 | E-04 | API-08 | TestInterfaceStatus_FR020, TestPeerStatus_FR020, TestMaintenance_FR020, TestEmbeddedDriver_FR020, TestIntegrationLocalPeers_FR020 |
 
@@ -712,6 +720,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.9 | Tambah FR-012 block hosts IPv4: `blocked_hosts` di Config, `owned_hosts` di RunSession, `config block add/remove/list`, entri `0.0.0.0 <host> # wgshift-block` di file hosts OS selama sesi aktif aktif dan dilepas otomatis saat stop/rollback/rekonsiliasi/reset; kode error `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `host_block_failed`; Q-7 dijawab | Agen |
 | 2026-12-29 | 0.11 | Tambah FR-013 rotasi otomatis berbasis token OpenCode: provider `opencode stats --days 1 --json` tiap 30 detik (timeout 5 detik), hitungan exact seluruh counter token, config `auto_rotate_tokens`/`token_threshold_millions`, flag `--auto-rotate-tokens`/`--token-threshold <N>m`, rotasi `reason=token` tiap kelipatan ambang, baseline saat start/perubahan hari, WARN `token_stats_failed`; baris `token rotate`/`token threshold` di `config show` dan `status` | Agen |
 | 2026-12-29 | 0.12 | Tambah FR-014 elevasi UAC otomatis Windows (`ShellExecuteExW` verb `runas` untuk `config`/`run`/`rotate`/`status`/`reset` non-admin, `help`/`version` tanpa UAC) dan prompt interaktif `wgshift>` untuk double-click `wgshift.exe` di TTY tanpa argumen; jendela perintah elevated satu-kali menahan output sampai Enter | Agen |
+| 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |
 | 2026-12-31 | 1.3.0 | Rotasi acak, pemantauan, DNS, distribusi dan otomasi | Agen |
 | 2026-12-30 | 0.25 | FR-020 tunnel mandiri, status peer, installer dan paket rilis | Agen |
 | 2026-12-30 | 0.24 | Proxy DNS lokal menggantikan block hosts. Pemetaan A dan AAAA per profil melalui config map. | Agen |

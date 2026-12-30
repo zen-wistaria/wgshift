@@ -17,7 +17,7 @@ const featureHelp = `wgshift 1.3 commands
            [--health seconds]
            [--reconnect] [--rotate-failure] [--probe https://host/path]
            [--cache] [--doh https://IP/dns-query]
-           [--domains host,host] [--protect IPv6/CIDR,...]
+           [--domains example.com,*.example.com] [--protect IPv6/CIDR,...]
   pool status | pool blacklist list
   pool blacklist add|remove --ip IPv6[/prefix]
   history [--limit N] | doctor [--host name] [--public]
@@ -26,6 +26,7 @@ const featureHelp = `wgshift 1.3 commands
 
 Settings apply on next start. Schedule is UTC. Set booleans to =false
 or text to = to disable. Recycle only starts after the pool is exhausted.
+Domain routes follow AAAA TTLs. A wildcard covers subdomains only.
 Backups include private keys. Store them in a trusted private directory.
 `
 

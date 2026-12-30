@@ -64,7 +64,7 @@ func NeedsDNS(cfg config.Config) bool {
 
 func (tunnelManager) ApplyDNS(ctx context.Context, id string, cfg config.Config) error {
 	servers, search := wireGuardDNS(cfg.WireGuardConfig)
-	names := slices.Clone(cfg.BlockedHosts)
+	names := append(slices.Clone(cfg.BlockedHosts), cfg.Features.Domains...)
 	for _, m := range cfg.HostMaps {
 		names = append(names, m.Host)
 	}

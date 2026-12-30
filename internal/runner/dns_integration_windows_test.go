@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"wgshift/internal/config"
+	"wgshift/internal/dnsproxy"
 
 	"golang.org/x/sys/windows"
 )
@@ -24,7 +25,10 @@ func TestIntegrationDNSWindows_FR019(t *testing.T) {
 	}
 	id := "wgshift-" + rand.Text()
 	host := strings.ToLower(id) + ".example"
+	wildcard := "route." + host
+	child := "test.api." + wildcard
 	cfg := config.Config{WireGuardConfig: "[Interface]\nDNS = 192.0.2.53\n", BlockedHosts: []string{host}, HostMaps: []config.HostMap{{Host: host, IP: "2001:db8::123"}, {Host: "v4." + host, IP: "192.0.2.1"}}}
+	cfg.Features.Domains = []string{"*." + wildcard}
 	r := New()
 	var listener io.Closer
 	var err error
@@ -41,10 +45,27 @@ func TestIntegrationDNSWindows_FR019(t *testing.T) {
 			t.Errorf("rule remained %s: %v", id, err)
 		}
 	}()
-	listener, err = r.StartDNS(cfg)
+	// FR-025: give the proxy a private AAAA fixture without adding an
+	// exact NRPT rule. Only the wildcard in the routing policy can match.
+	proxyCfg := cfg
+	proxyCfg.HostMaps = append(proxyCfg.HostMaps, config.HostMap{Host: child, IP: "2001:db8::456"})
+	listener, err = r.StartDNS(proxyCfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	requests := listener.(*dnsproxy.Server).RouteRequests()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for {
+			select {
+			case req := <-requests:
+				req.Ready <- req.Answer.Name == child && req.Answer.Local
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 	if err = r.ApplyDNS(t.Context(), id, cfg); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
@@ -53,6 +74,7 @@ func TestIntegrationDNSWindows_FR019(t *testing.T) {
 		name, want string
 	}{
 		{windows.DNS_TYPE_AAAA, host, "2001:db8::123"},
+		{windows.DNS_TYPE_AAAA, child, "2001:db8::456"},
 		{windows.DNS_TYPE_A, "v4." + host, "192.0.2.1"},
 		{windows.DNS_TYPE_A, host, ""},
 	} {

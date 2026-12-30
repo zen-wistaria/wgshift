@@ -81,6 +81,8 @@ func (r IPRunner) DeleteRoute(ctx context.Context, route Route) error {
 	return mapDeleteError(ctx, err, func() (bool, error) { return routeExists(route) })
 }
 
+func (IPRunner) RouteExists(route Route) (bool, error) { return routeExists(route) }
+
 func routeExists(route Route) (bool, error) {
 	ok, err := interfaceExists(route.Dev)
 	if err != nil || !ok {

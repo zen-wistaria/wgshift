@@ -109,6 +109,8 @@ func (f *Fake) DeleteAddress(ctx context.Context, iface string, addr netip.Prefi
 	return f.record(Call{Op: OpDeleteAddress, Iface: iface, Addr: addr}, &f.DeleteAddressErr)
 }
 
+func (*Fake) RouteExists(Route) (bool, error) { return false, nil }
+
 func (f *Fake) AddRoute(ctx context.Context, route Route) error {
 	return f.record(Call{Op: OpAddRoute, Route: route}, &f.AddRouteErr)
 }

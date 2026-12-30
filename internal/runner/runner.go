@@ -67,6 +67,7 @@ type Runner interface {
 	TunnelDown(ctx context.Context, dir, name string) error
 	AddAddress(ctx context.Context, iface string, addr netip.Prefix) error
 	DeleteAddress(ctx context.Context, iface string, addr netip.Prefix) error
+	RouteExists(route Route) (bool, error)
 	AddRoute(ctx context.Context, route Route) error
 	DeleteRoute(ctx context.Context, route Route) error
 	InterfaceExists(name string) (bool, error)

@@ -88,7 +88,7 @@ dan jalankan start kembali. Nonaktifkan dengan
 ```text
 wgshift config block add --host "*.example.com"
 wgshift settings --cache --doh https://1.1.1.1/dns-query
-wgshift settings --domains app.example.com,api.example.com
+wgshift settings --domains "abc.com,*.abc.com"
 wgshift settings --protect 2001:db8:5::/48
 ```
 
@@ -100,10 +100,20 @@ proxy untuk semua nama. URL DoH memakai IP literal dengan sertifikat TLS
 yang valid agar tidak terjadi loop. Jika DoH gagal, proxy mengembalikan
 SERVFAIL. Gunakan `--doh= --cache=false` untuk menonaktifkannya.
 
-`--domains` mengambil snapshot AAAA saat start, memakai pemetaan lokal
-lebih dahulu, lalu resolver sistem sebelum pengalihan DNS. Perubahan IP
-memerlukan start ulang. Rute /128 juga berlaku untuk situs lain yang
-berbagi IP. `--protect` memasang kill switch khusus prefix IPv6 pilihan
+Atur `--domains` saat profil berhenti, lalu jalankan `wgshift start`. Daftar
+baru mengganti seluruh daftar sebelumnya. Nama persis seperti `abc.com`
+harus punya AAAA saat start. Pola `*.abc.com` mencakup `api.abc.com` dan
+`img.api.abc.com`. Tambahkan `abc.com` secara terpisah untuk domain induk.
+
+Proxy lokal mempelajari subdomain saat menerima kueri AAAA. Aplikasi yang
+memakai DNS sendiri, termasuk DoH peramban, bisa melewati proxy. Rute /128
+dipasang sebelum jawaban dikirim. wgshift memeriksa ulang nama yang aktif
+sesuai TTL AAAA dan CNAME melalui DNS profil atau DoH tanpa restart.
+Pemetaan IPv6 lokal berlaku sepanjang sesi. Periksa rute lewat `wgshift status`.
+Situs lain yang berbagi IP ikut memakai rute yang sama. Aturan ini tidak
+mengubah lalu lintas IPv4.
+
+`--protect` memasang kill switch khusus prefix IPv6 pilihan
 selama sesi. Pastikan peer mengizinkan tujuan di AllowedIPs. Hindari
 melindungi alamat endpoint WireGuard. Batas gabungan rute sesi adalah 64.
 Gunakan `--domains= --protect=` untuk menghapus pengaturan.

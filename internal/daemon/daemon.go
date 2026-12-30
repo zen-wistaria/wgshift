@@ -58,6 +58,7 @@ type Daemon struct {
 	pool           pool.Pool
 	runner         runner.Runner
 	dnsProxy       io.Closer
+	domains        *domainRoutes
 	dataDir        string
 	statePath      string
 	sessionPath    string
@@ -339,11 +340,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 		return d.abortStartup(ctx, err, false)
 	}
 
-	routes, err := d.sessionRoutes(ctx)
-	if err != nil {
-		return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
-	}
-	for _, rc := range routes {
+	for _, rc := range d.staticRoutes() {
 		owned := ownedRouteFromConfig(d.cfg.Interface, rc)
 		if err := d.session.AddOwnedRoute(owned); err != nil {
 			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
@@ -392,6 +389,9 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 		return d.abortStartup(ctx, primary, false)
 	}
 
+	if err := d.startDomains(ctx); err != nil {
+		return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, true)
+	}
 	// FR-012/019: only redirect DNS once upstream routes are ready.
 	if runner.NeedsDNS(d.cfg) {
 		d.session.OwnedDNS = "wgshift-" + rand.Text()
@@ -434,6 +434,9 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	default:
 	}
 	d.readyAt = d.now()
+	if d.domains != nil {
+		go d.runDomains(d.domains)
+	}
 	d.event(LevelInfo, EventSessionReady,
 		Field{"active_address", addrStr},
 		Field{"prefix_len", strconv.Itoa(alloc.Address.Bits())},
@@ -451,6 +454,10 @@ func persistedError(action string, err error) error {
 
 // FR-012: remove the recorded OS rule on stop, rollback and crash recovery.
 func (d *Daemon) stopDNS(ctx context.Context, sess *state.RunSession) int {
+	if d.domains != nil {
+		d.domains.cancel()
+		d.domains = nil
+	}
 	var err error
 	if sess.OwnedDNS != "" {
 		cleanup, cancel := context.WithTimeout(ctx, d.opTimeout)

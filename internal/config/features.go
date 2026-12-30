@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Features contains opt-in v1.3 profile settings (FR-021..024).
+// Features contains opt-in v1.3 profile settings (FR-021..025).
 type Features struct {
 	RecycleAfter  string   `json:"recycle_after,omitempty"`
 	Recycle       bool     `json:"recycle,omitempty"`
@@ -74,7 +74,7 @@ func (f Features) validate() error {
 		}
 	}
 	for _, name := range f.Domains {
-		if !validHost(name) {
+		if !validBlock(name) {
 			return errf(CodeInvalidHost, "invalid route domain")
 		}
 	}

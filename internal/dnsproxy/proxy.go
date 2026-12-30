@@ -19,12 +19,15 @@ import (
 const Loopback = config.DNSLoopback
 
 type Server struct {
+	rules    *rules
 	addr     string
 	udp, tcp *dns.Server
 	cancel   context.CancelFunc
 }
 
 type rules struct {
+	domains  map[string]bool
+	requests chan RouteRequest
 	cache    *answerCache
 	doh      string
 	client   *http.Client
@@ -53,6 +56,13 @@ func Start(cfg config.Config, servers []netip.Addr) (*Server, error) {
 func start(addr string, cfg config.Config, servers []string) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := rules{ctx: ctx, blocked: make(map[string]bool), answers: make(map[string][]netip.Addr), upstream: servers}
+	if len(cfg.Features.Domains) > 0 {
+		r.domains = make(map[string]bool)
+		r.requests = make(chan RouteRequest)
+		for _, pattern := range cfg.Features.Domains {
+			r.domains[pattern] = true
+		}
+	}
 	if cfg.Features.Cache {
 		r.cache = &answerCache{entries: make(map[dns.Question]cached)}
 	}
@@ -77,6 +87,7 @@ func start(addr string, cfg config.Config, servers []string) (*Server, error) {
 		return nil, err
 	}
 	s.cancel = cancel
+	s.rules = &r
 	return s, nil
 }
 
@@ -139,8 +150,12 @@ func (r rules) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 				msg.Answer = append(msg.Answer, &dns.AAAA{Hdr: hdr, AAAA: ip.AsSlice()})
 			}
 		}
-		if len(msg.Answer) == 0 {
+		local := len(msg.Answer) > 0
+		if !local {
 			msg = r.resolve(req, w.RemoteAddr().Network())
+		}
+		if q.Qtype == dns.TypeAAAA && r.requests != nil && matches(r.domains, name) && config.ValidDomain(name) && !r.route(name, msg, local) {
+			msg = new(dns.Msg).SetRcode(req, dns.RcodeServerFailure)
 		}
 	}
 	// A blocked A query deliberately returns NOERROR without answers, never

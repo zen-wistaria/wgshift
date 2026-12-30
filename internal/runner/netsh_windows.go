@@ -74,6 +74,8 @@ func (r NetshRunner) DeleteRoute(ctx context.Context, route Route) error {
 	return mapDeleteError(ctx, err, func() (bool, error) { return routeExists(route) })
 }
 
+func (NetshRunner) RouteExists(route Route) (bool, error) { return routeExists(route) }
+
 func routeExists(route Route) (bool, error) {
 	luid, err := interfaceLUID(route.Dev)
 	if err != nil || luid == 0 {

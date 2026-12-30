@@ -75,7 +75,7 @@ Config route commands:
 Config block commands:
   config block add --host <domain[,...]>
                                Filter IPv4 answers in the local DNS proxy.
-                               Exact names only, e.g. fb.com,abc.com.
+                               Exact names or *.suffix, e.g. fb.com,*.fb.com.
   config block remove --host <domain>
                                Remove a hostname from the blocked list.
   config block list            List blocked hosts.
@@ -274,7 +274,7 @@ Usage:
   wgshift config block add --host <domain[,...]>
 
 Add one or more hostnames to the blocked list. The local DNS proxy filters
-only IPv4 answers for exact names during active sessions. A bad or
+only IPv4 answers for exact names or *.suffix during active sessions. A bad or
 duplicate entry rejects the whole list without changing config.
 
 Options:

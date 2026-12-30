@@ -367,7 +367,7 @@ func AddBlockedHosts(configPath string, hosts []string, now time.Time) (Config, 
 		return Config{}, errf(CodeInvalidHost, "no hosts provided")
 	}
 	for _, host := range hosts {
-		if !validHost(host) {
+		if !validBlock(host) {
 			return Config{}, errf(CodeInvalidHost, "invalid host: %q", host)
 		}
 	}

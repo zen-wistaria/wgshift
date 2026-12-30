@@ -118,7 +118,7 @@ func (r rules) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	name := strings.ToLower(strings.TrimSuffix(q.Name, "."))
 	msg := new(dns.Msg).SetReply(req)
 	msg.RecursionAvailable = true
-	if q.Qtype != dns.TypeA || !r.blocked[name] {
+	if q.Qtype != dns.TypeA || !r.blocks(name) {
 		for _, ip := range r.answers[name] {
 			hdr := dns.RR_Header{Name: q.Name, Rrtype: q.Qtype, Class: dns.ClassINET, Ttl: 0}
 			switch {

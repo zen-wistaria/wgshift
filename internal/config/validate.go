@@ -66,7 +66,7 @@ func (c Config) Validate() error {
 	}
 	seenHosts := make(map[string]struct{}, len(c.BlockedHosts))
 	for i, host := range c.BlockedHosts {
-		if !validHost(host) {
+		if !validBlock(host) {
 			return errf(CodeInvalidHost, "blocked_hosts[%d]: invalid host: %q", i, host)
 		}
 		if _, dup := seenHosts[host]; dup {

@@ -99,7 +99,16 @@ atau diperbarui sekaligus dijadikan default terpilih. Semua perintah berikutnya
 tanpa `--profile` (`config set/show/route/block`, `start`, `stop`, `rotate`,
 `status`, `reset`) memakai profil default terpilih, sehingga perubahan config
 tidak menimpa profil lain. Ganti default dengan `config use <name>`, dan
-tampilkan default aktif dengan `config use` (`Default profile: <name>`).
+tampilkan default aktif dengan `config use` (`Default profile: <name>`). Lihat
+semua profil yang sudah dibuat beserta penanda default dengan:
+
+```bash
+wgshift config profiles
+```
+
+Outputnya tabel `PROFILE`/`DEFAULT` (mis. `work  yes`, `default  no`), terurut
+abjad; profil dianggap ada bila `config.json`-nya ada. Perintah ini juga
+berfungsi di direktori data kosong (hanya header tabel) dan tidak menulis file.
 `--profile` hanya diterima oleh `config set`; `start --profile ...` ditolak agar
 profil yang dikonfigurasi dan dijalankan selalu sama. Output config, `start`,
 dan `status` menampilkan profil aktif (`Profile: <name>` / baris `profile`).

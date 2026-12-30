@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -93,4 +94,46 @@ func SaveSelectedProfile(dataDir, name string) error {
 		return errf(CodeInvalidConfig, "invalid profile name %q", name)
 	}
 	return writeJSONAtomic(ProfilePath(dataDir), ProfileSelection{Version: ProfileVersion, Name: name})
+}
+
+// ListProfiles returns existing profile names sorted, plus the selected
+// default profile (empty when none is selected). A profile exists when its
+// config.json exists; legacy root config counts as the default profile.
+func ListProfiles(dataDir string) ([]string, string, error) {
+	selected, ok, err := LoadSelectedProfile(dataDir)
+	if err != nil {
+		return nil, "", err
+	}
+	if !ok {
+		if _, err := os.Stat(ConfigPath(dataDir)); err == nil {
+			selected = DefaultProfile
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return nil, "", fmt.Errorf("read default profile config: %w", err)
+		}
+	}
+	names := make([]string, 0)
+	if _, err := os.Stat(ConfigPath(dataDir)); err == nil {
+		names = append(names, DefaultProfile)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, "", fmt.Errorf("read default profile config: %w", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dataDir, "profiles"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, "", fmt.Errorf("list profiles: %w", err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || !ValidProfileName(name) {
+			continue
+		}
+		if _, err := os.Stat(ConfigPath(ProfileDataDir(dataDir, name))); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return nil, "", fmt.Errorf("read profile %s config: %w", name, err)
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, selected, nil
 }

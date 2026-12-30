@@ -51,6 +51,35 @@ func TestSelectedProfileRoundTrip_FR017(t *testing.T) {
 	}
 }
 
+func TestListProfiles_FR017(t *testing.T) {
+	dir := t.TempDir()
+	names, selected, err := ListProfiles(dir)
+	if err != nil || len(names) != 0 || selected != "" {
+		t.Fatalf("empty dir = %v %q %v", names, selected, err)
+	}
+	if err := SaveSelectedProfile(dir, "work"); err != nil {
+		t.Fatalf("SaveSelectedProfile: %v", err)
+	}
+	for _, name := range []string{DefaultProfile, "work", "alpha"} {
+		if err := os.MkdirAll(ProfileDataDir(dir, name), 0o700); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(ProfileDataDir(dir, name), "config.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatalf("WriteFile: %v", err)
+		}
+	}
+	if err := os.MkdirAll(ProfileDataDir(dir, "empty"), 0o700); err != nil {
+		t.Fatalf("MkdirAll empty: %v", err)
+	}
+	names, selected, err = ListProfiles(dir)
+	if err != nil {
+		t.Fatalf("ListProfiles: %v", err)
+	}
+	if got := strings.Join(names, ","); got != "alpha,default,work" || selected != "work" {
+		t.Errorf("ListProfiles = %q selected %q, want alpha,default,work / work", got, selected)
+	}
+}
+
 func TestLoadSelectedProfile_Invalid(t *testing.T) {
 	cases := []string{
 		"{",

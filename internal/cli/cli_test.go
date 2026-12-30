@@ -157,6 +157,7 @@ func TestSubcommandHelp(t *testing.T) {
 		{"config set -h", []string{"config", "set", "-h"}, []string{"wgshift config set", "--profile <name>", "--auto-rotate-tokens[=bool]"}},
 		{"config set --help", []string{"config", "set", "--help"}, []string{"wgshift config set", "--token-threshold <N>m"}},
 		{"config show help", []string{"config", "show", "help"}, []string{"wgshift config show", "Show the saved profile."}},
+		{"config profiles help", []string{"config", "profiles", "help"}, []string{"wgshift config profiles", "DEFAULT=yes"}},
 		{"config route help", []string{"config", "route", "help"}, []string{"wgshift config route", "add --dst", "remove --dst", "list"}},
 		{"config route -h", []string{"config", "route", "-h"}, []string{"wgshift config route", "Subcommands:"}},
 		{"config route add -h", []string{"config", "route", "add", "-h"}, []string{"wgshift config route add", "--dst <ipv6/prefix>", "--via <ipv6>", "--metric <1..9999>", "Optional next-hop IPv6 gateway address", "omit it to route directly via the WireGuard interface", "config route add --dst 2001:db8::/48"}},

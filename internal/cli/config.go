@@ -80,6 +80,15 @@ func runConfig(args []string, ctx commandContext) int {
 			return permissionDenied(ctx.stderr)
 		}
 		return runConfigUse(args[1:], ctx)
+	case "profiles":
+		if wantsHelp(args[1:]) {
+			fmt.Fprint(ctx.stdout, configProfilesHelpText)
+			return 0
+		}
+		if !ctx.opts.isAdmin() {
+			return permissionDenied(ctx.stderr)
+		}
+		return runConfigProfiles(args[1:], ctx)
 	case "route":
 		return runConfigRoute(args[1:], ctx)
 	case "block":
@@ -360,6 +369,31 @@ func runConfigUse(args []string, ctx commandContext) int {
 		return renderCommandError(ctx.stderr, err, "")
 	}
 	if _, err := fmt.Fprintf(ctx.stdout, "Default profile: %s\n", name); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runConfigProfiles(args []string, ctx commandContext) int {
+	fs := flag.NewFlagSet("config profiles", flag.ContinueOnError)
+	if err := parseFlags(fs, args); err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
+			`command "config profiles" accepts no arguments`)
+	}
+	names, selected, err := config.ListProfiles(ctx.baseDir)
+	if err != nil {
+		return renderCommandError(ctx.stderr, err, "")
+	}
+	columns := []TableColumn{{Header: "PROFILE"}, {Header: "DEFAULT"}}
+	rows := make([][]string, 0, len(names))
+	for _, name := range names {
+		mark := "no"
+		if name == selected {
+			mark = "yes"
+		}
+		rows = append(rows, []string{name, mark})
+	}
+	if err := WriteTable(ctx.stdout, columns, rows, 0); err != nil {
 		return 1
 	}
 	return 0

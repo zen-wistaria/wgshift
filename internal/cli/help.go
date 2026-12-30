@@ -41,9 +41,9 @@ Profiles:
   selected default profile. Named profiles live under <data-dir>/profiles/<name>.
 
 Commands:
-  config set|show|use|route|block
+  config set|show|use|profiles|route|block
                                Manage profiles, routes, and blocked hosts
-                               (API-01..API-05, API-11..API-13)
+                               (API-01..API-05, API-11..API-13, API-16, API-17)
   start                        Start a background session (API-06)
   stop                         Stop the background session (API-14)
   rotate                       Request a manual rotation from the active session (API-07)
@@ -53,7 +53,7 @@ Commands:
   about                        Show version, author, and license
   help                         Show this help
 
-Run "wgshift config set|show|route|block help" for subcommand help.
+Run "wgshift config set|show|use|profiles|route|block help" for subcommand help.
 
 ` + configSetOptionsBlock + `
 Config route commands:
@@ -94,6 +94,7 @@ Subcommands:
   set [flags]     Create or update a profile and select it as default.
   show            Show the saved profile.
   use [name]      Select the default profile (or show it when omitted).
+  profiles        List existing profiles and mark the default.
   route           Manage persistent routes (add, remove, list).
   block           Manage blocked hosts (add, remove, list).
 
@@ -112,6 +113,16 @@ that profile. With no name, show the current default profile.
 Examples:
   wgshift config use work
   wgshift config use
+`
+
+const configProfilesHelpText = `wgshift config profiles
+
+Usage:
+  wgshift config profiles
+
+List existing profiles and mark the selected default profile with DEFAULT=yes.
+The default profile uses the data directory root; named profiles live under
+<data-dir>/profiles/<name>.
 `
 
 const configSetHelpText = `wgshift config set

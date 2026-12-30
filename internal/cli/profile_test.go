@@ -184,6 +184,35 @@ func TestProfile_RequiredBeforeConfig_FR017(t *testing.T) {
 	}
 }
 
+func TestProfile_ListProfiles_FR017(t *testing.T) {
+	dir := t.TempDir()
+	res := runCLI(t, []string{"config", "profiles", "--data-dir", dir}, true, cliTime)
+	if res.code != 0 || res.stdout != "PROFILE  DEFAULT\n" {
+		t.Fatalf("empty list: code=%d stdout=%q stderr=%q", res.code, res.stdout, res.stderr)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("empty list touched data dir: %v %v", entries, err)
+	}
+
+	for _, args := range [][]string{
+		profileSetArgs(dir, "work", "2001:db8:ef00::/60", "wg1"),
+		profileSetArgs(dir, "default", "2001:db8:abcd:1200::/60", "wg0"),
+		profileSetArgs(dir, "alpha", "2001:db8:aa00::/60", "wg2"),
+	} {
+		if res := runCLI(t, args, true, cliTime); res.code != 0 {
+			t.Fatalf("%v: code=%d stderr=%q", args, res.code, res.stderr)
+		}
+	}
+	if res := runCLI(t, []string{"config", "use", "work", "--data-dir", dir}, true, cliTime); res.code != 0 {
+		t.Fatalf("use work: code=%d stderr=%q", res.code, res.stderr)
+	}
+	res = runCLI(t, []string{"config", "profiles", "--data-dir", dir}, true, cliTime)
+	want := "PROFILE  DEFAULT\nalpha    no\ndefault  no\nwork     yes\n"
+	if res.code != 0 || res.stdout != want {
+		t.Errorf("profiles: code=%d stdout=%q want %q stderr=%q", res.code, res.stdout, want, res.stderr)
+	}
+}
+
 func TestProfile_FlagOnlyForConfigSet_FR017(t *testing.T) {
 	dir := t.TempDir()
 	saveConfig(t, dir, baseConfig())
@@ -210,6 +239,7 @@ func TestProfile_FlagOnlyForConfigSet_FR017(t *testing.T) {
 		{"reset", "--yes", "--profile", "work", "--data-dir", dir},
 		{"config", "show", "--profile", "work", "--data-dir", dir},
 		{"config", "use", "--profile", "work", "--data-dir", dir},
+		{"config", "profiles", "--profile", "work", "--data-dir", dir},
 		{"config", "route", "list", "--profile", "work", "--data-dir", dir},
 		{"config", "block", "list", "--profile", "work", "--data-dir", dir},
 	} {

@@ -15,6 +15,8 @@ func TestCommandNeedsElevation_FR014(t *testing.T) {
 	}{
 		{[]string{"status"}, true},
 		{[]string{"config", "show"}, true},
+		{[]string{"config", "profiles"}, true},
+		{[]string{"config", "profiles", "help"}, false},
 		{[]string{"start"}, true},
 		{[]string{"stop"}, true},
 		{[]string{"rotate"}, true},

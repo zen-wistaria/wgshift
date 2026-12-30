@@ -38,7 +38,7 @@ func configNeedsElevation(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "set", "show", "use":
+	case "set", "show", "use", "profiles":
 		return !wantsHelp(args[1:])
 	case "route", "block":
 		if len(args) < 2 || wantsHelp(args[1:]) {

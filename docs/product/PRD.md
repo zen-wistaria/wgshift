@@ -2,6 +2,7 @@
 
 | Field | Nilai |
 |---|---|
+| 2026-12-31 | 1.3.0 | Rotasi acak, pemantauan, DNS, distribusi dan otomasi | Agen |
 | Versi | 0.25 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
@@ -16,7 +17,7 @@
 - **Untuk siapa:** Operator mesin Windows/Linux yang memiliki konfigurasi WireGuard dan menerima route IPv6 (contoh `/60`).
 - **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route/aturan DNS milik aplikasi tertinggal setelah penghentian normal (M-3).
-- **Lingkup Fase 1:** Profil persisten dengan profil bernama dan profil default tersimpan, route persisten dan block hosts IPv4 yang ditambahkan saat `start` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, rekonsiliasi sesi basi, serta elevasi UAC otomatis dan prompt interaktif Windows untuk double-click.
+- **Lingkup Fase 1:** Profil persisten dengan profil bernama dan profil default tersimpan, route persisten dan block hosts IPv4 yang ditambahkan saat `start` dan dilepas saat berhenti, pool subnet acak, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, rekonsiliasi sesi basi, serta elevasi UAC otomatis dan prompt interaktif Windows untuk double-click.
 
 ## 2. Masalah & Bukti
 
@@ -130,7 +131,7 @@ flowchart LR
 ```
 1. Rotasi berikutnya gagal dengan `error[pool_exhausted]` tanpa mengubah alamat aktif — FR-003, FR-008.
 2. Operator menghentikan `start`, lalu menjalankan `reset` — FR-005, FR-010.
-3. Setelah konfirmasi, tanda terpakai dan `active_address` dikosongkan; `start` berikutnya mulai dari indeks 0 — FR-010.
+3. Setelah konfirmasi, tanda terpakai dan `active_address` dikosongkan; `start` berikutnya memilih subnet secara acak — FR-010.
 
 ## 7. Kebutuhan Fungsional
 
@@ -158,12 +159,12 @@ Ketika operator menambah, melihat, atau menghapus route pada profil, sistem haru
 
 **FR-003 — Alokasi alamat IPv6 dan penandaan terpakai** · Must · Fase 0
 Ketika sistem membutuhkan alamat IPv6 baru, sistem harus memilih subnet pool berindeks terendah yang belum ditandai terpakai, membentuk alamat dengan host identifier penuh (seluruh bit setelah prefix length loopback) yang diturunkan deterministik dari prefix, `loopback_prefix_len`, dan indeks subnet sehingga tiap subnet memakai variasi alamat penuh yang tidak flat (`subnet::1`), lalu menandai subnet terpakai hanya setelah alamat berhasil terpasang di interface WireGuard (`E-01.interface`).
-- AC1 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/64`, ketika dua alokasi berturut-turut berhasil, maka alamatnya `2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64` lalu `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`, dan `next_index` menjadi 2.
+- AC1 Dua alokasi memilih subnet berbeda secara acak, next_index menjadi 2. Tidak ada flag --random.
 - AC2 Diberikan prefix `2001:db8:abcd:1200::/60` dan loopback `/62`, ketika dua alokasi berturut-turut berhasil, maka alamat terpasang `2001:db8:abcd:1200:f022:a886:2fec:741/62` lalu `2001:db8:abcd:1205:a312:15f8:1297:ca15/62` (subnet `2001:db8:abcd:1200::/62` dan `2001:db8:abcd:1204::/62`).
 - AC3 Diberikan `next_index` sama dengan ukuran pool (16 untuk `/60` ke `/64`), ketika alokasi diminta, maka sistem mengembalikan `error[pool_exhausted]` dan tidak mengubah alamat aktif maupun `next_index`.
 - AC4 Diberikan pemasangan alamat baru ke OS gagal, ketika alokasi dijalankan, maka `next_index` tidak bertambah dan alamat lama tetap aktif.
-- AC5 Diberikan `PoolState` lama berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64`, ketika `start` dijalankan, maka alamat lama itu tetap dipakai ulang tanpa `state_mismatch`, dan `rotate` berikutnya memakai alamat indeks 1 format baru `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`.
-- Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah kursor maju; karena tidak ada operasi lepas-satu-alamat, subnet terpakai selalu `0..next_index-1`. Host bits alamat diturunkan deterministik dengan SHA-256 dari `wgshift-address-v1|<prefix>|<loopback_prefix_len>|<index>` ke seluruh bit setelah loopback prefix; host bits semua nol dihindari dengan menyalakan bit terakhir, sehingga indeks yang sama selalu memberi alamat yang sama dan tidak pernah flat `subnet::1`. Untuk `loopback_prefix_len=128` tidak ada bit host sehingga alamat sama dengan subnet. Alamat lama dilepas sebelum alamat baru dipasang; bila pemasangan baru gagal, alamat lama dipasang kembali. Saat sesi dimulai dan `PoolState.active_address` sudah ada, alamat itu dipakai ulang tanpa menaikkan `next_index` (termasuk alamat lama `subnet::1`); hanya `rotate` (manual atau otomatis) yang mengalokasikan indeks berikutnya.
+- AC5 Diberikan `PoolState` lama berisi `next_index=1` dan `active_address=2001:db8:abcd:1200::1/64`, ketika `start` dijalankan, maka alamat lama itu tetap dipakai ulang tanpa `state_mismatch`. Rotasi memilih indeks acak yang belum dipakai.
+- Layar: S-02 · Entitas: E-01 Config, E-03 PoolState · Catatan: `next_index` adalah jumlah subnet terpakai. Alamat per indeks deterministik dan stop/start melanjutkan alamat aktif. FR-021 menggantikan ketentuan urutan lama.
 
 **FR-004 — Sesi aktif: penerapan route dan alamat** · Must · Fase 0
 Ketika operator menjalankan `wgshift start` sebagai administrator/root dengan konfigurasi valid, sistem harus mengambil lock sesi, menghapus route default yang sudah ada di interface WireGuard (`::/0`, dan `::/1` serta `8000::/1` yang dipakai WireGuard Windows untuk mengoverride default route fisik) agar hanya route terkonfigurasi yang memakai tunnel, menambahkan route terkonfigurasi, mengaktifkan alamat dari pool di interface WireGuard, menyimpan state secara atomik, lalu tetap berjalan sampai menerima sinyal penghentian.
@@ -171,7 +172,7 @@ Ketika operator menjalankan `wgshift start` sebagai administrator/root dengan ko
 - AC2 Diberikan route kedua gagal ditambahkan, ketika `start` dijalankan, maka route pertama yang sudah ditambahkan dihapus kembali, alamat di interface WireGuard tidak berubah, `next_index` tidak bertambah, dan proses keluar dengan exit code 1 serta `error[route_add_failed]`.
 - AC3 Diberikan sesi aktif lain masih aktif, ketika `start` dijalankan lagi, maka sistem menolak dengan `error[run_active]` sebelum mengubah route atau alamat.
 - AC4 Diberikan config belum ada, ketika `start` dijalankan, maka sistem keluar dengan `error[config_missing]` dan menampilkan contoh `config set`; tidak ada perubahan pada OS.
-- AC5 Diberikan `PoolState` berisi `next_index=1` dan `active_address=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64` setelah stop bersih, ketika `start` dijalankan lagi, maka alamat yang sama dipasang kembali di interface WireGuard, `next_index` tetap 1, dan `rotate` berikutnya memakai `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`.
+- AC5 Diberikan `PoolState` berisi `next_index=1` dan `active_address=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64` setelah stop bersih, ketika `start` dijalankan lagi, maka alamat yang sama dipasang kembali di interface WireGuard, `next_index` tetap 1. Rotasi memilih indeks acak yang belum dipakai.
 - AC6 Diberikan interface WireGuard sudah memiliki route default `::/0` atau split default WireGuard Windows (`::/1` dan `8000::/1`, mis. dari `AllowedIPs ::/0`) dan config hanya berisi route `2001:db8:ffff::/48`, ketika `start` dijalankan, maka route `::/0`, `::/1`, dan `8000::/1` di interface itu dihapus sebelum route config ditambahkan, `owned_routes` hanya berisi route config, dan route default tidak dipulihkan saat stop; bila config memuat `::/0`, route itu ditambahkan dan dicatat sebagai milik sesi sehingga semua trafik IPv6 memakai tunnel dan dilepas saat stop; bila salah satu penghapusan gagal, sesi berhenti dengan `error[route_remove_failed]` sebelum perubahan lain.
 - Layar: S-02 · Entitas: E-01 Config, E-02 RouteConfig, E-03 PoolState, E-04 RunSession · Catatan: setiap route yang akan ditambahkan dicatat lebih dulu di `RunSession` (write-ahead) agar dapat di-rollback atau direkonsiliasi. Route yang sudah ada sebelumnya menyebabkan penambahan gagal dan seluruh sesi di-rollback. Route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di `E-01.interface` hanya dihapus pada interface itu; route di interface lain tidak disentuh. Penghapusan route WireGuard tidak memblokir default route fisik (mis. Wi-Fi); pembatasan trafik ke luar route config di luar WireGuard dibahas di Q-6.
 
@@ -218,7 +219,7 @@ Sistem harus menyediakan perintah `wgshift status` yang menampilkan konfigurasi 
 - Layar: S-04 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession
 
 **FR-010 — Reset pool terpakai** · Must · Fase 1
-Ketika operator menjalankan `wgshift reset` dan sesi aktif tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route/aturan DNS milik sesi basi, lalu mengosongkan tanda terpakai dan `active_address` sehingga alokasi berikutnya mulai dari indeks 0.
+Ketika operator menjalankan `wgshift reset` dan sesi aktif tidak aktif, sistem harus meminta konfirmasi kecuali `--yes` diberikan, membersihkan sisa alamat/route/aturan DNS milik sesi basi, lalu mengosongkan tanda terpakai dan `active_address` sehingga alokasi berikutnya memilih subnet secara acak.
 - AC1 Diberikan sesi aktif masih aktif, ketika `reset --yes` dijalankan, maka sistem menolak dengan `error[run_active]`, exit code 1, dan pool tidak berubah.
 - AC2 Diberikan terminal interaktif dan 3 subnet terpakai, ketika `reset` dijalankan lalu operator menjawab `n`, maka pool tetap 3/16; jawaban `y`/`yes` melanjutkan; ketika dijalankan lagi tanpa `--yes` di mode non-interaktif, maka proses keluar dengan `error[confirmation_required]` dan exit code 2.
 - AC3 Diberikan 3 subnet terpakai dan sesi berhenti bersih, ketika `reset --yes` dijalankan, maka `next_index` menjadi 0 dan `active_address` menjadi null; `start` berikutnya memasang `2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64` dan `status` menampilkan `1/16`.
@@ -310,6 +311,15 @@ Sistem harus mendukung beberapa profil lokal dengan nama default `default`; prof
 - AC2 Pertahankan FR-018 dan FR-012/019 termasuk rollback. Tolak konflik dan konfigurasi yang tidak didukung. Jangan menghapus tunnel milik pihak lain. Di Linux route IPv6 default mengikuti daftar route profil. Pertahankan jalur keluar ke endpoint. Status sesi menampilkan kondisi interface, statistik peer dan handshake terakhir secara terpisah jika tersedia tanpa kunci.
 - AC3 Tag v* menghasilkan tiga binary portable, installer Inno Setup Windows, DEB dan RPM Linux untuk dua arsitektur, pemberitahuan lisensi dan SHA256SUMS. Installer menambah PATH dan menjaga profil pada upgrade. Uninstall mempertahankan data secara default. Hentikan sesi sebelum upgrade atau uninstall. Jangan ubah aplikasi WireGuard lain.
 - AC4 Uji build bersih, tunnel lokal tanpa endpoint eksternal, penolakan konfigurasi berbahaya, stop, pemulihan, format paket dan checksum.
+
+### v1.3.0 — T-122 sampai T-125
+Ketentuan ini menggantikan ketentuan sebelumnya jika menyangkut urutan indeks, aturan DNS, fitur otomatis dan ruang lingkup.
+- FR-021 (T-122) E-03 menyimpan jumlah terpakai, indeks acak berurutan sesuai waktu alokasi dan riwayat waktu UTC, alamat serta alasan. Indeks lama 0 sampai next_index lama dikurangi satu tetap terpakai tanpa enumerasi. Semua pemicu memilih seragam dari subnet tersisa, tidak mengulang sampai reset atau recycle eksplisit ketika habis. Recycle tidak memilih alamat aktif dan mendukung jeda opsional sejak alokasi terakhir. Blacklist IP atau subnet melarang alokasi subnet yang dicakup. Stop/start melanjutkan alamat aktif. Kegagalan rotasi mempertahankan state. Riwayat dibatasi 1000 entri.
+- FR-022 (T-123) E-01 menambah opsi profil untuk jadwal UTC harian, pemantauan berkala, verifikasi egress IPv6 via HTTPS, reconnect dan rotasi setelah gagal berulang, dengan batas percobaan. Doctor melaporkan kondisi lokal dan opsional uji DNS dan IP publik. Fitur tambahan nonaktif secara default.
+- FR-023 (T-124) Wildcard *.domain hanya memblokir A subdomain, dengan apex tetap mengikuti aturan biasa. Proxy mendukung cache TTL terbatas dan DoH HTTPS tanpa fallback plaintext. Route domain IPv6 menggunakan AAAA dan kepemilikan sesi. Kill switch membatasi tujuan IPv6 pilihan ke tunnel selama sesi. Tidak ada fitur blok DNS IPv6.
+- FR-024 (T-125) Autostart profil melalui layanan sistem, tray native Windows, pemeriksaan dan pemasangan pembaruan portable terverifikasi, backup privat dan restore ke profil baru tanpa menimpa state. Seluruhnya memakai executable yang sama. Tidak ada pengaktifan otomatis saat upgrade.
+
+E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds, reconnect, rotate_failure, probe, cache, doh, domains dan protect. E-03 draws menyimpan indeks pilihan acak. Panjang bagian sekuensial lama adalah next_index dikurangi banyaknya draws. E-03 history menampung 1000 hasil terakhir. E-04 guard_id dan protected dicatat sebelum aturan OS. Pemicu tambahan schedule dan failure memakai mekanisme rotasi yang sama. Perintah dan batas operasional di README bagian Panduan v1.3.0.
 
 ## 8. Peran & Izin
 
@@ -478,7 +488,7 @@ Di Windows, perintah pada S-01 sampai S-05 yang memerlukan admin diminta elevasi
 | NFR-007 | Observabilitas | 100% perubahan route/alamat dan rotasi menghasilkan 1 baris log UTC RFC 3339 berisi event, reason, alamat lama/baru, hasil, dan kode error; log rotasi tertulis ≤ 100 ms setelah operasi selesai | Pemeriksaan log di integration test dan skema field |
 | NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut dalam bahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
 | NFR-009 | Privasi & jaringan | Tanpa telemetri. Proxy DNS lokal hanya meneruskan kueri ke resolver sesuai FR-012. WireGuard menghubungi peer sesuai config operator. Kunci disimpan lokal sesuai FR-018 dan tidak masuk output | Tinjauan dependensi dan audit kode |
-| NFR-010 | Skalabilitas | Mendukung 64 route dan 64 blocked hosts per profil serta ruang pool hingga 2^32 subnet (selisih panjang prefix routed dan pool ≤ 32); alokasi O(1) terhadap ukuran pool | Unit test prefix `/32` + pool `/64` (4.294.967.296 subnet), 64 route, dan 64 blocked hosts |
+| NFR-010 | Skalabilitas | Mendukung 64 route dan 64 blocked hosts per profil serta ruang pool hingga 2^32 subnet (selisih panjang prefix routed dan pool ≤ 32); tanpa enumerasi ruang pool, waktu O(k log k) terhadap jumlah alokasi dan aturan k | Unit test prefix `/32` + pool `/64` (4.294.967.296 subnet), 64 route, dan 64 blocked hosts |
 
 Ketentuan UI peramban (progress bar navigasi dan dialog konfirmasi) tidak berlaku: produk ini CLI native, bukan aplikasi peramban.
 
@@ -547,7 +557,7 @@ Konvensi yang membuat graf berguna: ID stabil (`FR-`, `E-`, `API-`, `NFR-`, `T-`
 ### 13.2 Praktik terbaik & konvensi stack
 
 - **Pola idiomatik yang diikuti:** parse dan mask prefix dengan `net/netip` sebelum operasi apa pun; semua perintah OS lewat `exec.CommandContext` dengan argumen terpisah tanpa shell; resolusi nama interface dari `net.Interfaces()` sebelum dipakai; tulis file state dengan pola temp + `fsync` + rename; lock dipegang selama sesi aktif; timer rotasi memakai `time.Timer` yang di-reset, bukan `time.After` di dalam loop; error domain dikembalikan sebagai tipe error berkode dan dipetakan ke exit code di satu tempat; test tabel dengan fake `Runner` untuk logika rotasi dan rollback; file khusus OS memakai build tag (`_linux.go`, `_windows.go`).
-- **Anti-pola yang dihindari:** merangkai perintah shell dari string; mem-parsing output `netsh`/`ip` yang terlokalisasi; menyimpan daftar penuh 2^32 subnet di memori (cukup kursor `next_index`); lock berbasis file PID tanpa advisory lock; `cgo` (menghambat cross-compile); mengabaikan error `Close`/`Sync` saat menulis state; memakai `time.Sleep` panjang di test timer.
+- **Anti-pola yang dihindari:** merangkai perintah shell dari string; mem-parsing output `netsh`/`ip` yang terlokalisasi; menyimpan daftar penuh 2^32 subnet di memori (simpan hanya alokasi dan panjang rentang lama); lock berbasis file PID tanpa advisory lock; `cgo` (menghambat cross-compile); mengabaikan error `Close`/`Sync` saat menulis state; memakai `time.Sleep` panjang di test timer.
 - **Serah terima ke playbook:** arsitektur dan keamanan mengikuti `arch-studio/stacks/go.md`; CI, packaging, dan operasi mengikuti `devops-studio` saat tim siap menambah rilis otomatis.
 
 ## 14. Keamanan & Privasi
@@ -672,13 +682,13 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Prefix length loopback | Panjang prefix alamat aktif yang dipasang di interface WireGuard (field `loopback_prefix_len`, mis. `/64` atau `/62`); harus lebih panjang dari prefix dan selisihnya ≤ 32; nama field/flag dipertahankan untuk kompatibilitas |
 | Subnet pool | Satu blok `/loopback_prefix_len` di dalam `prefix`, diidentifikasi indeks `0..pool_size-1`; ukuran pool `2^(loopback_prefix_len - prefix_len)` (mis. `/60` ke `/64` = 16 subnet) |
 | Alamat aktif | Alamat pada subnet pool terpilih dengan host identifier penuh deterministik per indeks dan prefix length loopback yang sedang terpasang di interface WireGuard (`E-01.interface`); alamat lama `subnet::1` tetap diterima saat dipakai ulang |
-| `next_index` | Jumlah subnet pool yang sudah terpakai; kursor untuk alokasi berikutnya; `0` setelah `reset`; tidak naik saat `start` memakai ulang `active_address` |
+| `next_index` | Jumlah subnet pool yang sudah terpakai; penghitung siklus aktif; `0` setelah `reset`; tidak naik saat `start` memakai ulang `active_address` |
 | Sesi aktif | Satu proses `wgshift start` yang memegang lock, mengelola tunnel dan aturan DNS, route yang ditambahkan, dan alamat aktif |
 | Block hosts | Nama persis di `blocked_hosts` menerima NODATA untuk kueri A selama sesi. IPv6 tetap mengikuti DNS atau pemetaan AAAA |
 | Entri hosts milik sesi lama | Baris `0.0.0.0 <host> # wgshift-block` yang dicatat di `owned_hosts`; hanya baris ini yang dilepas saat stop, rollback, rekonsiliasi, atau reset |
 | Route milik sesi | Route yang berhasil ditambahkan oleh sesi aktif dan dicatat di `owned_routes`; hanya route ini yang dilepas saat stop |
 | Rotasi | Mengganti alamat aktif dengan alamat dari subnet berikutnya yang belum terpakai dan menaikkan `next_index`; `start` baru setelah stop memakai ulang alamat aktif sampai `rotate` berikutnya |
-| Reset | Membersihkan sisa sesi basi lalu mengosongkan `next_index` dan `active_address` sehingga alokasi kembali ke indeks 0 |
+| Reset | Membersihkan sisa sesi basi lalu mengosongkan `next_index` dan `active_address` sehingga alokasi memilih subnet acak kembali |
 | Sesi basi | `RunSession` yang masih ada padahal lock sudah bebas, biasanya akibat proses mati mendadak |
 | Rekonsiliasi | Pembersihan alamat, route, dan aturan DNS milik sesi basi sebelum `start` atau `reset` melanjutkan |
 | `pool_exhausted` | Kondisi `next_index` sama dengan ukuran pool sehingga tidak ada subnet baru untuk dialokasikan |

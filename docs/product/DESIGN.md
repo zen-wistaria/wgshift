@@ -463,3 +463,6 @@ wgshift> exit
   - [ ] Double-click `wgshift.exe`: UAC lalu prompt `wgshift> `; uji `help`, `about`, `status`, error perintah, `reset` (y/n), `start` + `stop`, `exit`.
 - **UI-1 (top loading bar), UI-2 (dialog konfirmasi peramban), dan Select/Combobox:** tidak berlaku untuk CLI native; navigasi halaman dan elemen peramban tidak ada di produk ini.
 
+
+## v1.3.0
+S-01 mencakup help untuk doctor, settings, pool, history, autostart, tray, backup, restore dan update. S-02 menampilkan alamat rotasi acak tanpa opsi tambahan. S-04 mencantumkan jumlah subnet terpakai, riwayat terbaru lebih dulu dan hasil diagnosis OK/WARN/ERR. Menu tray Windows memakai label ASCII dan perintah CLI yang sama.

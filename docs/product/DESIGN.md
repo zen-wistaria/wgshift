@@ -7,7 +7,7 @@
 | Modes | Gelap utama, terang didukung, plus mode polos tanpa warna |
 | Density | compact |
 | Platform & output | CLI native Go (Windows/Linux); tanpa Flutter, iOS, Android, atau Expo; output teks stdout/stderr dengan ANSI opsional |
-| Linked PRD | [PRD.md](PRD.md) v0.5 |
+| Linked PRD | [PRD.md](PRD.md) v0.21 |
 
 ## 1. Tesis Desain
 
@@ -224,7 +224,7 @@ wgshift> exit
 Di Windows, permukaan S-01 sampai S-05 yang membutuhkan admin diminta elevasi UAC lebih dulu sesuai FR-014; surface S-06 adalah prompt interaktif setelah double-click.
 
 ### S-01 Konfigurasi — `config set|show|use|profiles|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). `config profiles` menampilkan tabel `PROFILE`/`DEFAULT` berisi profil yang ada (yang memiliki `config.json`) dengan default ditandai `yes`; tidak membutuhkan profil terpilih. Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
+- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). `config profiles` menampilkan tabel `PROFILE`/`DEFAULT` berisi profil yang ada (yang memiliki `config.json`) dengan default ditandai `yes`; tidak membutuhkan profil terpilih. Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada; `--dst` dan `--host` menerima daftar dipisah koma (spasi di sekitar koma diabaikan), seluruh daftar ditolak tanpa perubahan bila satu entri tidak valid atau duplikat; `config route add` memakai `Routes added:` saat lebih dari satu route dan `config block add` memakai `Hosts blocked: a, b` saat lebih dari satu host. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
 - **Tata letak:**
 ```
 $ wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
@@ -269,6 +269,21 @@ DST              DEV   VIA         METRIC  OWNER
 $ wgshift config block add --host fb.com
 Profile: work
 Host blocked: fb.com
+$ wgshift config block add --host fb.com,abc.com
+Profile: work
+Hosts blocked: fb.com, abc.com
+$ wgshift config route add --dst 2001:db8::/48,2001:db8:1::/48
+Profile: work
+Routes added:
+  dst               2001:db8::/48
+  dev               wg0
+  via               -
+  metric            -
+
+  dst               2001:db8:1::/48
+  dev               wg0
+  via               -
+  metric            -
 $ wgshift config block list
 Profile: work
 
@@ -424,6 +439,7 @@ wgshift> exit
 - **Aturan warna:** jangan memakai nilai hex langsung di kode tampilan; gunakan token semantik di atas. Jangan menambah warna atau emoji tanpa memperbarui DESIGN.md dan menjalankan ulang `contrast_check.py`.
 - **Output polos:** deteksi TTY memakai `os.File.Stat` (`ModeCharDevice`); jalur non-TTY tidak boleh menulis byte escape. `x/term` tidak ditambahkan.
 - **Elevasi Windows:** `ShellExecuteExW` dipanggil lewat lazy proc `shell32.dll` (`x/sys/windows`, tanpa dependensi baru) dengan verb `runas`; argumen di-escape `windows.EscapeArg`; tanpa shell. `help`/`version`/`about` dan pemanggilan non-TTY tanpa argumen melewati elevasi.
+- **Jendela konsol Windows:** proses background memakai `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP` + `HideWindow`; child process `netsh` (`internal/runner/netsh_windows.go`) dan `opencode stats` (`internal/daemon/hide_window_windows.go`) memakai `CREATE_NO_WINDOW` + `HideWindow` agar tidak memunculkan jendela konsol saat `start` atau polling token.
 - **Metadata build & rilis:** `Version`, `Author`, dan `License` ada di `internal/cli/cli.go`; build mengisi `Version`/`Author` lewat `-ldflags -X`; workflow `.github/workflows/release.yml` terpicu tag `v*`, mengambil versi dari tag tanpa awalan `v` dan author dari variabel repository `AUTHOR` (fallback `zen-wistaria`), lalu menerbitkan GitHub Release dengan tiga binary target dan `SHA256SUMS`. Lisensi proyek MIT di `LICENSE`.
 - **Pratinjau:** tidak ada `style-preview.html`; pratinjau adalah menjalankan perintah CLI di terminal nyata.
 - **CLI visual QA** (setelah kode tampilan berubah):

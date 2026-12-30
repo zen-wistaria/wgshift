@@ -458,21 +458,53 @@ func runRouteAdd(args []string, ctx commandContext) int {
 			fmt.Sprintf("route metric must be 1..9999: %d", metric),
 			configErrorHint(config.CodeInvalidRoute))
 	}
-	route := config.RouteConfig{Dst: dst, Via: via, Metric: metric}
-	cfg, err := config.AddRoute(ctx.configPath(), route, ctx.now())
+	dsts, err := splitCommaList(dst)
+	if err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidRoute, err.Error(),
+			configErrorHint(config.CodeInvalidRoute))
+	}
+	routes := make([]config.RouteConfig, len(dsts))
+	for i, d := range dsts {
+		routes[i] = config.RouteConfig{Dst: d, Via: via, Metric: metric}
+	}
+	cfg, err := config.AddRoutes(ctx.configPath(), routes, ctx.now())
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
 	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
 		return 1
 	}
-	if _, err := fmt.Fprintln(ctx.stdout, "Route added:"); err != nil {
+	heading := "Routes added:"
+	if len(routes) == 1 {
+		heading = "Route added:"
+	}
+	if _, err := fmt.Fprintln(ctx.stdout, heading); err != nil {
 		return 1
 	}
-	if err := WriteSummary(ctx.stdout, routeSummaryRows(route, cfg.Interface)); err != nil {
-		return 1
+	for i, route := range routes {
+		if i > 0 {
+			if _, err := fmt.Fprintln(ctx.stdout); err != nil {
+				return 1
+			}
+		}
+		if err := WriteSummary(ctx.stdout, routeSummaryRows(route, cfg.Interface)); err != nil {
+			return 1
+		}
 	}
 	return 0
+}
+
+func splitCommaList(value string) ([]string, error) {
+	parts := strings.Split(value, ",")
+	items := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item := strings.TrimSpace(part)
+		if item == "" {
+			return nil, fmt.Errorf("empty entry in comma-separated list: %q", value)
+		}
+		items = append(items, item)
+	}
+	return items, nil
 }
 
 func routeSummaryRows(r config.RouteConfig, iface string) []SummaryRow {
@@ -574,13 +606,23 @@ func runBlockAdd(args []string, ctx commandContext) int {
 		return writeCLIError(ctx.stderr, config.CodeInvalidHost,
 			"flag --host is required", configErrorHint(config.CodeInvalidHost))
 	}
-	if _, err := config.AddBlockedHost(ctx.configPath(), host, ctx.now()); err != nil {
+	hosts, err := splitCommaList(host)
+	if err != nil {
+		return writeCLIError(ctx.stderr, config.CodeInvalidHost, err.Error(),
+			configErrorHint(config.CodeInvalidHost))
+	}
+	if _, err := config.AddBlockedHosts(ctx.configPath(), hosts, ctx.now()); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
 	if err := writeProfileLine(ctx.stdout, ctx.profile); err != nil {
 		return 1
 	}
-	if _, err := fmt.Fprintf(ctx.stdout, "Host blocked: %s\n", host); err != nil {
+	if len(hosts) == 1 {
+		_, err = fmt.Fprintf(ctx.stdout, "Host blocked: %s\n", hosts[0])
+	} else {
+		_, err = fmt.Fprintf(ctx.stdout, "Hosts blocked: %s\n", strings.Join(hosts, ", "))
+	}
+	if err != nil {
 		return 1
 	}
 	return 0

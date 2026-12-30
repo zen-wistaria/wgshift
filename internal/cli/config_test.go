@@ -620,6 +620,63 @@ func TestRoute_CLI_ConfigMissing(t *testing.T) {
 	}
 }
 
+func TestRoute_AddCommaList_CLI(t *testing.T) {
+	dir := t.TempDir()
+	mustConfig(t, dir)
+	configPath := config.ConfigPath(dir)
+
+	res := runCLI(t, []string{
+		"config", "route", "add",
+		"--dst", "2001:db8:aaaa::/48, 2001:db8:bbbb::/48",
+		"--via", "fe80::1", "--metric", "100",
+		"--data-dir", dir,
+	}, true, cliTime2)
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("route add list: code=%d stderr=%q", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "Routes added:\n") ||
+		!strings.Contains(res.stdout, "  2001:db8:aaaa::/48\n") ||
+		!strings.Contains(res.stdout, "  2001:db8:bbbb::/48\n") {
+		t.Errorf("route add list stdout = %q", res.stdout)
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := []config.RouteConfig{
+		{Dst: "2001:db8:aaaa::/48", Via: "fe80::1", Metric: 100},
+		{Dst: "2001:db8:bbbb::/48", Via: "fe80::1", Metric: 100},
+	}
+	if len(cfg.Routes) != 2 || cfg.Routes[0] != want[0] || cfg.Routes[1] != want[1] {
+		t.Errorf("Routes = %+v, want %+v", cfg.Routes, want)
+	}
+
+	before := snapshotFile(t, configPath)
+	for _, tt := range []struct {
+		name string
+		dst  string
+		code int
+		err  string
+	}{
+		{"one invalid", "2001:db8:cccc::/48,192.0.2.0/24", 2, "error[invalid_route]:"},
+		{"trailing comma", "2001:db8:cccc::/48,", 2, "error[invalid_route]:"},
+		{"duplicate in list", "2001:db8:cccc::/48,2001:db8:cccc::/48", 1, "error[route_exists]:"},
+		{"duplicate existing", "2001:db8:cccc::/48,2001:db8:aaaa::/48", 1, "error[route_exists]:"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := runCLI(t, []string{
+				"config", "route", "add", "--dst", tt.dst, "--data-dir", dir,
+			}, true, cliTime2)
+			if res.code != tt.code || !strings.Contains(res.stderr, tt.err) {
+				t.Fatalf("code=%d stderr=%q, want %d %q", res.code, res.stderr, tt.code, tt.err)
+			}
+			if after := snapshotFile(t, configPath); !bytes.Equal(before, after) {
+				t.Errorf("config.json changed after rejected route list")
+			}
+		})
+	}
+}
+
 func TestRoute_ListEmpty(t *testing.T) {
 	dir := t.TempDir()
 	mustConfig(t, dir)

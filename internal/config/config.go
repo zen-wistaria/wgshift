@@ -257,31 +257,48 @@ func rejectIfPoolInUse(statePath string) error {
 	return nil
 }
 
-// AddRoute validates r, appends it to config.json, and updates updated_at
-// atomically (FR-002). The config must already exist with an interface set.
-// Duplicate dst returns route_exists; a full list returns route_limit.
-func AddRoute(configPath string, r RouteConfig, now time.Time) (Config, error) {
-	if err := r.Validate(); err != nil {
-		return Config{}, err
+// AddRoutes validates routes, appends all of them to config.json, and updates
+// updated_at atomically (FR-002). All routes are validated before any write so
+// a bad or duplicate entry leaves config unchanged.
+func AddRoutes(configPath string, routes []RouteConfig, now time.Time) (Config, error) {
+	if len(routes) == 0 {
+		return Config{}, errf(CodeInvalidRoute, "no routes provided")
+	}
+	for _, r := range routes {
+		if err := r.Validate(); err != nil {
+			return Config{}, err
+		}
 	}
 	cfg, err := Load(configPath)
 	if err != nil {
 		return Config{}, err
 	}
+	seen := make(map[string]struct{}, len(cfg.Routes)+len(routes))
 	for _, existing := range cfg.Routes {
-		if existing.Dst == r.Dst {
+		seen[existing.Dst] = struct{}{}
+	}
+	for _, r := range routes {
+		if _, dup := seen[r.Dst]; dup {
 			return Config{}, errf(CodeRouteExists, "route %s already exists", r.Dst)
 		}
+		seen[r.Dst] = struct{}{}
 	}
-	if len(cfg.Routes) >= MaxRoutes {
+	if len(cfg.Routes)+len(routes) > MaxRoutes {
 		return Config{}, errf(CodeRouteLimit, "maximum %d routes stored", MaxRoutes)
 	}
-	cfg.Routes = append(cfg.Routes, r)
+	cfg.Routes = append(cfg.Routes, routes...)
 	cfg.UpdatedAt = formatTime(now)
 	if err := Save(configPath, cfg); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// AddRoute validates r, appends it to config.json, and updates updated_at
+// atomically (FR-002). The config must already exist with an interface set.
+// Duplicate dst returns route_exists; a full list returns route_limit.
+func AddRoute(configPath string, r RouteConfig, now time.Time) (Config, error) {
+	return AddRoutes(configPath, []RouteConfig{r}, now)
 }
 
 // RemoveRoute removes the route identified by dst from config.json and updates
@@ -312,31 +329,48 @@ func RemoveRoute(configPath, dst string, now time.Time) (Config, error) {
 	return cfg, nil
 }
 
-// AddBlockedHost validates host, appends it to config.json, and updates
-// updated_at atomically (FR-012). Duplicate hosts return host_exists; a full
-// list returns host_limit.
-func AddBlockedHost(configPath, host string, now time.Time) (Config, error) {
-	if !validHost(host) {
-		return Config{}, errf(CodeInvalidHost, "invalid host: %q", host)
+// AddBlockedHosts validates hosts, appends all of them to config.json, and
+// updates updated_at atomically (FR-012). A bad or duplicate entry leaves
+// config unchanged.
+func AddBlockedHosts(configPath string, hosts []string, now time.Time) (Config, error) {
+	if len(hosts) == 0 {
+		return Config{}, errf(CodeInvalidHost, "no hosts provided")
+	}
+	for _, host := range hosts {
+		if !validHost(host) {
+			return Config{}, errf(CodeInvalidHost, "invalid host: %q", host)
+		}
 	}
 	cfg, err := Load(configPath)
 	if err != nil {
 		return Config{}, err
 	}
+	seen := make(map[string]struct{}, len(cfg.BlockedHosts)+len(hosts))
 	for _, existing := range cfg.BlockedHosts {
-		if existing == host {
+		seen[existing] = struct{}{}
+	}
+	for _, host := range hosts {
+		if _, dup := seen[host]; dup {
 			return Config{}, errf(CodeHostExists, "blocked host %s already exists", host)
 		}
+		seen[host] = struct{}{}
 	}
-	if len(cfg.BlockedHosts) >= MaxBlockedHosts {
+	if len(cfg.BlockedHosts)+len(hosts) > MaxBlockedHosts {
 		return Config{}, errf(CodeHostLimit, "maximum %d blocked hosts stored", MaxBlockedHosts)
 	}
-	cfg.BlockedHosts = append(cfg.BlockedHosts, host)
+	cfg.BlockedHosts = append(cfg.BlockedHosts, hosts...)
 	cfg.UpdatedAt = formatTime(now)
 	if err := Save(configPath, cfg); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// AddBlockedHost validates host, appends it to config.json, and updates
+// updated_at atomically (FR-012). Duplicate hosts return host_exists; a full
+// list returns host_limit.
+func AddBlockedHost(configPath, host string, now time.Time) (Config, error) {
+	return AddBlockedHosts(configPath, []string{host}, now)
 }
 
 // RemoveBlockedHost removes host from config.json and updates updated_at

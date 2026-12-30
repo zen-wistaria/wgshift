@@ -28,6 +28,7 @@ func (d *Daemon) poolExhausted() bool {
 // integer JSON output (FR-013). No shell is involved.
 func openCodeTokenUsage(ctx context.Context) (uint64, error) {
 	cmd := exec.CommandContext(ctx, "opencode", "stats", "--days", "1", "--json")
+	hideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {

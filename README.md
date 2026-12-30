@@ -163,7 +163,10 @@ mengubah state.
 Route tidak menyimpan `--dev`: semua route memakai interface dari profil
 (`config set --interface`), sehingga `config route add` dan `config route
 remove` cukup memakai `--dst` (plus `--via`/`--metric` saat menambah). Config
-harus sudah ada dan punya interface sebelum route bisa ditambahkan. Mengubah
+harus sudah ada dan punya interface sebelum route bisa ditambahkan. Beberapa
+route bisa ditambahkan sekaligus dengan prefix IPv6 dipisah koma, misalnya
+`config route add --dst 2001:db8::/48,2001:db8:1::/48` (semua memakai
+`--via`/`--metric` yang sama; IPv4 tetap invalid). Mengubah
 `--interface` otomatis membuat `config route list`, `status`, dan `start`
 berikutnya memakai interface baru untuk semua route.
 
@@ -190,9 +193,10 @@ sudo wgshift config block list
 sudo wgshift config block remove --host fb.com
 ```
 
-Di Windows jalankan perintah yang sama dari PowerShell/cmd biasa
-(`wgshift.exe config block add --host fb.com`, dan seterusnya); UAC diminta
-otomatis.
+Beberapa host bisa ditambahkan sekaligus dengan nama dipisah koma:
+`config block add --host fb.com,abc.com`. Di Windows jalankan perintah yang
+sama dari PowerShell/cmd biasa (`wgshift.exe config block add --host fb.com`,
+dan seterusnya); UAC diminta otomatis.
 
 Saat `start` dijalankan, `wgshift` menulis baris `0.0.0.0 fb.com # wgshift-block` ke
 file hosts OS (`/etc/hosts` di Linux, `%SystemRoot%\System32\drivers\etc\hosts`

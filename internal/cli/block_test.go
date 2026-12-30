@@ -54,6 +54,54 @@ func TestBlockHost_AddListRemove_FR012(t *testing.T) {
 	}
 }
 
+func TestBlockHost_AddCommaList_FR012(t *testing.T) {
+	dir := t.TempDir()
+	mustConfig(t, dir)
+	configPath := config.ConfigPath(dir)
+
+	res := runCLI(t, []string{
+		"config", "block", "add", "--host", "fb.com, abc.com", "--data-dir", dir,
+	}, true, cliTime2)
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("block add list: code=%d stderr=%q", res.code, res.stderr)
+	}
+	if res.stdout != "Profile: default\nHosts blocked: fb.com, abc.com\n" {
+		t.Errorf("block add list stdout = %q", res.stdout)
+	}
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := strings.Join(cfg.BlockedHosts, ","); got != "fb.com,abc.com" {
+		t.Errorf("BlockedHosts = %q", got)
+	}
+
+	before := snapshotFile(t, configPath)
+	for _, tt := range []struct {
+		name string
+		host string
+		code int
+		err  string
+	}{
+		{"one invalid", "x.com,FB.com", 2, "error[invalid_host]:"},
+		{"trailing comma", "x.com,", 2, "error[invalid_host]:"},
+		{"duplicate in list", "x.com,x.com", 1, "error[host_exists]:"},
+		{"duplicate existing", "x.com,fb.com", 1, "error[host_exists]:"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := runCLI(t, []string{
+				"config", "block", "add", "--host", tt.host, "--data-dir", dir,
+			}, true, cliTime2)
+			if res.code != tt.code || !strings.Contains(res.stderr, tt.err) {
+				t.Fatalf("code=%d stderr=%q, want %d %q", res.code, res.stderr, tt.code, tt.err)
+			}
+			if after := snapshotFile(t, configPath); !bytes.Equal(before, after) {
+				t.Errorf("config.json changed after rejected host list")
+			}
+		})
+	}
+}
+
 func TestBlockHost_ErrorsAndPermissions_FR012(t *testing.T) {
 	dir := t.TempDir()
 	mustConfig(t, dir)

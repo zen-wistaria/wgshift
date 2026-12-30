@@ -6,12 +6,14 @@ import (
 	"context"
 	"crypto/rand"
 	"io"
-	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
 	"wgshift/internal/config"
+
+	"golang.org/x/sys/windows"
 )
 
 // FR-012, FR-019: exercise Windows DNS Client via an exact, disposable NRPT
@@ -46,18 +48,55 @@ func TestIntegrationDNSWindows_FR019(t *testing.T) {
 	if err = r.ApplyDNS(t.Context(), id, cfg); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-	defer cancel()
-	for _, tc := range []struct{ family, name, want string }{{"ip6", host, "2001:db8::123"}, {"ip4", "v4." + host, "192.0.2.1"}, {"ip4", host, ""}} {
-		ips, err := net.DefaultResolver.LookupIP(ctx, tc.family, tc.name+".")
+	for _, tc := range []struct {
+		qtype      uint16
+		name, want string
+	}{
+		{windows.DNS_TYPE_AAAA, host, "2001:db8::123"},
+		{windows.DNS_TYPE_A, "v4." + host, "192.0.2.1"},
+		{windows.DNS_TYPE_A, host, ""},
+	} {
+		// The NRPT registry entry can precede DNS Client policy activation.
+		// Only retry positive lookups while waiting for the mapping to appear.
+		deadline := time.Now().Add(8 * time.Second)
+		ips, err := queryWindowsDNS(tc.name, tc.qtype)
+		for tc.want != "" && err != nil && time.Now().Before(deadline) {
+			time.Sleep(200 * time.Millisecond)
+			ips, err = queryWindowsDNS(tc.name, tc.qtype)
+		}
 		if tc.want == "" {
-			if len(ips) > 0 {
-				t.Errorf("A block: %v", ips)
+			if err != windows.DNS_INFO_NO_RECORDS || len(ips) != 0 {
+				t.Errorf("A block: expected NODATA, got %v, %v", ips, err)
 			}
 			continue
 		}
 		if err != nil || len(ips) != 1 || ips[0].String() != tc.want {
-			t.Errorf("%s: got %v, %v", tc.family, ips, err)
+			t.Errorf("%s type %d: want %s, got %v, %v", tc.name, tc.qtype, tc.want, ips, err)
 		}
 	}
+}
+
+// Query Windows DNS Client through NRPT without GetAddrInfoW address-family
+// selection. No explicit server is supplied, so the installed policy is tested.
+func queryWindowsDNS(name string, qtype uint16) ([]netip.Addr, error) {
+	const dnsQueryBypassCache = 0x8
+	const dnsFreeRecordList = 1
+	var records *windows.DNSRecord
+	err := windows.DnsQuery(name+".", qtype, dnsQueryBypassCache, nil, &records, nil)
+	if records != nil {
+		defer windows.DnsRecordListFree(records, dnsFreeRecordList)
+	}
+	var ips []netip.Addr
+	for r := records; r != nil; r = r.Next {
+		if r.Type != qtype || r.Dw&3 != windows.DnsSectionAnswer {
+			continue
+		}
+		switch qtype {
+		case windows.DNS_TYPE_A:
+			ips = append(ips, netip.AddrFrom4([4]byte(r.Data[:4])))
+		case windows.DNS_TYPE_AAAA:
+			ips = append(ips, netip.AddrFrom16([16]byte(r.Data[:16])))
+		}
+	}
+	return ips, err
 }

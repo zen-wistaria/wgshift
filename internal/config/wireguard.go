@@ -114,7 +114,7 @@ func ValidWireGuard(data string) bool {
 			}
 		case "interface.address", "interface.listenport", "interface.dns", "interface.fwmark",
 			"peer.allowedips", "peer.endpoint", "peer.persistentkeepalive":
-		// The installed WireGuard tools validate networking values.
+		// The platform parser validates networking values before setup.
 		default:
 			return false
 		}

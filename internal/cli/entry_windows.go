@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"wgshift/internal/config"
+	"wgshift/internal/runner"
 )
 
 const (
@@ -49,6 +50,9 @@ var (
 // runEntry adds Windows UAC elevation and the interactive double-click prompt
 // (FR-006, FR-014).
 func runEntry(args []string, stdout, stderr io.Writer, opts runOptions) int {
+	if runner.RunTunnelService(args) {
+		return 0
+	}
 	opts = opts.withDefaults()
 	hold := false
 	filtered := make([]string, 0, len(args))

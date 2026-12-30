@@ -47,7 +47,7 @@ func systemDNS() ([]netip.Addr, error) {
 
 // FR-012: call the same WMI provider as Add/Remove-DnsClientNrptRule.
 // Exact FQDNs (no leading dot) leave unrelated names on their normal path.
-func applyDNS(ctx context.Context, id, iface string, names, search []string) error {
+func applyDNS(ctx context.Context, id, iface string, names, search []string, servers []netip.Addr) error {
 	if err := nrpt(ctx, "Add", map[string]any{"Namespace": names, "NameServers": []string{dnsproxy.Loopback}, "DisplayName": id}); err != nil {
 		return err
 	}

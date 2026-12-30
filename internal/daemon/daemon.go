@@ -363,7 +363,7 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	}
 
 	// FR-012/019: only redirect DNS once upstream routes are ready.
-	if d.cfg.HasDNSRules() {
+	if runner.NeedsDNS(d.cfg) {
 		d.session.OwnedDNS = "wgshift-" + rand.Text()
 		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
 			d.session.OwnedDNS = ""

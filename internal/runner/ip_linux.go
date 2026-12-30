@@ -3,32 +3,29 @@
 package runner
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
+	"io/fs"
+	"net"
 	"net/netip"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
-// IPRunner is the Linux iproute2 Runner (FR-006, NFR-004, NFR-005).
+// IPRunner is the Linux Netlink Runner (FR-006, NFR-004, NFR-005).
 type IPRunner struct {
 	exec func(ctx context.Context, args []string) error
 	hostBlocker
 	tunnelManager
 }
 
-// New returns the Linux runner that executes ip -6 with separate arguments.
+// New returns the Linux kernel network adapter.
 func New() Runner { return IPRunner{} }
-
-func (r IPRunner) run(ctx context.Context, args []string) error {
-	if r.exec != nil {
-		return r.exec(ctx, args)
-	}
-	return runIP(ctx, args)
-}
 
 // CheckPrivilege returns error[permission_denied] when the process is not root
 // (FR-006).
@@ -58,7 +55,21 @@ func (r IPRunner) runAddr(ctx context.Context, verb, iface string, addr netip.Pr
 	if err := requireInterface(iface); err != nil {
 		return err
 	}
-	return r.run(ctx, args)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if r.exec != nil {
+		return r.exec(ctx, args)
+	}
+	link, err := netlink.LinkByName(iface)
+	if err != nil {
+		return err
+	}
+	a := &netlink.Addr{IPNet: ipNetwork(addr)}
+	if verb == "add" {
+		return netlink.AddrAdd(link, a)
+	}
+	return deletion(netlink.AddrDel(link, a))
 }
 
 func (r IPRunner) AddRoute(ctx context.Context, route Route) error {
@@ -115,7 +126,36 @@ func (r IPRunner) runRoute(ctx context.Context, verb string, route Route) error 
 	if err := requireInterface(route.Dev); err != nil {
 		return err
 	}
-	return r.run(ctx, args)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if r.exec != nil {
+		return r.exec(ctx, args)
+	}
+	link, err := netlink.LinkByName(route.Dev)
+	if err != nil {
+		return err
+	}
+	rt := &netlink.Route{LinkIndex: link.Attrs().Index, Dst: ipNetwork(route.Dst), Priority: route.Metric, Scope: netlink.SCOPE_LINK}
+	if route.Via.IsValid() {
+		rt.Gw = route.Via.AsSlice()
+		rt.Scope = netlink.SCOPE_UNIVERSE
+	}
+	managed := link.Type() == "wireguard" && strings.HasPrefix(link.Attrs().Alias, "wgshift-")
+	if route.Dst.Bits() == 0 && managed {
+		if verb == "add" {
+			return routeDefault(link, rt)
+		}
+		rt.Table = policyTable(link.Attrs().Alias)
+	}
+	if verb == "add" {
+		err := netlink.RouteAdd(rt)
+		if managed && errors.Is(err, unix.EEXIST) && !route.Via.IsValid() && route.Metric == 0 && hasLinkRoute(link, rt) {
+			return nil
+		}
+		return err
+	}
+	return deletion(netlink.RouteDel(rt))
 }
 
 func (IPRunner) InterfaceExists(name string) (bool, error) {
@@ -126,12 +166,13 @@ func (IPRunner) LoopbackInterface() (string, error) {
 	return loopbackInterface()
 }
 
-func runIP(ctx context.Context, args []string) error {
-	cmd := exec.CommandContext(ctx, "ip", args...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return commandError("ip", args, err, stderr.String())
+func ipNetwork(p netip.Prefix) *net.IPNet {
+	return &net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())}
+}
+
+func deletion(err error) error {
+	if errors.Is(err, unix.ESRCH) || errors.Is(err, unix.EADDRNOTAVAIL) || errors.Is(err, unix.ENODEV) || errors.Is(err, unix.ENOENT) {
+		return fs.ErrNotExist
 	}
-	return nil
+	return err
 }

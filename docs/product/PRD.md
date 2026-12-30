@@ -2,7 +2,7 @@
 
 | Field | Nilai |
 |---|---|
-| Versi | 0.24 |
+| Versi | 0.25 |
 | Status | Dalam review |
 | Pemilik | Pemilik proyek (operator jaringan) |
 | Reviewer | Pemilik proyek, agen implementasi |
@@ -13,7 +13,7 @@
 ## 1. Ringkasan
 
 - **Apa:** CLI Go untuk memakai prefix IPv6 yang di-route WireGuard sebagai pool alamat, memasang satu alamat aktif di interface WireGuard (`E-01.interface`), dan merotasinya secara terjadwal atau manual.
-- **Untuk siapa:** Operator mesin Windows/Linux yang memasang WireGuard dan menerima route IPv6 (contoh `/60`).
+- **Untuk siapa:** Operator mesin Windows/Linux yang memiliki konfigurasi WireGuard dan menerima route IPv6 (contoh `/60`).
 - **Masalah:** Mengganti alamat IPv6 keluar dari prefix routed dan mencatat mana yang sudah dipakai dilakukan manual, sehingga rawan memakai ulang alamat dan lupa membersihkan route. Kebutuhan operator: cukup menyebut prefix utama (mis. `/60`) dan panjang prefix loopback (mis. `/64`), lalu setiap rotasi berpindah ke subnet berikutnya di dalam blok tersebut.
 - **Hasil yang diharapkan:** Rotasi manual selesai ≤ 3 detik p95 (M-1), ≥ 99% rotasi terjadwal berhasil tanpa intervensi selama pilot (M-2), dan 0 alamat/route/aturan DNS milik aplikasi tertinggal setelah penghentian normal (M-3).
 - **Lingkup Fase 1:** Profil persisten dengan profil bernama dan profil default tersimpan, route persisten dan block hosts IPv4 yang ditambahkan saat `start` dan dilepas saat berhenti, pool subnet berurutan, rotasi otomatis berbasis interval dan ambang token OpenCode, rotasi manual, `status`, `reset`, rekonsiliasi sesi basi, serta elevasi UAC otomatis dan prompt interaktif Windows untuk double-click.
@@ -295,7 +295,7 @@ Sistem harus mendukung beberapa profil lokal dengan nama default `default`; prof
 ### FR-018 — Impor dan siklus hidup WireGuard per profil (Must, T-119)
 - AC1 `config set --profile work --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf` mengimpor tepat satu konfigurasi dengan interface `wg0`. Impor ulang pada profil berhenti mengganti isi dan interface bersama-sama, tanpa mengubah pool. Opsi lama `--interface` hanya dapat menyiapkan profil sebelum impor. Profil lama tetap bisa dilihat, diubah dan dibersihkan. Semua profil tanpa impor ditolak oleh `start` dengan `invalid_config` (exit 2).
 - AC2 Validasi nama dan struktur file, tolak hook perintah dan SaveConfig, validasi ulang saat load. Kegagalan impor mempertahankan profil. Rahasia hanya di config profil dan salinan runtime privat selama diperlukan, tidak di log, output, argumen, atau session.
-- AC3 Setelah lock dan rekonsiliasi, catat niat tunnel di E-04, tolak konflik interface/service, jalankan WireGuard, tunggu interface UP dan verifikasi lewat `wg show` dengan timeout. Baru jalankan FR-004. Gagal memulai atau timeout tidak mengonsumsi pool. Handshake peer tidak dipersyaratkan.
+- AC3 Setelah lock dan rekonsiliasi, catat niat tunnel di E-04, tolak konflik interface/service, jalankan WireGuard, tunggu interface UP dan verifikasi lewat API native dengan timeout. Baru jalankan FR-004. Gagal memulai atau timeout tidak mengonsumsi pool. Handshake peer tidak dipersyaratkan.
 - AC4 Stop, SIGTERM, rollback, dan rekonsiliasi melepas aturan DNS, alamat dan route dahulu, lalu memutus hanya tunnel sesi dan menghapus salinan runtime. Kegagalan cleanup menyimpan E-04 untuk percobaan ulang. Jangan mengambil alih tunnel eksternal.
 - Integrasi API-01/06/14, S-01/02. FR-018 menggantikan asumsi interface manual pada FR-001/002/004/005/015/017 untuk profil yang diimpor.
 
@@ -304,6 +304,12 @@ Sistem harus mendukung beberapa profil lokal dengan nama default `default`; prof
 - AC2 Gunakan aturan nama FR-012, validasi alamat literal tanpa zona, tolak duplikat, tulis atomik. Host yang sama boleh diblokir dan dipetakan. Blok A selalu menang. Pemetaan hanya mengganti jawaban keluarga IP yang dipetakan.
 - AC3 API-18 memerlukan admin/root dan profil terpilih. Perubahan berlaku pada start berikutnya. Sesi tidak mengubah file hosts OS. Dukungan cleanup file lama tetap ada.
 - Perubahan 0.24 menggantikan semua rujukan penulisan hosts pada FR-004/005/011/018. Di Windows gunakan NRPT untuk nama yang terdaftar, di Linux pengelola resolver sistem. Gunakan library Go miekg/dns v1.1.72 untuk paket DNS, UDP/TCP dan fallback TCP serta go-ole v1.3.0 untuk WMI NRPT tanpa shell. Keduanya masuk binary tanpa CGO.
+
+### FR-020 — Tunnel mandiri dan paket instalasi (T-121)
+- AC1 Satu executable per target tanpa aplikasi WireGuard, wg, wg-quick atau ip. Windows amd64 menjalankan service dari EXE yang sama, dengan modul Go resmi wireguard/windows dan resource WireGuardNT resmi yang diverifikasi. Linux amd64/arm64 memakai wgctrl untuk API kernel dan Netlink untuk interface, alamat dan route. Tanpa CGO. Hak admin/root dan pengelola resolver Linux saat memakai DNS tetap diperlukan.
+- AC2 Pertahankan FR-018 dan FR-012/019 termasuk rollback. Tolak konflik dan konfigurasi yang tidak didukung. Jangan menghapus tunnel milik pihak lain. Di Linux route IPv6 default mengikuti daftar route profil. Pertahankan jalur keluar ke endpoint. Status sesi menampilkan kondisi interface, statistik peer dan handshake terakhir secara terpisah jika tersedia tanpa kunci.
+- AC3 Tag v* menghasilkan tiga binary portable, installer Inno Setup Windows, DEB dan RPM Linux untuk dua arsitektur, pemberitahuan lisensi dan SHA256SUMS. Installer menambah PATH dan menjaga profil pada upgrade. Uninstall mempertahankan data secara default. Hentikan sesi sebelum upgrade atau uninstall. Jangan ubah aplikasi WireGuard lain.
+- AC4 Uji build bersih, tunnel lokal tanpa endpoint eksternal, penolakan konfigurasi berbahaya, stop, pemulihan, format paket dan checksum.
 
 ## 8. Peran & Izin
 
@@ -441,8 +447,8 @@ Daftar kode error: `invalid_config`, `invalid_route`, `route_exists`, `route_not
 Integrasi:
 | Sistem | Tujuan | Arah | Metode | Penanganan kegagalan |
 |---|---|---|---|---|
-| Interface WireGuard | Interface tujuan route dan sumber prefix routed | keluar | Windows: wireguard.exe /installtunnelservice dan /uninstalltunnelservice. Linux: wg-quick up/down. Keduanya memerlukan wg | start_failed bila konflik/dependensi gagal, interface_missing bila belum siap, cleanup_failed bila gagal berhenti |
-| Stack jaringan OS | Tambah/lepas alamat aktif di `E-01.interface` dan route | keluar | Linux: `ip -6 addr` dan `ip -6 route` (iproute2); Windows: `netsh interface ipv6` dengan `store=active` | Perintah dijalankan tanpa shell; kegagalan memicu rollback; output diverifikasi dengan exit code perintah, bukan parsing teks terlokalisasi |
+| Interface WireGuard | Interface tujuan route dan sumber prefix routed | keluar | Windows memakai service wgshift dengan WireGuardNT tertanam. Linux memakai kernel WireGuard, wgctrl dan Netlink | start_failed bila konflik/dependensi gagal, interface_missing bila belum siap, cleanup_failed bila gagal berhenti |
+| Stack jaringan OS | Tambah/lepas alamat aktif di `E-01.interface` dan route | keluar | Linux memakai Netlink; Windows: `netsh interface ipv6` dengan `store=active` | Perintah dijalankan tanpa shell; kegagalan memicu rollback; output diverifikasi dengan exit code perintah, bukan parsing teks terlokalisasi |
 | Direktori data | Config, state, lock, request/response | lokal | File JSON atomik dan advisory file lock | File sementara dibersihkan saat start berikutnya; lock bebas + `RunSession` sisa memicu rekonsiliasi |
 | Resolver OS | Filter A dan pemetaan A/AAAA | lokal | NRPT Windows atau resolvectl/openresolv Linux | host_block_failed memicu rollback, cleanup_failed menyimpan sisa aturan |
 
@@ -468,7 +474,7 @@ Di Windows, perintah pada S-01 sampai S-05 yang memerlukan admin diminta elevasi
 | NFR-003 | Pemulihan | Rekonsiliasi sesi basi selesai ≤ 5 detik p95; 0 alamat/route/aturan DNS milik aplikasi tersisa setelah 20 siklus kill lalu mulai ulang | Integration test `TestRecovery_*` |
 | NFR-004 | Keamanan hak akses | 100% perintah mutasi menolak akun non-admin sebelum perubahan; direktori data hanya dapat ditulis root/Administrators/SYSTEM; di Linux direktori mode `0700` dan file mode `0600`; 0 percobaan tulis dari akun non-admin berhasil | Tes akun non-admin dan pemeriksaan mode/ACL di CI |
 | NFR-005 | Keamanan input | 100% input divalidasi sebelum mencapai OS; 0 perintah shell; 0 dari 20 payload injeksi (mis. nama interface `wg0; rm -rf /`, gateway berisi spasi dan `;`, host berisi baris baru atau `;`) lolos validasi | Unit test adversarial dan tinjauan pemakaian `exec.CommandContext` tanpa shell |
-| NFR-006 | Kompatibilitas | Binary untuk `windows/amd64`, `linux/amd64`, `linux/arm64`; dukungan resmi Windows 10/11 22H2+ dan Linux dengan iproute2 (Q-3); CI matrix lulus 100% di `windows-latest` dan `ubuntu-latest` | Build matrix dan integration test CI |
+| NFR-006 | Kompatibilitas | Binary untuk `windows/amd64`, `linux/amd64`, `linux/arm64`; dukungan resmi Windows 10/11 22H2+ dan Linux dengan kernel WireGuard (Q-3); CI matrix lulus 100% di `windows-latest` dan `ubuntu-latest` | Build matrix dan integration test CI |
 | NFR-007 | Observabilitas | 100% perubahan route/alamat dan rotasi menghasilkan 1 baris log UTC RFC 3339 berisi event, reason, alamat lama/baru, hasil, dan kode error; log rotasi tertulis ≤ 100 ms setelah operasi selesai | Pemeriksaan log di integration test dan skema field |
 | NFR-008 | CLI & exit code | 100% error menampilkan kode error dan langkah lanjut dalam bahasa Inggris dengan titik dua baris `hint` sejajar titik dua `error[kode]:` dan baris kosong di akhir blok; exit code `0` sukses, `1` error operasional, `2` error penggunaan/validasi; output tetap terbaca tanpa warna dan tanpa TTY; 20 kasus output golden test lulus | Golden tests dan tes exit code |
 | NFR-009 | Privasi & jaringan | Tanpa telemetri. Proxy DNS lokal hanya meneruskan kueri ke resolver sesuai FR-012. WireGuard menghubungi peer sesuai config operator. Kunci disimpan lokal sesuai FR-018 dan tidak masuk output | Tinjauan dependensi dan audit kode |
@@ -486,7 +492,7 @@ Bentuk arsitektur: CLI monolitik satu binary, tanpa server dan tanpa database. A
 | Parser CLI | `flag` + dispatcher internal (stdlib) | Go 1.27.5 stdlib | Hanya 10 aksi dengan flag sederhana; menghindari dependensi | Cobra (dependensi tambahan untuk pohon perintah kecil), urfave/cli (sama) |
 | Aritmetika prefix IPv6 | `net/netip` (stdlib) | Go 1.27.5 stdlib | Tipe `Prefix`/`Addr` dan parsing kanonik tanpa library luar | Aritmetika byte manual (rawan salah), library IP pihak ketiga (tidak perlu) |
 | Config & state | JSON via `encoding/json`, tulis atomik | Go 1.27.5 stdlib | Format terbaca manusia, skema kecil, mudah diuji | SQLite (butuh CGO atau driver), YAML/TOML (dependensi tambahan) |
-| Adapter jaringan OS & statistik lokal | `os/exec` ke `ip` (iproute2), `netsh`, dan `opencode stats --days 1 --json`; DNS mengikuti FR-012/019 | iproute2 (distro target), `netsh` (Windows 10/11 22H2+), `opencode` di PATH untuk FR-013 | Perilaku sama dengan yang dipakai operator; mudah diuji dengan fake runner/provider; tanpa CGO | `vishvananda/netlink` + Win32 IP Helper API (dua implementasi native, lebih banyak kode), membaca langsung DB OpenCode (skema tidak stabil) |
+| Adapter jaringan OS & statistik lokal | Netlink di Linux, `os/exec` ke `netsh`, dan `opencode stats --days 1 --json`; DNS mengikuti FR-012/019 | wgctrl-go + vishvananda/netlink, `netsh` (Windows 10/11 22H2+), `opencode` di PATH untuk FR-013 | Perilaku sama dengan yang dipakai operator; mudah diuji dengan fake runner/provider; tanpa CGO | `vishvananda/netlink` + Win32 IP Helper API (dua implementasi native, lebih banyak kode), membaca langsung DB OpenCode (skema tidak stabil) |
 | Cek hak admin & elevasi | `os.Geteuid` (Linux) + `golang.org/x/sys/windows` + `ShellExecuteExW` verb `runas` | `x/sys` v0.51.0 (terverifikasi 2026-12-29) | Pemeriksaan token admin yang andal di Windows dan relaunch UAC tanpa shell (FR-014); modul resmi Go | Parsing `whoami /groups` atau `net session` (bergantung bahasa OS dan rapuh), `powershell Start-Process` (butuh shell) |
 | Lock sesi | `github.com/gofrs/flock` | v0.13.2 (terverifikasi 2026-12-29) | Advisory lock lintas platform (`flock`/`LockFileEx`), tanpa CGO | File PID saja (race dan PID basi), `x/sys` langsung (lebih banyak kode platform) |
 | Kanal kontrol lokal | File `control/request.json` + `control/response.json` | Go 1.27.5 stdlib | Tanpa listener jaringan; mewarisi proteksi direktori admin-only; poll 250 ms | Unix socket/named pipe (butuh `go-winio` dan pengaturan ACL), TCP localhost (listener dan token tambahan) |
@@ -525,7 +531,7 @@ internal/daemon/          # loop run, timer, rotasi, rollback, cleanup
 ```
 Setiap paket memiliki test sendiri; `internal/runner` diuji dengan fake runner dan integration test bertag `integration`.
 
-Environment: local (mesin operator dengan Go 1.27.5) · CI (`windows-latest`, `ubuntu-latest`) · production (binary di mesin operator, dijalankan sebagai admin/root). Tidak ada staging server. CI gates: `gofmt -l`, `go vet ./...`, `go test ./...`, `go test -tags=integration ./...` (Windows dan Linux dengan hak admin), cross-compile tiga target, `govulncheck ./...`, dan pemeriksaan tidak ada secret.
+Environment: local (mesin operator dengan Go 1.27.5) · CI (`windows-latest`, `ubuntu-latest`) · production (binary di mesin operator, dijalankan sebagai admin/root). Tidak ada staging server. CI gates: `gofmt -l`, `go vet ./...`, `go test ./...`, tes integrasi runner (Windows dengan resource WireGuardNT dan hak admin, Linux dengan root di namespace terisolasi), cross-compile tiga target, `govulncheck ./...`, dan pemeriksaan tidak ada secret.
 
 ### 13.1 Alur kerja & tooling agen
 
@@ -579,7 +585,7 @@ Log: `log/slog` teks ke stdout untuk `start` (satu baris per event, timestamp UT
 | Level | Cakupan | Tool | Gate |
 |---|---|---|---|
 | Unit | Aritmetika prefix dan indeks, validasi config/route/host, state/fingerprint, editor file hosts (baris pengguna, marker, permission, symlink), penjadwalan timer dengan fake clock, parsing request/response, pemetaan error ke exit code | `go test ./...` | CI wajib, Windows dan Linux |
-| Integration | Adapter OS nyata: tambah/lepas alamat `/62` dan `/64` di interface WireGuard, tambah/lepas route, rollback, crash-injection, rekonsiliasi, kanal kontrol `rotate` | `go test -tags=integration ./...` dengan hak admin/root | CI wajib di `windows-latest` dan `ubuntu-latest` |
+| Integration | Adapter OS nyata: tambah/lepas alamat `/62` dan `/64` di interface WireGuard, tambah/lepas route, rollback, crash-injection, rekonsiliasi, kanal kontrol `rotate` | Prosedur integrasi di README (admin/root) | CI wajib di `windows-latest` dan `ubuntu-latest` |
 | End-to-end manual | WireGuard nyata di Windows 10/11 dan Linux: `start` memasang alamat dan route, koneksi keluar `curl -6` memakai alamat aktif, `rotate` mengganti alamat, stop membersihkan | Checklist pilot | Gate Fase 0 dan pilot Fase 1 |
 | Adversarial | Nama interface, gateway, prefix, metric, hostname, dan file request berisi input tidak valid atau berbahaya | Unit test + tinjauan kode | Sebelum rilis |
 
@@ -612,9 +618,9 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | ID | Asumsi | Cara validasi | Kapan |
 |---|---|---|---|
 | A-1 | Rotasi manual saat ini membutuhkan 3–5 menit dan dicatat terpisah | Ukur waktu 3 rotasi manual oleh operator | Awal Fase 0 |
-| A-2 | WireGuard terpasang dan server sudah me-route prefix utama (mis. `/60`, sekaligus blok pool) kembali ke mesin klien sebelum CLI dijalankan | Konfirmasi operator dan cek interface saat `start` | Awal Fase 0 |
+| A-2 | Driver WireGuard tersedia lewat binary Windows atau kernel Linux dan server sudah me-route prefix utama (mis. `/60`, sekaligus blok pool) kembali ke mesin klien sebelum CLI dijalankan | Konfirmasi operator dan cek interface saat `start` | Awal Fase 0 |
 | A-3 | Alamat aktif dipasang di interface WireGuard sehingga source selection OS memilih alamat dari prefix untuk tujuan global, sementara alamat tunnel (mis. `fdab::3`) tetap dipakai untuk tujuan di subnet tunnel; server meneruskan prefix pool tanpa NAT66 ke alamat lain | Uji `ping -6 -S <alamat-aktif>` dan layanan echo IPv6 dengan WireGuard nyata; lihat Q-2 dan Q-5 | Gate Fase 0 |
-| A-4 | Target resmi: Windows 10/11 22H2+ (amd64) dan Linux dengan iproute2 (amd64/arm64) | Konfirmasi operator; CI matrix dan pilot di mesin nyata | Sebelum Fase 1 |
+| A-4 | Target resmi: Windows 10/11 22H2+ (amd64) dan Linux dengan kernel WireGuard (amd64/arm64) | Konfirmasi operator; CI matrix dan pilot di mesin nyata | Sebelum Fase 1 |
 | A-5 | Satu operator admin, beberapa profil lokal dengan satu profil default terpilih, dan satu sesi aktif per profil di satu mesin | Tinjauan kebutuhan dan penggunaan pilot | Sebelum Fase 1 |
 | A-6 | Prefix routed/blok pool dari penyedia tetap selama sesi; bila berubah, operator menghentikan `start`, `reset`, lalu memperbarui config | Prosedur di README dan uji perubahan prefix | Sebelum Fase 1 |
 | A-7 | Program yang membuka koneksi keluar memakai source address selection OS tanpa binding manual, dan alamat aktif di interface WireGuard dipilih untuk tujuan global | Uji koneksi nyata di Fase 0; bila tidak, buka kembali NG-2 | Gate Fase 0 |
@@ -627,7 +633,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | Q-1 | Apakah Windows 10/11 dan Linux menerima alamat global IPv6 `/62` dan `/64` di interface WireGuard dan memakai alamat itu untuk koneksi keluar? Jika `/62` ditolak, apa fallback yang dipilih operator? | Operator + Eng | Sebelum Fase 1 (gate Fase 0) | FR-003, FR-004 |
 | Q-2 | Alamat apa saja yang ada di interface WireGuard target (hanya link-local, atau ada ULA/global), dan apakah dengan memasang alamat aktif di interface WireGuard source selection OS memilih alamat dari prefix (bukan alamat ULA tunnel) untuk tujuan global tanpa policy routing tambahan? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007 |
 | Q-5 | Apakah server WireGuard sudah me-route prefix pool kembali ke klien, mengizinkan prefix tersebut di `AllowedIPs` peer klien, dan meneruskan paket tanpa NAT66 sehingga exit IP sama dengan alamat aktif hasil rotasi? Bagaimana hasil `ping -6 -S <alamat-aktif>` dan layanan echo IPv6? | Operator | Sebelum Fase 1 (gate Fase 0) | FR-004, FR-007, G-1 |
-| Q-3 | Apakah dukungan resmi cukup Windows 10/11 22H2+ dan Linux dengan iproute2 (amd64/arm64), atau ada versi/distro lain yang wajib diuji? | Operator | Awal Fase 1 | NFR-006 |
+| Q-3 | Apakah dukungan resmi cukup Windows 10/11 22H2+ dan Linux dengan kernel WireGuard (amd64/arm64), atau ada versi/distro lain yang wajib diuji? | Operator | Awal Fase 1 | NFR-006 |
 | Q-4 | Apakah Fase 2 memerlukan `start` sebagai service (systemd/Windows Service) atau cukup dijalankan manual dari terminal? | Operator | Awal Fase 2 | NG-5 |
 | Q-6 | Setelah route default WireGuard dihapus saat `start`, apakah trafik IPv6 yang tidak ada di daftar route harus diblokir total di OS (termasuk lewat interface fisik/Wi-Fi, mis. dengan firewall atau blackhole route), atau cukup tidak lewat interface WireGuard? | Operator + Eng | Sebelum implementasi | FR-004 |
 | Q-7 | Dijawab 2026-12-29: block hosts ditulis ke file hosts OS sebagai entri IPv4 `0.0.0.0 <host> # wgshift-block` (bukan firewall), hanya berlaku selama sesi aktif aktif, dan dibersihkan otomatis saat stop/rekonsiliasi/reset; hanya hostname persis (bukan wildcard subdomain) dan IPv6 tidak diubah | Operator + Eng | Sudah dijawab | FR-012 |
@@ -656,6 +662,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-017 | Must | 1 | S-01, S-02, S-04 | E-01, E-03, E-04, E-05, E-06 | API-01, API-02, API-06, API-16, API-17 | `TestProfile_DefaultAndNamedDirs_FR017`, `TestProfile_StickySelection_FR017`, `TestProfile_UseSwitchesDefault_FR017`, `TestProfile_LegacyRootConfig_FR017`, `TestProfile_RequiredBeforeConfig_FR017`, `TestProfile_FlagOnlyForConfigSet_FR017`, `TestProfile_InvalidNames_FR017`, `TestStart_SelectedProfileUsesProfileDir_FR017`, `TestProfile_IndependentLock_FR017`, `TestProfile_ListProfiles_FR017`, `TestListProfiles_FR017`, `TestValidProfileName_FR017`, `TestProfileDataDir_FR017`, `TestSelectedProfileRoundTrip_FR017` |
 | FR-018 | Must | 1 | S-01, S-02 | E-01, E-04 | API-01, API-06, API-14 | `TestImport_FR018`, `TestTunnelLifecycle_FR018`, `TestIntegrationTunnel_FR018` |
 | FR-019 | Must | 1 | S-01, S-02 | E-01, E-04 | API-18 | TestMap_FR019, TestRules_FR012_FR019 |
+| FR-020 | Must | 1 | S-04 | E-04 | API-08 | TestInterfaceStatus_FR020, TestPeerStatus_FR020, TestMaintenance_FR020, TestEmbeddedDriver_FR020, TestIntegrationLocalPeers_FR020 |
 
 ## 22. Glosarium & Change Log
 
@@ -692,6 +699,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-29 | 0.9 | Tambah FR-012 block hosts IPv4: `blocked_hosts` di Config, `owned_hosts` di RunSession, `config block add/remove/list`, entri `0.0.0.0 <host> # wgshift-block` di file hosts OS selama sesi aktif aktif dan dilepas otomatis saat stop/rollback/rekonsiliasi/reset; kode error `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `host_block_failed`; Q-7 dijawab | Agen |
 | 2026-12-29 | 0.11 | Tambah FR-013 rotasi otomatis berbasis token OpenCode: provider `opencode stats --days 1 --json` tiap 30 detik (timeout 5 detik), hitungan exact seluruh counter token, config `auto_rotate_tokens`/`token_threshold_millions`, flag `--auto-rotate-tokens`/`--token-threshold <N>m`, rotasi `reason=token` tiap kelipatan ambang, baseline saat start/perubahan hari, WARN `token_stats_failed`; baris `token rotate`/`token threshold` di `config show` dan `status` | Agen |
 | 2026-12-29 | 0.12 | Tambah FR-014 elevasi UAC otomatis Windows (`ShellExecuteExW` verb `runas` untuk `config`/`run`/`rotate`/`status`/`reset` non-admin, `help`/`version` tanpa UAC) dan prompt interaktif `wgshift>` untuk double-click `wgshift.exe` di TTY tanpa argumen; jendela perintah elevated satu-kali menahan output sampai Enter | Agen |
+| 2026-12-30 | 0.25 | FR-020 tunnel mandiri, status peer, installer dan paket rilis | Agen |
 | 2026-12-30 | 0.24 | Proxy DNS lokal menggantikan block hosts. Pemetaan A dan AAAA per profil melalui config map. | Agen |
 | 2026-12-30 | 0.23 | Impor satu .conf per profil, start dan stop WireGuard otomatis, migrasi wajib sebelum start (FR-018) | Agen |
 | 2026-12-30 | 0.22 | FR-013 dan E-03: simpan `token_tier` dan `token_day` di `PoolState` agar progres ambang token OpenCode diingat antar stop/start; `start` mengejar rotasi untuk kelipatan yang terlewat selama sesi tidak aktif dan mereset tier saat hari berganti sehingga alamat aktif tidak melewati batas token | Agen |

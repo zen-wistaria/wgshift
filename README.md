@@ -15,12 +15,14 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 
 ## Prasyarat
 
-- Windows 10/11 22H2+ (amd64) atau Linux dengan iproute2 (amd64/arm64).
-- Windows memerlukan [WireGuard for Windows](https://www.wireguard.com/install/)
-  dengan `wireguard.exe` dan `wg.exe` di `C:\Program Files\WireGuard\`.
-  Linux memerlukan dukungan WireGuard, `wg` dan `wg-quick` dari
-  `wireguard-tools`. Tanpa aturan proxy, `wg-quick` membutuhkan `resolvconf`
-  bila file berisi `DNS`. Untuk sesi dengan aturan lihat bagian filter IPv4.
+- Windows 10/11 22H2+ (amd64) atau Linux amd64/arm64 dengan dukungan
+  WireGuard di kernel. Binary Windows membawa WireGuardNT resmi di dalam EXE.
+  Driver jaringan tetap digunakan oleh Windows. Tidak perlu menginstal aplikasi
+  WireGuard, `wg`, `wg-quick` maupun `ip` untuk menjalankan wgshift.
+- Linux dengan direktif `DNS` atau aturan block/map membutuhkan
+  `resolvectl` dan systemd-resolved yang aktif atau openresolv (`resolvconf -x`).
+  Profil tanpa DNS dapat berjalan tanpa keduanya. OpenCode hanya diperlukan
+  bila rotasi berdasarkan token diaktifkan.
 - Siapkan file klien WireGuard `.conf` dan matikan tunnel bernama sama
   di aplikasi lain sebelum menjalankan `wgshift start`.
 - Untuk egress IPv6 yang memakai alamat aktif, server harus me-route prefix
@@ -41,42 +43,73 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 Gunakan `--data-dir <path>` (di posisi mana pun) untuk mengganti direktori
 data, misalnya saat pengujian.
 
-## Build
+## Instalasi
+
+Unduh aset yang sesuai dari [GitHub Releases](https://github.com/zen-wistaria/wgshift/releases)
+dan periksa hash file terhadap `SHA256SUMS`.
+
+| Platform | Installer | Portable |
+|---|---|---|
+| Windows amd64 | `wgshift-setup-windows-amd64.exe` | `wgshift-windows-amd64.exe` |
+| Linux amd64 | `wgshift-amd64.deb` atau `wgshift-amd64.rpm` | `wgshift-linux-amd64` |
+| Linux arm64 | `wgshift-arm64.deb` atau `wgshift-arm64.rpm` | `wgshift-linux-arm64` |
+
+Jalankan installer Windows sebagai Administrator, lalu buka terminal baru.
+Installer memasang `wgshift.exe` ke `C:\Program Files\wgshift` dan menambahkan
+folder ini ke PATH. Untuk mode portable, simpan EXE di lokasi tepercaya yang
+tidak dapat ditulis pengguna lain. Ganti namanya menjadi `wgshift.exe` bila
+diinginkan. Jangan memindahkan file selama sesi aktif.
+Gunakan `Get-FileHash .\wgshift-setup-windows-amd64.exe` di PowerShell.
+
+Contoh Linux amd64 (pilih satu sesuai distribusi, ganti `amd64` dengan
+`arm64` bila perlu).
 
 ```bash
-go build -o bin/wgshift ./cmd/wgshift
+sudo apt install ./wgshift-amd64.deb
+sudo dnf install ./wgshift-amd64.rpm
+sudo install -m 0755 wgshift-linux-amd64 /usr/local/bin/wgshift
 ```
 
-Versi dan author dapat diisi saat build lewat `-ldflags -X`; keduanya
-ditampilkan oleh `wgshift about` (default `Version=0.1.0`, author
-`zen-wistaria`, lisensi MIT):
+Hentikan semua sesi sebelum upgrade, terutama dari versi yang memakai
+WireGuard eksternal. Jika ada sisa sesi lama, bersihkan dengan versi lama
+dahulu. Installer versi baru meminta wgshift menghentikan sesi direktori
+default sebelum penggantian atau penghapusan aplikasi. Untuk `--data-dir`
+khusus, jalankan `stop` dengan direktori yang sama secara manual.
+Profil dan kunci tetap tersimpan saat upgrade atau uninstall. Uninstaller
+Windows menawarkan penghapusan data secara terpisah dengan pilihan awal Tidak.
+Instalasi WireGuard lain tidak dihapus.
 
-```bash
-go build \
-  -ldflags "-X wgshift/internal/cli.Version=1.0.0 -X wgshift/internal/cli.Author=zen-wistaria" \
-  -o bin/wgshift ./cmd/wgshift
-```
+## Build dan rilis
 
-Windows PowerShell:
+Gunakan Go sesuai `go.mod`. Untuk Windows amd64, jalankan PowerShell 7 di
+akar repo. Skrip mengunduh WireGuardNT 1.1, memverifikasi SHA-256, lalu
+menyematkan DLL resmi beserta lisensinya ke resource EXE menggunakan
+go-winres. Perintah `go build` tanpa tahap resource hanya cocok untuk
+pengecekan kompilasi Windows dan tidak dapat membuka tunnel.
 
 ```powershell
-go build -o bin\wgshift.exe .\cmd\wgshift
-go build -ldflags "-X wgshift/internal/cli.Version=1.0.0 -X wgshift/internal/cli.Author=zen-wistaria" -o bin\wgshift.exe .\cmd\wgshift
+./packaging/windows/build.ps1
+python packaging/notices.py
+./packaging/windows/setup.ps1
 ```
 
-Cross-compile:
+Dua langkah terakhir hanya untuk installer. Skrip setup memakai Inno Setup
+portable dari folder build. Output berada di `dist/`. Build Linux biasa
+tidak memerlukan Python.
 
 ```bash
-GOOS=windows GOARCH=amd64 go build ./cmd/wgshift
-GOOS=linux GOARCH=amd64 go build ./cmd/wgshift
-GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
+CGO_ENABLED=0 go build -o bin/wgshift ./cmd/wgshift
+# Untuk kedua arsitektur dan keempat paket, siapkan nFPM 2.49.2 di PATH.
+python3 packaging/linux/build.py
 ```
 
-Push tag `v*` (mis. `v1.0.0`) untuk memicu `.github/workflows/release.yml`:
-workflow membangun `wgshift-windows-amd64.exe`, `wgshift-linux-amd64`, dan
-`wgshift-linux-arm64` dengan versi dari tag (tanpa awalan `v`) serta author dari
-variabel repository `AUTHOR` (fallback `zen-wistaria`), lalu menerbitkan GitHub
-Release beserta `SHA256SUMS`.
+Tag versi semantik seperti `v1.2.0` memicu `.github/workflows/release.yml`.
+Job Linux dan Windows membangun aset secara terpisah. Job publikasi menunggu
+keduanya, memeriksa kelengkapan file, membuat `SHA256SUMS`, dan menerbitkan
+aset termasuk `THIRD-PARTY.txt` dan `WireGuardNT-LICENSE.txt`.
+Versi berasal dari tag dan author berasal dari variabel repository `AUTHOR`
+(default `zen-wistaria`). Sertakan pemberitahuan lisensi saat mendistribusikan
+ulang. Installer dan EXE wgshift lokal belum ditandatangani.
 
 ## Urutan Pemakaian
 
@@ -194,20 +227,22 @@ route bisa ditambahkan sekaligus dengan prefix IPv6 dipisah koma, misalnya
 file dengan nama berbeda otomatis membuat `config route list`, `status`, dan `start`
 berikutnya memakai interface baru untuk semua route.
 
-Saat `start`, wgshift menjalankan layanan tunnel WireGuard di Windows atau
-`wg-quick up` di Linux. Ia menunggu hingga 15 detik untuk proses ini, termasuk
-interface berstatus UP dan pemeriksaan `wg show` berhasil. Kesiapan lokal ini
-tidak menjamin handshake dengan peer. Setelah itu wgshift menghapus route default di
-interface WireGuard: `::/0`, serta `::/1` dan `8000::/1` yang dipasang
-WireGuard Windows untuk `AllowedIPs ::/0`, agar hanya route yang terdaftar di
-config yang memakai tunnel. Untuk
-meneruskan semua trafik IPv6 lewat tunnel, tambahkan `::/0` ke config seperti
-contoh di atas; route itu ditambahkan dan menjadi milik sesi (dilepas saat
-stop). Di Linux, `wg-quick` bisa membuat aturan policy routing tersendiri
-untuk `AllowedIPs = ::/0`. Jika seluruh route akan diatur oleh wgshift, gunakan
-`Table = off` di bagian `[Interface]` sebelum impor dan tambahkan route yang
-diperlukan secara eksplisit. Pengaturan itu juga mematikan pembuatan route IPv4
-otomatis oleh wg-quick.
+Saat `start`, wgshift menjalankan service sementara dari EXE yang sama
+di Windows atau membuat interface WireGuard kernel melalui Netlink di Linux.
+Waktu tunggu maksimal 15 detik untuk interface UP dan konfigurasi peer yang
+dapat dibaca. `status` menampilkan kondisi interface, endpoint, handshake UTC,
+keepalive dan jumlah byte per peer. Tanda `-` pada handshake berarti belum
+ada handshake. Saat idle, periksa lagi setelah ada trafik melalui tunnel.
+
+wgshift menghapus route IPv6 default pada interface saat startup. Tambahkan
+`::/0` ke daftar route profil jika semua IPv6 harus melalui tunnel.
+Linux memasang route dari AllowedIPs selain default IPv6 untuk Table otomatis.
+`Table = off` menonaktifkan route otomatis. Nilai Table numerik menempatkan
+route peer pada tabel itu. Untuk route default otomatis IPv4 dan route
+`::/0` profil, wgshift menggunakan tabel tersendiri dan aturan yang
+mengecualikan paket dengan fwmark socket WireGuard. Pengaturan ini tidak
+menambahkan firewall kill switch di Linux. Uji akses jaringan lokal dan
+kebijakan routing khusus sebelum menerapkan pada mesin produksi.
 
 Catatan: dukungan alamat `/62` di interface WireGuard masih menunggu hasil
 spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
@@ -324,7 +359,7 @@ alamat aktif berada di interface yang sama dengan route keluar, OS memilihnya
 sebagai source untuk tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai
 untuk trafik ke subnet tunnel. Saat `stop` atau SIGTERM, wgshift menghentikan rotasi dan
 melepas kebijakan DNS, alamat aktif, dan route milik sesi sebelum menghentikan
-layanan tunnel Windows atau menjalankan `wg-quick down` di Linux.
+layanan tunnel Windows atau menghapus interface milik profil di Linux.
 `next_index`, tanda terpakai, dan
 `active_address` di state dipertahankan sehingga `start` berikutnya memakai ulang
 alamat yang sama tanpa menaikkan `next_index`. Alamat lama `subnet::1` di state
@@ -423,7 +458,18 @@ berikutnya menulis pilihan profil `default` tanpa memindahkan config lama.
 gofmt -l .
 go vet ./...
 go test ./...
-go test -tags=integration ./...   # butuh admin/root; mengubah alamat/route OS
+# Linux dengan namespace jaringan terisolasi
+go test -c -tags=integration -o /tmp/wgshift-runner.test ./internal/runner
+sudo unshare --net sh -ec 'ip link set lo up
+  WGSHIFT_ISOLATED_NETNS=1 PATH=/nonexistent /tmp/wgshift-runner.test -test.run "^TestIntegration" -test.v'
+```
+
+Di Windows, gunakan PowerShell Administrator pada mesin uji karena tes
+integrasi mengubah interface dan route sementara.
+
+```powershell
+./packaging/windows/build.ps1 -Integration
+./bin/runner-integration.exe '-test.run' '^TestIntegration' '-test.v'
 ```
 
 Integration test runner Linux/Windows berjalan di CI (`ubuntu-latest` dan

@@ -23,7 +23,13 @@ jobs:
           cache: true
       - name: Check formatting
         shell: bash
-        run: test -z "$(gofmt -l .)"
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [[ -n "$unformatted" ]]; then
+            echo "Run gofmt -w on the following files:"
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
       - name: Test
@@ -41,14 +47,19 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Integration tests
-        shell: bash
+      - name: Linux integration tests in an isolated network namespace
+        if: runner.os == 'Linux'
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo env "PATH=$PATH" go test -tags=integration ./...
-          else
-            go test -tags=integration ./...
-          fi
+          go test -c -tags=integration -o "$RUNNER_TEMP/runner.test" ./internal/runner
+          sudo unshare --net sh -ec 'ip link set lo up
+            WGSHIFT_ISOLATED_NETNS=1 PATH=/nonexistent "$1" -test.run "^TestIntegration" -test.v' sh "$RUNNER_TEMP/runner.test"
+      - name: Windows integration tests with embedded WireGuardNT
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./packaging/windows/build.ps1 -Integration
+          ./bin/runner-integration.exe '-test.run' '^TestIntegration' '-test.v'
+          if ($LASTEXITCODE) {exit 1}
 
   build:
     runs-on: ubuntu-latest
@@ -62,7 +73,7 @@ jobs:
         shell: bash
         run: |
           for target in windows/amd64 linux/amd64 linux/arm64; do
-            GOOS="${target%/*}" GOARCH="${target#*/}" \
+            CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" \
               go build -o "$RUNNER_TEMP/wgshift-${target%/*}-${target#*/}" ./cmd/wgshift
           done
       - name: Vulnerabilities

@@ -6,20 +6,16 @@ import (
 	"context"
 	"net/netip"
 	"os"
-	"os/exec"
 	"runtime"
 	"testing"
 )
 
 func TestIntegrationIPRunner_T005(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("iproute2 integration is linux only")
+		t.Skip("Netlink integration is linux only")
 	}
 	if os.Geteuid() != 0 {
-		t.Skip("iproute2 integration requires root")
-	}
-	if _, err := exec.LookPath("ip"); err != nil {
-		t.Skipf("iproute2 not available: %v", err)
+		t.Skip("Netlink integration requires root")
 	}
 	if err := CheckPrivilege(); err != nil {
 		t.Fatalf("CheckPrivilege() as root = %v", err)

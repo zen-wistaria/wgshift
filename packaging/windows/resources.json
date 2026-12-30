@@ -1,0 +1,6 @@
+{
+  "RT_RCDATA": {
+    "WIREGUARD.DLL": {"0000": "../../bin/native-tools/wireguard-nt/bin/amd64/wireguard.dll"},
+    "WIREGUARD.LICENSE": {"0000": "../../bin/native-tools/wireguard-nt/LICENSE.txt"}
+  }
+}

@@ -222,6 +222,8 @@ wgshift> exit
 
 ## 10. Spesifikasi Permukaan CLI
 
+Perubahan 0.25 (FR-020). S-04 menampilkan status interface WireGuard, jumlah peer, endpoint, handshake UTC, keepalive dan penghitung byte bila sesi aktif dapat dibaca. Tampilkan tanda hubung untuk handshake yang belum terjadi. Jangan tampilkan kunci.
+
 Perubahan 0.24 (FR-012/019). S-01 mempertahankan config block dan menambah `config map add --host app.example --ip 2001:db8::1`, `config map remove --host app.example [--ip 2001:db8::1]` dan `config map list` (tabel HOST dan IP, header saja saat kosong). S-02 mengaktifkan proxy DNS lokal hanya untuk profil dengan aturan. Blok IPv4 mengembalikan NODATA. Alamat IPv4 dan IPv6 dapat dipetakan terpisah. Kegagalan aktivasi memakai host_block_failed. Sesi baru tidak menulis hosts.
 
 Perubahan 2026-12-30 (FR-018). S-01 menampilkan `WireGuard` dengan nilai `imported` atau `not imported`, tanpa path sumber atau isi. Gunakan `config set --wg-config <file.conf>` untuk impor atau mengganti interface. S-02 menolak profil tanpa impor dengan petunjuk impor. Sesi menunggu tunnel dan interface aktif sebelum konfigurasi IPv6. Stop menunggu pembersihan sesi lalu pemutusan tunnel. Kegagalan memakai blok error standar.

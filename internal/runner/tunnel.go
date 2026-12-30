@@ -13,8 +13,15 @@ import (
 	"wgshift/internal/config"
 )
 
-// FR-018: the only persistent source is config.json. Both native tools also
-// need a private file whose basename determines the interface name.
+// PeerStatus contains only public telemetry (FR-020).
+type PeerStatus struct {
+	Endpoint       string
+	Handshake      time.Time
+	Sent, Received int64
+	Keepalive      int
+}
+
+// FR-018: the private runtime file also identifies the session during recovery.
 type tunnelManager struct{}
 
 func tunnelPath(dir, name string) (string, error) {
@@ -46,6 +53,9 @@ func (tunnelManager) TunnelUp(ctx context.Context, dir, name, data string) (bool
 	}
 	// Never forward command output: parse errors may echo key material.
 	if err := startTunnel(ctx, path); err != nil {
+		if ErrorCode(err) != "" {
+			return true, err
+		}
 		return true, &Error{Code: "start_failed", Message: "WireGuard could not start the imported tunnel"}
 	}
 	if err := waitTunnel(ctx, func() bool {

@@ -28,7 +28,7 @@ func TestIntegrationTunnel_FR018(t *testing.T) {
 	}
 	name := fmt.Sprintf("ws%d", os.Getpid())
 	if err := preflightTunnel(name); err != nil {
-		t.Skipf("WireGuard unavailable: %v", err)
+		t.Fatalf("WireGuard unavailable: %v", err)
 	}
 	dir := t.TempDir()
 	data := "[Interface]\nPrivateKey = " + key() + "\nAddress = fd00:1234::2/128\n[Peer]\nPublicKey = " + key() + "\nAllowedIPs = fd00:1234::1/128\n"
@@ -57,5 +57,9 @@ func TestIntegrationTunnel_FR018(t *testing.T) {
 	}
 	if exists, err := r.InterfaceExists(name); err != nil || !exists {
 		t.Fatalf("interface not ready: %v", err)
+	}
+	peers, err := TunnelPeers(name)
+	if err != nil || len(peers) != 1 || !peers[0].Handshake.IsZero() {
+		t.Fatalf("unexpected peer status: %v", err)
 	}
 }

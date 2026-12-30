@@ -796,7 +796,7 @@ func configErrorHint(code string) string {
 	case "timeout":
 		return `check the session status and log then try again`
 	case "start_failed":
-		return `check WireGuard installation, tunnel conflicts and data directory permissions`
+		return `check kernel or driver support, tunnel conflicts and data directory permissions`
 	default:
 		return ""
 	}

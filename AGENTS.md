@@ -10,7 +10,7 @@ Sumber kebenaran: `docs/product/PRD.md` (apa), `docs/product/DESIGN.md` (tampila
 | Parser CLI | `flag` + dispatcher internal (stdlib) | Go 1.27.5 |
 | Aritmetika IPv6 | `net/netip` (stdlib) | Go 1.27.5 |
 | Config / state | JSON + `encoding/json`, tulis atomik | Go 1.27.5 |
-| Adapter OS | `os/exec` ke `ip` (iproute2) dan `netsh` | iproute2 target; `netsh` Windows 10/11 22H2+ |
+| Adapter OS | Netlink dan wgctrl di Linux, WireGuardNT tertanam dan `netsh` di Windows | Versi modul di go.mod, WireGuardNT 1.1; `netsh` Windows 10/11 22H2+ |
 | Cek admin | `os.Geteuid` + `golang.org/x/sys/windows` | `x/sys` v0.51.0 |
 | Lock sesi | `github.com/gofrs/flock` | v0.13.2 |
 | Tes | `testing` (stdlib) + fake runner + tag `integration` | Go 1.27.5 |
@@ -21,11 +21,12 @@ Jangan menambah dependensi tanpa alasan di deskripsi PR. Utamakan fitur stdlib s
 
 ```bash
 go build -o bin/wgshift ./cmd/wgshift        # Linux
-go build -o bin/wgshift.exe ./cmd/wgshift    # Windows (PowerShell: bin\wgshift.exe)
+./packaging/windows/build.ps1                  # Windows PowerShell, EXE mandiri dalam dist/
 gofmt -l .                                               # harus kosong
 go vet ./...
 go test ./...
-go test -tags=integration ./...                          # butuh root/admin; mengubah loopback/route OS
+go test -tags=integration ./...                          # Linux dengan root di namespace terisolasi
+./packaging/windows/build.ps1 -Integration               # Windows, lalu bin/runner-integration.exe sebagai admin
 GOOS=linux GOARCH=amd64 go build ./cmd/wgshift
 GOOS=linux GOARCH=arm64 go build ./cmd/wgshift
 GOOS=windows GOARCH=amd64 go build ./cmd/wgshift
@@ -42,7 +43,7 @@ internal/cli/        definisi perintah, flag, render, exit code
 internal/config/     skema config, validasi route, load/save atomik
 internal/pool/       aritmetika prefix IPv6 dan alokasi indeks
 internal/state/      state, session, lock, request/response, rekonsiliasi
-internal/runner/     interface Runner, adapter ip (Linux), adapter netsh (Windows), editor file hosts OS
+internal/runner/     interface Runner, adapter Netlink (Linux), adapter netsh (Windows), editor file hosts OS
 internal/daemon/     loop run, timer, rotasi, rollback, cleanup
 docs/product/        PRD, DESIGN, TASKS, tokens-terminal.json
 ```
@@ -83,7 +84,7 @@ docs/product/        PRD, DESIGN, TASKS, tokens-terminal.json
 1. Ambil task `todo` berikutnya di `docs/product/TASKS.md` yang dependensinya selesai; baca FR, AC, dan spesifikasi DESIGN terkait (gunakan graf bila ada). Tulis asumsi sebelum koding.
 2. Tulis atau perbarui test dari AC PRD lebih dulu.
 3. Implementasikan perubahan terkecil yang membuat test lulus. Tanpa refactor di luar lingkup.
-4. Jalankan `gofmt -l .`, `go vet ./...`, `go test ./...`; untuk task OS jalankan juga `go test -tags=integration ./...` dengan hak admin/root.
+4. Jalankan `gofmt -l .`, `go vet ./...`, `go test ./...`; untuk task OS jalankan juga tes integrasi sesuai README dengan hak admin/root.
 5. Untuk perubahan tampilan CLI, jalankan checklist **CLI visual QA** di DESIGN.md §13 (Windows Terminal/cmd/PowerShell/Linux, 80 dan 120 kolom, `NO_COLOR`, pipa).
 6. Perbarui status TASKS.md; bila perilaku berubah, perbarui PRD/DESIGN dan change log, lalu `/graphify . --update`.
 

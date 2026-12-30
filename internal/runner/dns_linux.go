@@ -48,24 +48,40 @@ func checkDNSManager() error {
 	return err
 }
 
-func applyDNS(ctx context.Context, id, iface string, names, search []string) error {
+func applyDNS(ctx context.Context, id, iface string, names, search []string, servers []netip.Addr) error {
+	var dns []string
+	if len(names) > 0 {
+		dns = []string{dnsproxy.Loopback}
+	} else {
+		for _, ip := range servers {
+			dns = append(dns, ip.String())
+		}
+	}
+	for _, suffix := range search {
+		if strings.HasPrefix(suffix, "-") || strings.ContainsAny(suffix, " \t\r\n") {
+			return errors.New("invalid DNS search domain")
+		}
+	}
 	if usesResolved() {
-		if err := exec.CommandContext(ctx, "resolvectl", "dns", iface, dnsproxy.Loopback).Run(); err != nil {
-			return err
-		}
-		args := []string{"domain", iface, "~."}
-		for _, suffix := range search {
-			if strings.HasPrefix(suffix, "-") {
-				return errors.New("invalid DNS search domain")
+		if len(dns) > 0 {
+			if err := exec.CommandContext(ctx, "resolvectl", append([]string{"dns", iface}, dns...)...).Run(); err != nil {
+				return err
 			}
-			args = append(args, suffix)
 		}
+		args := []string{"domain", iface}
+		if len(dns) > 0 {
+			args = append(args, "~.")
+		}
+		args = append(args, search...)
 		return exec.CommandContext(ctx, "resolvectl", args...).Run()
 	}
-	// Like wg-quick, use the system resolvconf manager. The private record
+	// Use the system resolvconf manager. The private record
 	// identifies this session and restores previous nameservers on removal.
 	cmd := exec.CommandContext(ctx, "resolvconf", "-a", "lo."+id, "-m", "0", "-x")
-	input := "nameserver " + dnsproxy.Loopback + "\n"
+	var input string
+	for _, addr := range dns {
+		input += "nameserver " + addr + "\n"
+	}
 	if len(search) > 0 {
 		input += "search " + strings.Join(search, " ") + "\n"
 	}

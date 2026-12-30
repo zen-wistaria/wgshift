@@ -1,6 +1,6 @@
 // Package runner wraps the OS network operations required by run, rotation,
 // and cleanup: IPv6 addresses on the configured interface and routes via
-// iproute2 (Linux) or netsh (Windows) (FR-006, NFR-004, NFR-005).
+// Netlink (Linux) or netsh (Windows) (FR-006, NFR-004, NFR-005).
 //
 // Commands are built as argument slices and executed with
 // exec.CommandContext without a shell. Inputs are validated with net/netip and

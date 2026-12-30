@@ -2,42 +2,110 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  CGO_ENABLED: '0'
+  AUTHOR: ${{ vars.AUTHOR || 'zen-wistaria' }}
 
 jobs:
-  build:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
-      - name: Build release binaries
-        shell: bash
-        env:
-          AUTHOR: ${{ vars.AUTHOR || 'zen-wistaria' }}
+      - name: Build Linux executables and packages
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          mkdir -p dist
-          ldflags="-s -w -X 'wgshift/internal/cli.Version=${version}' -X 'wgshift/internal/cli.Author=${AUTHOR}'"
-          GOOS=windows GOARCH=amd64 go build -ldflags "$ldflags" -o dist/wgshift-windows-amd64.exe ./cmd/wgshift
-          GOOS=linux GOARCH=amd64 go build -ldflags "$ldflags" -o dist/wgshift-linux-amd64 ./cmd/wgshift
-          GOOS=linux GOARCH=arm64 go build -ldflags "$ldflags" -o dist/wgshift-linux-arm64 ./cmd/wgshift
-          (cd dist && sha256sum wgshift-windows-amd64.exe wgshift-linux-amd64 wgshift-linux-arm64 > SHA256SUMS)
+          go test ./...
+          sudo apt-get update
+          sudo apt-get install -y rpm
+          curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz -o "$RUNNER_TEMP/nfpm.tar.gz"
+          echo "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP" nfpm
+          export PATH="$RUNNER_TEMP:$PATH"
+          python3 packaging/linux/build.py "${GITHUB_REF_NAME#v}"
+          for arch in amd64 arm64; do
+            dpkg-deb --info "dist/wgshift-$arch.deb"
+            rpm -qip "dist/wgshift-$arch.rpm"
+          done
+          dist/wgshift-linux-amd64 version
+          sudo dpkg -i dist/wgshift-amd64.deb
+          cmp /usr/bin/wgshift dist/wgshift-linux-amd64
+          sudo wgshift config set --profile default --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface demo
+          sudo sha256sum /var/lib/wgshift/config.json > "$RUNNER_TEMP/profile.sha256"
+          sudo dpkg -i dist/wgshift-amd64.deb
+          sudo sha256sum -c "$RUNNER_TEMP/profile.sha256"
+          sudo dpkg -r wgshift
+          test ! -e /usr/bin/wgshift
+          sudo sha256sum -c "$RUNNER_TEMP/profile.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          if-no-files-found: error
+          path: dist/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build and verify portable EXE and installer
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          go test ./...
+          if ($LASTEXITCODE) {exit 1}
+          python packaging/notices.py
+          if ($LASTEXITCODE) {exit 1}
+          ./packaging/windows/build.ps1 -Version $version -Author $env:AUTHOR -Integration
+          ./bin/runner-integration.exe '-test.run' '^TestIntegrationTunnel_FR018$' '-test.v'
+          if ($LASTEXITCODE) {exit 1}
+          ./packaging/windows/build.ps1 -Version $version -Author $env:AUTHOR
+          ./packaging/windows/setup.ps1 -Version $version
+          ./packaging/windows/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/WireGuardNT-LICENSE.txt
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify release assets and create checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for file in wgshift-{setup-windows-amd64.exe,windows-amd64.exe,linux-amd64,linux-arm64} wgshift-{amd64,arm64}.{deb,rpm} WireGuardNT-LICENSE.txt THIRD-PARTY.txt; do
+            test -s "$file"
+          done
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - name: Publish GitHub release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
           fi

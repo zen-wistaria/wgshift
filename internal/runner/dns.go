@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -52,12 +53,21 @@ func (tunnelManager) StartDNS(cfg config.Config) (io.Closer, error) {
 	return proxy, nil
 }
 
+// FR-020: Linux also delegates plain profile DNS to the resolver manager.
+func NeedsDNS(cfg config.Config) bool {
+	if cfg.HasDNSRules() {
+		return true
+	}
+	servers, search := wireGuardDNS(cfg.WireGuardConfig)
+	return runtime.GOOS == "linux" && len(servers)+len(search) > 0
+}
+
 func (tunnelManager) ApplyDNS(ctx context.Context, id string, cfg config.Config) error {
-	_, search := wireGuardDNS(cfg.WireGuardConfig)
+	servers, search := wireGuardDNS(cfg.WireGuardConfig)
 	names := slices.Clone(cfg.BlockedHosts)
 	for _, m := range cfg.HostMaps {
 		names = append(names, m.Host)
 	}
 	slices.Sort(names)
-	return applyDNS(ctx, id, cfg.Interface, slices.Compact(names), search)
+	return applyDNS(ctx, id, cfg.Interface, slices.Compact(names), search, servers)
 }

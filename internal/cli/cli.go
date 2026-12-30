@@ -20,7 +20,7 @@ import (
 // Version and Author are reported by `version`/`about` and can be overridden
 // at build time with -ldflags "-X wgshift/internal/cli.Version=... -X ...Author=...".
 var (
-	Version = "0.1.0"
+	Version = "1.2.0-dev"
 	Author  = "zen-wistaria"
 )
 
@@ -175,6 +175,11 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return 0
 	}
 	switch rest[0] {
+	case "--wgshift-maintenance":
+		if len(rest) != 1 {
+			return 2
+		}
+		return prepareMaintenance(ctx)
 	case "version":
 		fmt.Fprintf(stdout, "wgshift %s\n", Version)
 		return 0

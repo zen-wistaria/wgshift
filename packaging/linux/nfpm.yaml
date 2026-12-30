@@ -1,0 +1,28 @@
+name: wgshift
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+maintainer: zen-wistaria
+description: WireGuard tunnel management, DNS filtering and IPv6 rotation.
+homepage: https://github.com/zen-wistaria/wgshift
+license: MIT
+contents:
+  - src: dist/wgshift-linux-${ARCH}
+    dst: /usr/bin/wgshift
+    file_info:
+      mode: 0755
+  - src: LICENSE
+    dst: /usr/share/doc/wgshift/LICENSE
+    file_info:
+      mode: 0644
+  - src: README.md
+    dst: /usr/share/doc/wgshift/README.md
+    file_info:
+      mode: 0644
+  - src: dist/THIRD-PARTY.txt
+    dst: /usr/share/doc/wgshift/THIRD-PARTY.txt
+    file_info:
+      mode: 0644
+scripts:
+  preinstall: packaging/linux/maintenance.sh
+  preremove: packaging/linux/maintenance.sh

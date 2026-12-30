@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"strconv"
+	"time"
 
 	"wgshift/internal/config"
 	"wgshift/internal/pool"
+	"wgshift/internal/runner"
 	"wgshift/internal/state"
 )
 
@@ -104,6 +107,15 @@ func statusCommand(args []string, ctx commandContext) int {
 		{Label: "pool used", Value: fmt.Sprintf("%d/%d", ps.NextIndex, p.Size())},
 		{Label: "recovery", Value: recovery},
 	}
+	if held && session != nil && session.OwnedTunnel != "" {
+		iface, _ := net.InterfaceByName(session.OwnedTunnel)
+		sessionRows = append(sessionRows, SummaryRow{Label: "interface state", Value: interfaceStatus(iface)})
+		peers, err := runner.TunnelPeers(session.OwnedTunnel)
+		sessionRows = append(sessionRows, peerRows(session.OwnedTunnel, peers, err)...)
+		if session.OwnedDNS != "" && cfg.HasDNSRules() {
+			sessionRows = append(sessionRows, SummaryRow{Label: "DNS proxy", Value: config.DNSLoopback + ":53"}, SummaryRow{Label: "blocked hosts", Value: strconv.Itoa(len(cfg.BlockedHosts))}, SummaryRow{Label: "host mappings", Value: strconv.Itoa(len(cfg.HostMaps))})
+		}
+	}
 	if err := writeStatus(ctx.stdout, configRows, sessionRows, routes); err != nil {
 		return 1
 	}
@@ -162,4 +174,32 @@ func writeStatus(w io.Writer, configRows, sessionRows []SummaryRow, routes [][]s
 		return err
 	}
 	return WriteTable(w, statusRouteColumns, routes, 0)
+}
+
+func interfaceStatus(iface *net.Interface) string {
+	if iface == nil {
+		return "unavailable"
+	}
+	if iface.Flags&net.FlagUp != 0 {
+		return "up"
+	}
+	return "down"
+}
+
+// FR-020: local readiness does not imply a successful handshake.
+func peerRows(name string, peers []runner.PeerStatus, err error) []SummaryRow {
+	rows := []SummaryRow{{Label: "WireGuard", Value: name}}
+	if err != nil {
+		return append(rows, SummaryRow{Label: "peer status", Value: "unavailable"})
+	}
+	rows = append(rows, SummaryRow{Label: "peers", Value: strconv.Itoa(len(peers))})
+	for i, p := range peers {
+		handshake := ""
+		if !p.Handshake.IsZero() {
+			handshake = p.Handshake.UTC().Format(time.RFC3339)
+		}
+		rows = append(rows, SummaryRow{Label: fmt.Sprintf("peer %d endpoint", i+1), Value: p.Endpoint},
+			SummaryRow{Label: "handshake", Value: handshake}, SummaryRow{Label: "received", Value: fmt.Sprintf("%d B", p.Received)}, SummaryRow{Label: "sent", Value: fmt.Sprintf("%d B", p.Sent)}, SummaryRow{Label: "keepalive", Value: fmt.Sprintf("%ds", p.Keepalive)})
+	}
+	return rows
 }

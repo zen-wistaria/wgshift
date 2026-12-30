@@ -29,10 +29,12 @@ const (
 type RotationReason string
 
 const (
-	RotationStartup RotationReason = "startup"
-	RotationAuto    RotationReason = "auto"
-	RotationManual  RotationReason = "manual"
-	RotationToken   RotationReason = "token"
+	RotationStartup  RotationReason = "startup"
+	RotationAuto     RotationReason = "auto"
+	RotationManual   RotationReason = "manual"
+	RotationToken    RotationReason = "token"
+	RotationFailure  RotationReason = "failure"
+	RotationSchedule RotationReason = "schedule"
 )
 
 // OwnedRoute is an E-02 route recorded in RunSession. It is written before

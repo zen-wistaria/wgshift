@@ -100,6 +100,7 @@ func extended(args []string, c commandContext) int {
 		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 		flags.BoolVar(&f.Recycle, "recycle", f.Recycle, "")
 		flags.StringVar(&f.RecycleAfter, "recycle-after", f.RecycleAfter, "")
+		flags.StringVar(&f.Schedule, "schedule", f.Schedule, "")
 		if err := parseFlags(flags, args); err != nil {
 			return bad(err.Error())
 		}

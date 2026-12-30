@@ -51,6 +51,11 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		tokenC = d.after(0)
 	}
 
+	var daily <-chan time.Time
+
+	if d.cfg.Features.Schedule != "" {
+		daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
+	}
 	poll := time.NewTicker(d.controlPoll)
 	defer poll.Stop()
 
@@ -76,6 +81,9 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		case <-ctx.Done():
 			d.rejectShuttingDown()
 			return d.Stop(ctx)
+		case <-daily:
+			_ = d.Rotate(ctx, state.RotationSchedule)
+			daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
 		case <-d.rotationReset:
 			applyReset()
 		case <-tokenC:

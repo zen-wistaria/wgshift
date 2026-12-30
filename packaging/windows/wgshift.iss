@@ -39,7 +39,7 @@ const
   EnvKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
   OwnerKey = 'Software\wgshift\Installer';
 
-function StopSessions(): Boolean;
+function StopSessions(Mode: String): Boolean;
 var
   Exe: String;
   Code: Integer;
@@ -47,20 +47,20 @@ begin
   Exe := ExpandConstant('{app}\wgshift.exe');
   Result := True;
   if FileExists(Exe) then begin
-    Result := Exec(Exe, '--wgshift-maintenance', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Result := Exec(Exe, Mode, '', SW_HIDE, ewWaitUntilTerminated, Code);
     if Result then Result := Code = 0;
   end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if not StopSessions() then
+  if not StopSessions('--wgshift-maintenance') then
     Result := 'Unable to stop wgshift sessions. Run wgshift stop and retry.';
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  Result := StopSessions();
+  Result := StopSessions('--wgshift-uninstall');
   if not Result then
     SuppressibleMsgBox('Unable to stop wgshift. Stop active sessions and retry.', mbError, MB_OK, IDOK);
 end;

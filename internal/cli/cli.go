@@ -175,8 +175,27 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return 0
 	}
 	switch rest[0] {
-	case "settings", "pool", "history", "backup", "restore", "doctor", "update":
+	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update":
 		return extended(rest, ctx)
+	case "--wgshift-uninstall":
+		if len(rest) != 1 {
+			return 2
+		}
+		if code := prepareMaintenance(ctx); code != 0 {
+			return code
+		}
+		names, _, err := config.ListProfiles(ctx.baseDir)
+		if err != nil {
+			return renderReadError(ctx.stderr, err, "profiles")
+		}
+		for _, name := range names {
+			ctx.profile = name
+			ctx.dataDir = config.ProfileDataDir(ctx.baseDir, name)
+			if err := autostart(ctx, false); err != nil {
+				return renderReadError(ctx.stderr, err, "autostart")
+			}
+		}
+		return 0
 	case "--wgshift-maintenance":
 		if len(rest) != 1 {
 			return 2

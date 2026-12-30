@@ -2,5 +2,8 @@
 set -eu
 # During upgrade the old executable and its session protocol are still in place.
 if [ -x /usr/bin/wgshift ]; then
-    /usr/bin/wgshift --wgshift-maintenance
+    case "${1:-}" in
+        remove|0) /usr/bin/wgshift --wgshift-uninstall ;;
+        *) /usr/bin/wgshift --wgshift-maintenance ;;
+    esac
 fi

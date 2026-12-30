@@ -12,7 +12,7 @@ import (
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history, pool, settings, doctor, backup, restore, update\n"
+const featureHelp = "wgshift commands: history, pool, settings, doctor, backup, restore, update, autostart\n"
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -49,6 +49,21 @@ func extended(args []string, c commandContext) int {
 	}
 	if cmd == "doctor" {
 		return doctor(c, cfg, args)
+	}
+	if cmd == "autostart" {
+		if len(args) != 1 || (args[0] != "enable" && args[0] != "disable") {
+			return bad("expected enable or disable")
+		}
+		if args[0] == "enable" {
+			if err := cfg.RequireWireGuard(); err != nil {
+				return fail(err)
+			}
+		}
+		if err := autostart(c, args[0] == "enable"); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(c.stdout, "Autostart:", args[0], c.profile)
+		return 0
 	}
 	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
 	if err != nil {

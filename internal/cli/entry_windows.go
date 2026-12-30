@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
 
 	"wgshift/internal/config"
 	"wgshift/internal/runner"
@@ -50,6 +51,13 @@ var (
 // runEntry adds Windows UAC elevation and the interactive double-click prompt
 // (FR-006, FR-014).
 func runEntry(args []string, stdout, stderr io.Writer, opts runOptions) int {
+	if len(args) == 2 && args[0] == bootArg && config.ValidProfileName(args[1]) {
+		service, err := svc.IsWindowsService()
+		if err != nil || !service || svc.Run(bootPrefix+args[1], bootService(args[1])) != nil {
+			return 1
+		}
+		return 0
+	}
 	if runner.RunTunnelService(args) {
 		return 0
 	}

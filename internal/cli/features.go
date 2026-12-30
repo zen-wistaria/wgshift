@@ -12,7 +12,7 @@ import (
 	"wgshift/internal/state"
 )
 
-const featureHelp = "wgshift commands: history, pool, settings, doctor, backup, restore\n"
+const featureHelp = "wgshift commands: history, pool, settings, doctor, backup, restore, update\n"
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
@@ -37,6 +37,8 @@ func extended(args []string, c commandContext) int {
 		}
 		fmt.Fprintln(c.stdout, "Restored profile:", args[2])
 		return 0
+	case "update":
+		return updateCommand(c, args)
 	}
 	if code := requireProfile(c); code != 0 {
 		return code

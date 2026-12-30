@@ -48,6 +48,7 @@ Commands:
   history [--limit N]          List recent allocations, newest first
   backup <file>                Save private config and pool state
   restore <file> --as <name>   Restore into a new named profile
+  update [--apply]             Check or update a portable installation
   config set|show|use|profiles|route|block|map
                                Manage profiles, routes and DNS rules
                                (API-01..API-05, API-11..API-13, API-16, API-17)

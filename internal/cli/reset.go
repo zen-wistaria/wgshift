@@ -12,6 +12,7 @@ import (
 	"net/netip"
 
 	"wgshift/internal/config"
+	"wgshift/internal/daemon"
 	"wgshift/internal/pool"
 	"wgshift/internal/runner"
 	"wgshift/internal/state"
@@ -87,7 +88,7 @@ func resetCommand(args []string, ctx commandContext) int {
 			return 0
 		}
 	}
-	if code := cleanupStaleSession(ctx); code != 0 {
+	if code := cleanupStaleSession(ctx, cfg); code != 0 {
 		return code
 	}
 	if err := state.SavePoolState(ctx.statePath(), state.NewPoolState(p.Fingerprint(), ctx.now())); err != nil {
@@ -105,7 +106,7 @@ func resetCommand(args []string, ctx commandContext) int {
 	return 0
 }
 
-func cleanupStaleSession(ctx commandContext) int {
+func cleanupStaleSession(ctx commandContext, cfg config.Config) int {
 	sessPath := state.SessionPath(ctx.dataDir)
 	sess, err := state.LoadRunSession(sessPath)
 	if err != nil {
@@ -124,6 +125,14 @@ func cleanupStaleSession(ctx commandContext) int {
 		return writeCLIError(ctx.stderr, code, err.Error(), configErrorHint(code))
 	}
 
+	// Managed tunnels require the same locked, retryable reconciliation as start.
+	if sess.OwnedTunnel != "" {
+		err := daemon.CleanupStale(context.Background(), daemon.Options{DataDir: ctx.dataDir, Config: cfg, Runner: ctx.opts.newRunner(), OpTimeout: ctx.opts.cleanupTimeout})
+		if err != nil {
+			return renderDaemonError(ctx.stderr, err)
+		}
+		return 0
+	}
 	var r runner.Runner
 	getRunner := func() runner.Runner {
 		if r == nil {

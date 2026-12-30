@@ -16,8 +16,12 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 ## Prasyarat
 
 - Windows 10/11 22H2+ (amd64) atau Linux dengan iproute2 (amd64/arm64).
-- Tunnel WireGuard sudah tersambung dan server me-route prefix utama (mis.
-  `/60`) kembali ke mesin klien.
+- Windows memerlukan [WireGuard for Windows](https://www.wireguard.com/install/)
+  dengan `wireguard.exe` dan `wg.exe` di `C:\Program Files\WireGuard\`.
+  Linux memerlukan dukungan WireGuard, `wg` dan `wg-quick` dari
+  `wireguard-tools`. Jika file memakai `DNS`, siapkan juga `resolvconf`.
+- Siapkan file klien WireGuard `.conf` dan matikan tunnel bernama sama
+  di aplikasi lain sebelum menjalankan `wgshift start`.
 - Untuk egress IPv6 yang memakai alamat aktif, server harus me-route prefix
   utama kembali ke klien, mengizinkannya di `AllowedIPs` peer klien, dan tidak
   melakukan NAT66. `wgshift` memasang alamat aktif di interface WireGuard
@@ -78,9 +82,9 @@ Release beserta `SHA256SUMS`.
 Contoh memakai prefix utama `2001:db8:abcd:1200::/60` (16 subnet `/64`),
 `--loopback-prefix 64` (panjang prefix alamat aktif), dan interface WireGuard
 `wg0`. Pilih prefix utama sebagai blok yang di-route server ke mesin dan cukup
-besar untuk dibagi ke panjang prefix alamat. Ganti `wg0` dengan nama interface
-WireGuard yang sebenarnya (`ip link` di Linux atau `netsh interface show
-interface` di Windows).
+besar untuk dibagi ke panjang prefix alamat. File `wg0.conf` menghasilkan
+interface `wg0`. Pakai nama file tanpa spasi, maksimum 15 karakter di Linux
+atau 32 di Windows sebelum ekstensi.
 
 Semua perintah di bawah dijalankan dari terminal dengan hak admin/root
 (kecuali `version`, `about`, `help`, dan `status` bila file terbaca).
@@ -116,13 +120,32 @@ Direktori data kosong tanpa profil terpilih menolak perintah berprofil dengan
 `error[profile_required]`; instalasi lama dengan `config.json` di akar otomatis
 memakai profil `default`.
 
+### Impor WireGuard
+
+Setiap profil memerlukan satu file `.conf` sebelum `start`, termasuk profil
+lama yang sudah memiliki `--interface`. Untuk profil yang sudah ada, jalankan
+`wgshift config set --profile work --wg-config wg0.conf`.
+Impor ulang saat sesi berhenti mengganti config WireGuard dan nama interface
+sekaligus. Prefix, route dan riwayat pool tetap tersimpan. Jangan gabungkan
+`--interface` dengan `--wg-config`. File dengan hook perintah atau `SaveConfig`
+ditolak. Gunakan file tepercaya karena pengaturan DNS dan route memengaruhi OS.
+
+**Jaga kerahasiaan profil.** Isi file, termasuk kunci privat, disimpan sebagai
+teks biasa dalam `wireguard_config` di `config.json`. File sumber tidak diperlukan
+lagi setelah impor. Perubahan file sumber memerlukan impor ulang. Gunakan
+direktori data khusus admin/root. Jangan bagikan atau commit file tersebut.
+`config show` hanya menampilkan status impor dan nama interface. Salinan
+`tunnel/<interface>.conf` diperlukan layanan selama sesi dan dihapus setelah
+tunnel berhenti. Jika cleanup gagal, jalankan `start` lagi setelah memperbaiki
+penyebabnya untuk mencoba pembersihan ulang.
+
 ### Linux
 
 ```bash
 sudo wgshift config set --profile default \
   --prefix 2001:db8:abcd:1200::/60 \
   --loopback-prefix 64 \
-  --interface wg0
+  --wg-config /etc/wireguard/wg0.conf
 
 sudo wgshift config route add --dst ::/0 --via fe80::1 --metric 100
 sudo wgshift config route list
@@ -137,7 +160,7 @@ menunggu Enter sebelum ditutup (`Press Enter to close...`), lalu exit code
 dikembalikan ke terminal asal.
 
 ```powershell
-wgshift.exe config set --profile default --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+wgshift.exe config set --profile default --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config "C:\VPN\wg0.conf"
 wgshift.exe config route add --dst ::/0 --via fe80::1 --metric 100
 wgshift.exe config route list
 wgshift.exe config show
@@ -161,23 +184,29 @@ pemanggil keluar dengan `error[permission_denied]` dan exit code 1 tanpa
 mengubah state.
 
 Route tidak menyimpan `--dev`: semua route memakai interface dari profil
-(`config set --interface`), sehingga `config route add` dan `config route
+(nama file yang diimpor), sehingga `config route add` dan `config route
 remove` cukup memakai `--dst` (plus `--via`/`--metric` saat menambah). Config
 harus sudah ada dan punya interface sebelum route bisa ditambahkan. Beberapa
 route bisa ditambahkan sekaligus dengan prefix IPv6 dipisah koma, misalnya
 `config route add --dst 2001:db8::/48,2001:db8:1::/48` (semua memakai
-`--via`/`--metric` yang sama; IPv4 tetap invalid). Mengubah
-`--interface` otomatis membuat `config route list`, `status`, dan `start`
+`--via`/`--metric` yang sama; IPv4 tetap invalid). Mengimpor
+file dengan nama berbeda otomatis membuat `config route list`, `status`, dan `start`
 berikutnya memakai interface baru untuk semua route.
 
-Saat `start` dijalankan, `wgshift` menghapus route default yang sudah ada di
+Saat `start`, wgshift menjalankan layanan tunnel WireGuard di Windows atau
+`wg-quick up` di Linux. Ia menunggu hingga 15 detik untuk proses ini, termasuk
+interface berstatus UP dan pemeriksaan `wg show` berhasil. Kesiapan lokal ini
+tidak menjamin handshake dengan peer. Setelah itu wgshift menghapus route default di
 interface WireGuard: `::/0`, serta `::/1` dan `8000::/1` yang dipasang
 WireGuard Windows untuk `AllowedIPs ::/0`, agar hanya route yang terdaftar di
 config yang memakai tunnel. Untuk
 meneruskan semua trafik IPv6 lewat tunnel, tambahkan `::/0` ke config seperti
 contoh di atas; route itu ditambahkan dan menjadi milik sesi (dilepas saat
-stop). Tanpa `::/0` di config, route default tidak dipasang lagi dan hanya
-prefix route yang dikonfigurasi yang lewat tunnel.
+stop). Di Linux, `wg-quick` bisa membuat aturan policy routing tersendiri
+untuk `AllowedIPs = ::/0`. Jika seluruh route akan diatur oleh wgshift, gunakan
+`Table = off` di bagian `[Interface]` sebelum impor dan tambahkan route yang
+diperlukan secara eksplisit. Pengaturan itu juga mematikan pembuatan route IPv4
+otomatis oleh wg-quick.
 
 Catatan: dukungan alamat `/62` di interface WireGuard masih menunggu hasil
 spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
@@ -269,13 +298,15 @@ Rotasi manual ke sesi aktif (menunggu maksimal 10 detik):
 sudo wgshift rotate
 ```
 
-`start` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
+Setelah tunnel siap, `start` menulis entri block hosts dan memasang route dari config lebih dulu, lalu
 alamat dari subnet terpilih dengan host identifier penuh deterministik (bukan
-`subnet::1` flat) pada interface WireGuard (`--interface`). Karena
+`subnet::1` flat) pada interface WireGuard profil. Karena
 alamat aktif berada di interface yang sama dengan route keluar, OS memilihnya
 sebagai source untuk tujuan global; alamat tunnel (mis. `fdab::3`) tetap dipakai
-untuk trafik ke subnet tunnel. Saat `stop` atau SIGTERM, hanya entri hosts, alamat aktif,
-dan route milik sesi yang dilepas dari OS; `next_index`, tanda terpakai, dan
+untuk trafik ke subnet tunnel. Saat `stop` atau SIGTERM, wgshift menghentikan rotasi dan
+melepas alamat aktif, route, dan entri hosts milik sesi sebelum menghentikan
+layanan tunnel Windows atau menjalankan `wg-quick down` di Linux.
+`next_index`, tanda terpakai, dan
 `active_address` di state dipertahankan sehingga `start` berikutnya memakai ulang
 alamat yang sama tanpa menaikkan `next_index`. Alamat lama `subnet::1` di state
 dari versi sebelumnya tetap diterima dan dipakai ulang sampai rotasi berikutnya. Alamat baru hanya dipilih lewat `rotate` (manual atau
@@ -317,7 +348,7 @@ sisi berikut sudah benar sebelum sesi dijalankan:
   address ke alamat lain. Tanyakan ke pengelola server bila prefix belum
   di-route balik, belum masuk `AllowedIPs`, atau trafik di-NAT.
 - **Sisi klien:** `wgshift` memasang alamat aktif di interface WireGuard
-  (`--interface`), bukan di loopback. Untuk tujuan global, source address
+  dari file impor. Untuk tujuan global, source address
   selection OS memilih alamat global dari prefix dan mengalahkan alamat ULA
   tunnel (mis. `fdab::3`). Tidak perlu policy routing tambahan selama alamat
   aktif terpasang di interface yang sama dengan route keluar.

@@ -3,28 +3,29 @@ package cli
 // Help texts (DESIGN.md §10 S-01) and help-detection helpers.
 
 const configSetOptionsBlock = `Config set options:
-  --profile <name>             Profile to create or update, and select as the
-                               default. Required on the first config set when no
-                               profile is selected. Names: a-z, 0-9, "-", "_" (max
-                               32 chars, lowercase). Uses <data-dir>/profiles/<name>;
-                               "default" uses the data directory root.
-  --prefix <ipv6/prefix>       IPv6 block routed to this host; its subnets are the
-                               rotation pool. Example: 2001:db8:abcd:1200::/60 with
-                               --loopback-prefix 64 gives 16 /64 subnets.
-  --loopback-prefix <len>      Prefix length of each rotated address, longer than
-                               the pool prefix (recommended: 64).
-  --interface <name>           WireGuard interface used for routes and addresses.
-  --interval <duration>        Time-based rotation interval (e.g. 10m, 1h). Default
-                               0 or omitted on first config set disables time
-                               rotation. Prefer either --interval or token rotation
-                               (--auto-rotate-tokens) to avoid clashing triggers.
-  --auto-rotate-tokens[=bool]  Rotate when daily OpenCode token usage crosses a
-                               threshold (default false).
-  --token-threshold <N>m       Token threshold in millions (e.g. 15m; default 0).
+  --profile <name>             Create or update this profile and select it.
+                               Required when no default exists. Use a-z, 0-9,
+                               "-" or "_" (up to 32 characters). Profiles use
+                               <data-dir>/profiles/<name>. The default profile
+                               named "default" uses <data-dir> itself.
+  --prefix <ipv6/prefix>       IPv6 block routed to this host. Example:
+                               2001:db8:abcd:1200::/60 gives 16 subnets
+                               with --loopback-prefix 64.
+  --loopback-prefix <len>      Prefix length for rotated addresses. Must exceed
+                               the pool prefix length (recommended: 64).
+  --wg-config <file.conf>      Import or replace this profile's WireGuard file.
+                               Its filename sets the interface. Required before
+                               start. The private key is saved in config.json.
+  --interface <name>           Prepare a profile before importing a file.
+  --interval <duration>        Time-based rotation interval (10m, 1h).
+                               Default: 0 (disabled). Use either this timer or
+                               token rotation to avoid overlapping triggers.
+  --auto-rotate-tokens[=bool]  Rotate at daily OpenCode token thresholds.
+                               Default: false.
+  --token-threshold <N>m       Millions of tokens (e.g. 15m). Default: 0.
 
---prefix, --loopback-prefix, and --interface are required on first config set of
-a profile. Later config set calls update only the flags provided and keep using
-the selected default profile unless --profile is given again.
+First set: pass --prefix, --loopback-prefix and --wg-config or --interface.
+Later calls update only the supplied flags on the selected profile.
 `
 
 const usageText = `wgshift
@@ -44,8 +45,8 @@ Commands:
   config set|show|use|profiles|route|block
                                Manage profiles, routes, and blocked hosts
                                (API-01..API-05, API-11..API-13, API-16, API-17)
-  start                        Start a background session (API-06)
-  stop                         Stop the background session (API-14)
+  start                        Start WireGuard and a background session (API-06)
+  stop                         Stop the session, then WireGuard (API-14)
   rotate                       Request a manual rotation from the active session (API-07)
   status                       Show read-only status (API-08)
   reset [--yes]                Clear pool usage marks (API-09)
@@ -79,7 +80,7 @@ Config block commands:
 
 Examples:
   wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
-    --loopback-prefix 64 --interface wg0
+    --loopback-prefix 64 --wg-config wg0.conf
   wgshift config route add --dst ::/0 --via fe80::1 --metric 100
   wgshift config block add --host fb.com
   wgshift config set --interval 10m
@@ -132,15 +133,13 @@ const configSetHelpText = `wgshift config set
 Usage:
   wgshift config set [flags]
 
-Create or update a profile and select it as the default. On the first call,
-pass --profile <name> to choose the profile and --prefix, --loopback-prefix,
-and --interface are required; later calls update only the flags provided and
-keep using the selected default profile.
+Create or update a profile and select it as the default. Stop the session
+before replacing its WireGuard file.
 
 ` + configSetOptionsBlock + `
 Examples:
   wgshift config set --profile work \
-    --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0
+    --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf
   wgshift config set --interval 10m
   wgshift config set --auto-rotate-tokens --token-threshold 15m
 `

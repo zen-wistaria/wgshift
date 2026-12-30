@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -98,6 +100,7 @@ func TestHelp_ConfigSetOptionsDetailed(t *testing.T) {
 	for _, want := range []string{
 		"--prefix <ipv6/prefix>",
 		"IPv6 block routed to this host",
+		"--wg-config <file.conf>",
 		"--interval <duration>",
 		"Time-based rotation interval",
 		"Default",
@@ -193,5 +196,18 @@ func TestSubcommandHelp(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPublicCommandsSkipPrivateProfile_FR014(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "profile.json"), []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"version"}, {"about"}, {"help"}, {"config", "set", "--help"}} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(append(args, "--data-dir", dir), &stdout, &stderr); code != 0 || stdout.Len() == 0 {
+			t.Fatalf("%v: exit %d, stderr %s", args, code, &stderr)
+		}
 	}
 }

@@ -69,6 +69,7 @@ type RunSession struct {
 	State              SessionState   `json:"state"`
 	ActiveAddress      *string        `json:"active_address"`
 	ActiveAddressDev   string         `json:"active_address_dev,omitempty"`
+	OwnedTunnel        string         `json:"owned_tunnel,omitempty"`
 	OwnedRoutes        []OwnedRoute   `json:"owned_routes"`
 	OwnedHosts         []string       `json:"owned_hosts"`
 	LastRotationAt     string         `json:"last_rotation_at,omitempty"`
@@ -219,6 +220,9 @@ func (s *RunSession) ClearActiveAddress() {
 
 // Validate checks all E-04 fields and owned route rules.
 func (s RunSession) Validate() error {
+	if s.OwnedTunnel != "" && !validInterfaceName(s.OwnedTunnel) {
+		return errf(CodeInvalidState, "invalid owned tunnel")
+	}
 	if s.PID <= 0 {
 		return errf(CodeInvalidState, "invalid session pid: %d", s.PID)
 	}

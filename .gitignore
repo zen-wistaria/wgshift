@@ -3,6 +3,11 @@ bin/
 /wgshift
 *.exe
 
+# Private WireGuard imports, profiles and local operator files
+*.conf
+config.json
+/rikza/
+
 # Local tool state
 .serena/
 

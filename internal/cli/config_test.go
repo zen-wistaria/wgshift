@@ -90,6 +90,7 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		"  loopback prefix   /64\n"+
 		"  pool size         16 subnets\n"+
 		"  interface         wg0\n"+
+		"  WireGuard         not imported\n"+
 		"  interval          10m0s\n"+
 		"  token rotate      false\n"+
 		"  token threshold   0m\n"+
@@ -193,6 +194,7 @@ func TestConfigCLI_PartialSetAndTimestamps(t *testing.T) {
 		"  loopback prefix   /64\n"+
 		"  pool size         16 subnets\n"+
 		"  interface         wg1\n"+
+		"  WireGuard         not imported\n"+
 		"  interval          0s\n"+
 		"  token rotate      false\n"+
 		"  token threshold   0m\n"+

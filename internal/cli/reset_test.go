@@ -535,7 +535,7 @@ func TestReset_StateNextIndexExceedsPool(t *testing.T) {
 // FR-010 AC3: reset after 3 used subnets makes the next run allocate index 0.
 func TestReset_NextRunStartsAtIndexZero(t *testing.T) {
 	dir := t.TempDir()
-	cfg := baseConfig()
+	cfg := importedConfig()
 	saveConfig(t, dir, cfg)
 	savePoolState(t, dir, cfg, 3, "")
 	res := invokeWithOpts([]string{"reset", "--yes", "--data-dir", dir}, runOptions{

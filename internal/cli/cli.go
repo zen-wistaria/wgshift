@@ -141,7 +141,11 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	if dataDir == "" {
 		dataDir = config.DefaultDataDir()
 	}
-	profile, selected, err := resolveProfile(dataDir, explicitProfile)
+	// FR-014: help and metadata must remain usable with an admin-only profile.
+	profile, selected := config.DefaultProfile, false
+	if !daemonChild && commandNeedsElevation(rest) {
+		profile, selected, err = resolveProfile(dataDir, explicitProfile)
+	}
 	if err != nil {
 		code := errorCode(err)
 		if code == "" {

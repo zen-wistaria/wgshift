@@ -45,29 +45,12 @@ func startSessionCommand(args []string, ctx commandContext) int {
 		return renderReadError(ctx.stderr, err, "state")
 	}
 
-	r := ctx.opts.newRunner()
+	if err := cfg.RequireWireGuard(); err != nil {
+		return renderCommandError(ctx.stderr, err, "run wgshift config set --wg-config <file.conf>")
+	}
 	if err := ctx.opts.checkPrivilege(); err != nil {
 		return writeCLIError(ctx.stderr, config.CodePermissionDenied, err.Error(),
 			configErrorHint(config.CodePermissionDenied))
-	}
-	exists, err := r.InterfaceExists(cfg.Interface)
-	if err != nil {
-		code := errorCode(err)
-		if code == "" {
-			if errors.Is(err, fs.ErrPermission) {
-				code = config.CodePermissionDenied
-			} else {
-				code = daemon.CodeInterfaceMissing
-			}
-		}
-		return writeCLIError(ctx.stderr, code,
-			fmt.Sprintf("check interface %s: %v", cfg.Interface, err),
-			configErrorHint(code))
-	}
-	if !exists {
-		return writeCLIError(ctx.stderr, daemon.CodeInterfaceMissing,
-			fmt.Sprintf("interface %s not found", cfg.Interface),
-			configErrorHint(daemon.CodeInterfaceMissing))
 	}
 	held, err := state.NewLock(state.LockPath(ctx.dataDir)).Held()
 	if err != nil {

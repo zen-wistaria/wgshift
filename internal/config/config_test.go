@@ -190,7 +190,8 @@ func TestRoute_Validation(t *testing.T) {
 }
 
 func TestConfigSet_Valid(t *testing.T) {
-	dir := t.TempDir()
+	// Verify the directory created by Set, not the test runner's umask.
+	dir := filepath.Join(t.TempDir(), "data")
 	configPath := ConfigPath(dir)
 	statePath := filepath.Join(dir, "state.json")
 

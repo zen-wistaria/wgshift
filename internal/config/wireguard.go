@@ -1,0 +1,138 @@
+package config
+
+import (
+	"encoding/base64"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// FR-018: never include imported lines or WireGuard diagnostics in errors.
+const maxWireGuardSize = 1 << 20
+
+var tunnelName = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+
+// ValidTunnelName limits runtime paths to a single OS-safe filename.
+func ValidTunnelName(name string) bool {
+	max := 15
+	if runtime.GOOS == "windows" {
+		max = 32
+	}
+	return len(name) <= max && tunnelName.MatchString(name) && !strings.HasSuffix(name, ".") && filepath.IsLocal(name+".conf")
+}
+
+func readWireGuard(path string) (string, string, error) {
+	ext := filepath.Ext(path)
+	name := strings.TrimSuffix(filepath.Base(path), ext)
+	if !strings.EqualFold(ext, ".conf") || !ValidTunnelName(name) {
+		return "", "", errf(CodeInvalidConfig, "expected a .conf file with a valid tunnel name")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", "", errf(CodeInvalidConfig, "cannot open WireGuard configuration")
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return "", "", errf(CodeInvalidConfig, "expected a regular WireGuard file")
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxWireGuardSize+1))
+	if err != nil || len(b) > maxWireGuardSize {
+		return "", "", errf(CodeInvalidConfig, "cannot read WireGuard configuration (maximum 1 MiB)")
+	}
+	data := strings.TrimPrefix(strings.ReplaceAll(string(b), "\r\n", "\n"), "\ufeff")
+	if !ValidWireGuard(data) {
+		return "", "", errf(CodeInvalidConfig, "invalid WireGuard configuration (scripts and SaveConfig are unsupported)")
+	}
+	return name, data, nil
+}
+
+// ValidWireGuard allows only declarative wg-quick directives. Check the persisted copy too:
+// wg-quick can run hooks as root and interpret numeric options as expressions.
+func ValidWireGuard(data string) bool {
+	if len(data) > maxWireGuardSize || !utf8.ValidString(data) || strings.ContainsAny(data, "\x00\r") {
+		return false
+	}
+	section := ""
+	private, public := false, false
+	for line := range strings.SplitSeq(data, "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		line = strings.TrimSpace(line)
+		switch strings.ToLower(line) {
+		case "":
+			continue
+		case "[interface]":
+			if section != "" {
+				return false
+			}
+			section = "interface"
+			continue
+		case "[peer]":
+			if !private || section == "peer" && !public {
+				return false
+			}
+			section = "peer"
+			public = false
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		v = strings.TrimSpace(v)
+		if !ok || v == "" {
+			return false
+		}
+		key := section + "." + strings.ToLower(strings.TrimSpace(k))
+		switch key {
+		case "interface.privatekey", "peer.publickey", "peer.presharedkey":
+			raw, err := base64.StdEncoding.DecodeString(v)
+			if err != nil || len(raw) != 32 {
+				return false
+			}
+			if key == "interface.privatekey" {
+				if private {
+					return false
+				}
+				private = true
+			}
+			if key == "peer.publickey" {
+				if public {
+					return false
+				}
+				public = true
+			}
+		case "interface.mtu", "interface.table":
+			if key == "interface.table" && (v == "off" || v == "auto") {
+				continue
+			}
+			if _, err := strconv.ParseUint(v, 10, 32); err != nil {
+				return false
+			}
+		case "interface.address", "interface.listenport", "interface.dns", "interface.fwmark",
+			"peer.allowedips", "peer.endpoint", "peer.persistentkeepalive":
+		// The installed WireGuard tools validate networking values.
+		default:
+			return false
+		}
+	}
+	return private && public
+}
+
+// RequireWireGuard prevents both CLI and direct daemon starts without an import.
+func (c Config) RequireWireGuard() error {
+	if c.WireGuardConfig == "" {
+		return errf(CodeInvalidConfig, "the profile has no imported WireGuard configuration")
+	}
+	return nil
+}
+
+// WriteTunnelFile materializes the private copy used by the tunnel service.
+func WriteTunnelFile(path, data string) error {
+	if !ValidWireGuard(data) {
+		return errf(CodeInvalidConfig, "invalid WireGuard configuration")
+	}
+	return writeFileAtomic(path, []byte(data))
+}

@@ -84,7 +84,7 @@ func TestStart_PreflightErrors(t *testing.T) {
 
 	t.Run("state mismatch", func(t *testing.T) {
 		dir := t.TempDir()
-		cfg := baseConfig()
+		cfg := importedConfig()
 		saveConfig(t, dir, cfg)
 		other, err := pool.New("2001:db8:aaaa::/60", 64)
 		if err != nil {
@@ -113,7 +113,7 @@ func TestStart_PreflightErrors(t *testing.T) {
 
 	t.Run("invalid state", func(t *testing.T) {
 		dir := t.TempDir()
-		saveConfig(t, dir, baseConfig())
+		saveConfig(t, dir, importedConfig())
 		if err := os.WriteFile(state.StatePath(dir), []byte("{"), 0o600); err != nil {
 			t.Fatalf("WriteFile: %v", err)
 		}
@@ -131,42 +131,22 @@ func TestStart_PreflightErrors(t *testing.T) {
 	})
 }
 
-func TestStart_InterfaceMissingAndPrivilege(t *testing.T) {
-	t.Run("interface missing", func(t *testing.T) {
+func TestStart_ImportRequiredAndPrivilege_FR018(t *testing.T) {
+	t.Run("legacy profile", func(t *testing.T) {
 		dir := t.TempDir()
 		saveConfig(t, dir, baseConfig())
-		fake := &runner.Fake{Interfaces: map[string]bool{"wg0": false}}
 		res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
-			isAdmin: func() bool { return true },
-			now:     fixedNow,
-			newRunner: func() runner.Runner {
-				return fake
-			},
-			checkPrivilege: func() error {
-				return nil
-			},
+			isAdmin:         func() bool { return true },
+			spawnBackground: func(string, []string, string) error { t.Fatal("spawn without import"); return nil },
 		})
-		if res.code != 1 || !strings.Contains(res.stderr, "error[interface_missing]:") ||
-			!strings.Contains(res.stderr, "hint ") {
-			t.Fatalf("code=%d stderr=%q", res.code, res.stderr)
-		}
-		if res.stdout != "" {
-			t.Errorf("stdout = %q, want empty", res.stdout)
-		}
-		for _, path := range []string{state.SessionPath(dir), state.StatePath(dir), state.LockPath(dir), state.StartResultPath(dir)} {
-			if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("%s exists after interface_missing: %v", filepath.Base(path), err)
-			}
-		}
-		calls := fake.Calls()
-		if len(calls) != 1 || calls[0].Op != runner.OpInterfaceExists || calls[0].Iface != "wg0" {
-			t.Errorf("runner calls = %+v, want single InterfaceExists(wg0)", calls)
+		if res.code != 2 || !strings.Contains(res.stderr, "--wg-config") {
+			t.Fatalf("code=%d stderr=%s", res.code, res.stderr)
 		}
 	})
 
 	t.Run("runner privilege denied", func(t *testing.T) {
 		dir := t.TempDir()
-		saveConfig(t, dir, baseConfig())
+		saveConfig(t, dir, importedConfig())
 		fake := &runner.Fake{}
 		res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
 			isAdmin: func() bool { return true },
@@ -192,7 +172,7 @@ func TestStart_InterfaceMissingAndPrivilege(t *testing.T) {
 
 func TestStart_LaunchesBackgroundAndReportsSuccess(t *testing.T) {
 	dir := t.TempDir()
-	saveConfig(t, dir, baseConfig(config.RouteConfig{Dst: "::/0"}))
+	saveConfig(t, dir, importedConfig(config.RouteConfig{Dst: "::/0"}))
 	var gotExe string
 	var gotArgs []string
 	var gotLog string
@@ -230,7 +210,7 @@ func TestStart_LaunchesBackgroundAndReportsSuccess(t *testing.T) {
 
 func TestStart_BackgroundFailureResult(t *testing.T) {
 	dir := t.TempDir()
-	saveConfig(t, dir, baseConfig())
+	saveConfig(t, dir, importedConfig())
 	res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
 		isAdmin:        func() bool { return true },
 		now:            fixedNow,
@@ -256,7 +236,7 @@ func TestStart_BackgroundFailureResult(t *testing.T) {
 func TestStart_SpawnFailureAndTimeout(t *testing.T) {
 	t.Run("spawn failure", func(t *testing.T) {
 		dir := t.TempDir()
-		saveConfig(t, dir, baseConfig())
+		saveConfig(t, dir, importedConfig())
 		res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
 			isAdmin:        func() bool { return true },
 			newRunner:      func() runner.Runner { return &runner.Fake{} },
@@ -273,7 +253,7 @@ func TestStart_SpawnFailureAndTimeout(t *testing.T) {
 
 	t.Run("timeout", func(t *testing.T) {
 		dir := t.TempDir()
-		saveConfig(t, dir, baseConfig())
+		saveConfig(t, dir, importedConfig())
 		res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
 			isAdmin:        func() bool { return true },
 			newRunner:      func() runner.Runner { return &runner.Fake{} },
@@ -296,7 +276,7 @@ func TestStart_SpawnFailureAndTimeout(t *testing.T) {
 
 func TestBackgroundSession_SuccessEventsAndCleanStop(t *testing.T) {
 	dir := t.TempDir()
-	cfg := baseConfig(config.RouteConfig{Dst: "::/0", Via: "fe80::1", Metric: 100})
+	cfg := importedConfig(config.RouteConfig{Dst: "::/0", Via: "fe80::1", Metric: 100})
 	saveConfig(t, dir, cfg)
 	fake := &runner.Fake{}
 	res := invokeWithOpts([]string{"--data-dir", dir, backgroundDaemonArg}, runOptions{
@@ -373,7 +353,7 @@ func TestBackgroundSession_SuccessEventsAndCleanStop(t *testing.T) {
 
 func TestBackgroundSession_FailureWritesResult(t *testing.T) {
 	dir := t.TempDir()
-	saveConfig(t, dir, baseConfig(config.RouteConfig{Dst: "::/0"}))
+	saveConfig(t, dir, importedConfig(config.RouteConfig{Dst: "::/0"}))
 	fake := &runner.Fake{AddRouteErr: errors.New("route already exists")}
 	res := invokeWithOpts([]string{"--data-dir", dir, backgroundDaemonArg}, runOptions{
 		isAdmin:        func() bool { return true },

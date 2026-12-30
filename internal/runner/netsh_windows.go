@@ -19,6 +19,7 @@ import (
 type NetshRunner struct {
 	exec func(ctx context.Context, args []string) error
 	hostBlocker
+	tunnelManager
 }
 
 // New returns the Windows runner that executes netsh with separate arguments.

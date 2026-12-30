@@ -53,6 +53,7 @@ type Daemon struct {
 	cfg         config.Config
 	pool        pool.Pool
 	runner      runner.Runner
+	dataDir     string
 	statePath   string
 	sessionPath string
 	lockPath    string
@@ -124,6 +125,7 @@ func New(opts Options) (*Daemon, error) {
 		cfg:              opts.Config,
 		pool:             p,
 		runner:           opts.Runner,
+		dataDir:          opts.DataDir,
 		statePath:        state.StatePath(opts.DataDir),
 		sessionPath:      state.SessionPath(opts.DataDir),
 		lockPath:         state.LockPath(opts.DataDir),
@@ -185,15 +187,8 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 	}()
 	_ = d.cleanupControl()
 
-	exists, err := d.runner.InterfaceExists(d.cfg.Interface)
-	if err != nil {
-		return d.interfaceError("check interface", err)
-	}
-	if !exists {
-		return &Error{
-			Code:    CodeInterfaceMissing,
-			Message: fmt.Sprintf("interface %s not found", d.cfg.Interface),
-		}
+	if err := d.cfg.RequireWireGuard(); err != nil {
+		return err
 	}
 
 	ps, err := state.LoadPoolStateFor(d.statePath, d.pool)
@@ -284,6 +279,25 @@ func (d *Daemon) sessionAddressDev(sess state.RunSession) (string, error) {
 }
 
 func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse bool) error {
+	// FR-018: persist intent before creating the service. No pool address
+	// is recorded until the tunnel is ready.
+	d.session = state.NewRunSession(d.pid, d.now())
+	d.session.OwnedTunnel = d.cfg.Interface
+	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+		return err
+	}
+	upCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	owned, err := d.runner.TunnelUp(upCtx, d.dataDir, d.cfg.Interface, d.cfg.WireGuardConfig)
+	cancel()
+	if err != nil {
+		if !owned {
+			d.session.OwnedTunnel = ""
+		}
+		if ErrorCode(err) == "" {
+			err = &Error{Code: CodeStartFailed, Message: "could not start WireGuard"}
+		}
+		return d.abortStartup(ctx, err, false)
+	}
 	// Remove any pre-existing default route on the WireGuard interface so only
 	// configured routes use the tunnel; if ::/0 is configured it is added and
 	// owned below. WireGuard on Windows installs ::/1 and 8000::/1 instead of
@@ -291,20 +305,18 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	for _, dst := range []string{"::/0", "::/1", "8000::/1"} {
 		route := runner.Route{Dst: netip.MustParsePrefix(dst), Dev: d.cfg.Interface}
 		if err := d.deleteRoute(ctx, route); err != nil {
-			return &Error{
+			return d.abortStartup(ctx, &Error{
 				Code:    CodeRouteRemoveFailed,
 				Message: fmt.Sprintf("remove existing default route %s dev %s: %v", dst, d.cfg.Interface, err),
-			}
+			}, false)
 		}
 	}
-	session := state.NewRunSession(d.pid, d.now())
 	addrStr := alloc.Address.String()
-	if err := session.SetActiveAddressOn(addrStr, d.cfg.Interface); err != nil {
-		return err
+	if err := d.session.SetActiveAddressOn(addrStr, d.cfg.Interface); err != nil {
+		return d.abortStartup(ctx, err, false)
 	}
-	d.session = session
 	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
-		return err
+		return d.abortStartup(ctx, err, false)
 	}
 
 	for _, host := range d.cfg.BlockedHosts {
@@ -404,6 +416,21 @@ func persistedError(action string, err error) error {
 	return &Error{Code: CodeCleanupFailed, Message: fmt.Sprintf("%s: %v", action, err)}
 }
 
+// Stop the tunnel only after all wgshift resources have been released.
+// Keep ownership on failure so stale-session recovery can retry (FR-018).
+func (d *Daemon) stopTunnel(ctx context.Context, sess *state.RunSession) error {
+	if sess.OwnedTunnel == "" {
+		return nil
+	}
+	downCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := d.runner.TunnelDown(downCtx, d.dataDir, sess.OwnedTunnel); err != nil {
+		return err
+	}
+	sess.OwnedTunnel = ""
+	return nil
+}
+
 // abortStartup rolls back the address (when applied) and all owned routes.
 // A clean rollback deletes the session file and returns primary; leftovers
 // persist cleanup_failed and return error[cleanup_failed].
@@ -426,6 +453,9 @@ func (d *Daemon) abortStartup(ctx context.Context, primary error, addressApplied
 	remaining += routesRemaining
 	hostsRemaining, _ := d.rollbackHosts(rollbackCtx)
 	remaining += hostsRemaining
+	if remaining == 0 && d.stopTunnel(rollbackCtx, &d.session) != nil {
+		remaining++
+	}
 	if remaining > 0 {
 		d.markCleanupFailed(remaining)
 		return &Error{
@@ -539,6 +569,9 @@ func (d *Daemon) reconcileSession(ctx context.Context, sess state.RunSession) er
 		sess.RemoveOwnedHost(host)
 		removedHosts++
 	}
+	if remaining == 0 && d.stopTunnel(ctx, &sess) != nil {
+		remaining++
+	}
 	if remaining > 0 {
 		if err := sess.Transition(state.SessionCleanupFailed); err == nil {
 			sess.LastError = CodeCleanupFailed
@@ -622,6 +655,9 @@ func (d *Daemon) Stop(ctx context.Context) error {
 		removedHosts++
 	}
 
+	if remaining == 0 && d.stopTunnel(stopCtx, &d.session) != nil {
+		remaining++
+	}
 	if remaining > 0 {
 		d.markCleanupFailed(remaining)
 		d.finishLock()

@@ -47,6 +47,7 @@ type Config struct {
 	Prefix                 string        `json:"prefix"`
 	LoopbackPrefixLen      int           `json:"loopback_prefix_len"`
 	Interface              string        `json:"interface"`
+	WireGuardConfig        string        `json:"wireguard_config,omitempty"`
 	IntervalSeconds        int           `json:"interval_seconds"`
 	AutoRotateTokens       bool          `json:"auto_rotate_tokens"`
 	TokenThresholdMillions int           `json:"token_threshold_millions"`
@@ -70,6 +71,7 @@ type SetInput struct {
 	Prefix                 *string
 	LoopbackPrefixLen      *int
 	Interface              *string
+	WireGuardPath          *string
 	IntervalSeconds        *int
 	AutoRotateTokens       *bool
 	TokenThresholdMillions *int
@@ -147,6 +149,26 @@ func Save(path string, c Config) error {
 // later calls retain omitted fields. Changing any address-space field while
 // PoolState.next_index > 0 fails with pool_in_use and leaves files unchanged.
 func Set(configPath, statePath string, in SetInput, now time.Time) (Config, error) {
+	var wireGuard string
+	if in.WireGuardPath != nil {
+		if in.Interface != nil {
+			return Config{}, errf(CodeInvalidConfig, "--wg-config sets the interface automatically; omit --interface")
+		}
+		name, data, err := readWireGuard(*in.WireGuardPath)
+		if err != nil {
+			return Config{}, err
+		}
+		in.Interface = &name
+		wireGuard = data
+		dir := filepath.Dir(configPath)
+		if _, err := os.Stat(dir); err == nil {
+			lock := state.NewLock(state.LockPath(dir))
+			if err := lock.Acquire(); err != nil {
+				return Config{}, err
+			}
+			defer lock.Release()
+		}
+	}
 	existing, err := Load(configPath)
 	if err != nil {
 		if ErrorCode(err) != CodeConfigMissing {
@@ -166,6 +188,7 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 			Prefix:            *in.Prefix,
 			LoopbackPrefixLen: *in.LoopbackPrefixLen,
 			Interface:         *in.Interface,
+			WireGuardConfig:   wireGuard,
 			IntervalSeconds:   intervalSeconds,
 			Routes:            []RouteConfig{},
 			BlockedHosts:      []string{},
@@ -190,6 +213,11 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 	}
 
 	merged := existing
+	if wireGuard != "" {
+		merged.WireGuardConfig = wireGuard
+	} else if existing.WireGuardConfig != "" && in.Interface != nil {
+		return Config{}, errf(CodeInvalidConfig, "interface follows the imported file; replace it with --wg-config")
+	}
 	if in.Prefix != nil {
 		merged.Prefix = *in.Prefix
 	}
@@ -234,7 +262,7 @@ func missingSetFlags(in SetInput) []string {
 		missing = append(missing, "--loopback-prefix")
 	}
 	if in.Interface == nil {
-		missing = append(missing, "--interface")
+		missing = append(missing, "--wg-config (or --interface for setup only)")
 	}
 	return missing
 }
@@ -427,8 +455,8 @@ func writeFileAtomic(path string, data []byte) (err error) {
 		}
 	}()
 
-	if err = tmp.Chmod(0o600); err != nil {
-		return wrapWriteError(fmt.Sprintf("set permissions %s", tmpPath), err)
+	if err = protectPrivateFile(tmpPath); err != nil {
+		return wrapWriteError("protect private file", err)
 	}
 	if _, err = tmp.Write(data); err != nil {
 		return wrapWriteError(fmt.Sprintf("write %s", path), err)

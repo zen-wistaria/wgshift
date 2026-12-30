@@ -59,6 +59,9 @@ type Route struct {
 // Runner is the OS network adapter used by run, rotation, and cleanup
 // (FR-004, FR-005, NFR-005). Implementations never invoke a shell.
 type Runner interface {
+	// FR-018: owned signals whether rollback is needed, even on readiness failure.
+	TunnelUp(ctx context.Context, dir, name, data string) (owned bool, err error)
+	TunnelDown(ctx context.Context, dir, name string) error
 	AddAddress(ctx context.Context, iface string, addr netip.Prefix) error
 	DeleteAddress(ctx context.Context, iface string, addr netip.Prefix) error
 	AddRoute(ctx context.Context, route Route) error

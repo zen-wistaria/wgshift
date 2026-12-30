@@ -111,6 +111,7 @@ Config
   loopback prefix   /64
   pool size         16 subnets
   interface         wg0
+  WireGuard         imported
   interval          10m0s
   token rotate      true
   token threshold   15m
@@ -150,7 +151,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ## 9. Komponen CLI
 
 ### Blok Bantuan & Penggunaan
-- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah (termasuk `about` dan `stop`), bagian `Profiles:` yang menjelaskan `config set --profile <name>` dan `config use <name>` serta bahwa semua perintah termasuk `start` memakai profil default terpilih, bagian `Config set options:` yang menjelaskan `--profile <name>` (profil yang dibuat/diperbarui dan dipilih sebagai default; wajib saat belum ada profil terpilih; aturan nama dan lokasi direktori), `--prefix` (blok pool), `--loopback-prefix`, `--interface`, `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via` opsional yang bila dihilangkan me-route langsung lewat interface WireGuard, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config use`, `config profiles`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
+- Anatomi: satu baris ringkasan, bagian `Usage:`, daftar perintah (termasuk `about` dan `stop`), bagian `Profiles:` yang menjelaskan `config set --profile <name>` dan `config use <name>` serta bahwa semua perintah termasuk `start` memakai profil default terpilih, bagian `Config set options:` yang menjelaskan `--profile <name>` (profil yang dibuat/diperbarui dan dipilih sebagai default; wajib saat belum ada profil terpilih; aturan nama dan lokasi direktori), `--prefix` (blok pool), `--loopback-prefix`, `--wg-config` (impor), `--interface` (persiapan), `--interval` (rotasi berbasis waktu, default 0/nonaktif), `--auto-rotate-tokens`, `--token-threshold`, bagian `Config route commands:` (`add`/`remove`/`list` dengan `--dst`, `--via` opsional yang bila dihilangkan me-route langsung lewat interface WireGuard, `--metric`), bagian `Config block commands:` (`add`/`remove`/`list` dengan `--host`), lalu 1–3 contoh; tanpa bagian exit code. Subcommand `config`, `config set`, `config show`, `config use`, `config profiles`, `config route [add|remove|list]`, dan `config block [add|remove|list]` menerima `help`, `-h`, atau `--help` untuk bantuan spesifik subcommand (exit 0, tanpa elevasi/UAC).
 - States: normal; tanpa argumen menampilkan bantuan yang sama dengan `help` (exit 0); flag hilang (`error[invalid_config]` atau `error[invalid_route]` + usage singkat, exit 2); perintah tidak dikenal (`error[unknown_command]: unknown command "..."`, exit 2).
 - Aturan: lebar ≤ 100 kolom; contoh memakai nilai nyata seperti `2001:db8:abcd:1200::/60`, bukan penanda sudut; tidak ada warna di blok bantuan; seluruh teks bantuan berbahasa Inggris.
 
@@ -217,18 +218,20 @@ wgshift> exit
 - Aturan: tanpa shell (`ShellExecuteExW` verb `runas`); output perintah elevated tetap di jendela baru dan tidak mengikuti redirection stdout/stderr pemanggil non-admin; prompt interaktif Windows tidak memakai hold perintah satu-kali karena jendelanya sudah persisten.
 
 ### Pemilih / Combobox
-- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari flag `--interface` dan divalidasi terhadap daftar interface OS saat `start`; semua route memakai interface tersebut sehingga `config route add/remove` tidak memakai `--dev`.
+- Tidak berlaku: CLI tidak memiliki elemen pemilih; semua masukan lewat flag dan argumen. Nilai interface berasal dari nama file `--wg-config` atau flag persiapan `--interface` dan divalidasi terhadap daftar interface OS saat `start`; semua route memakai interface tersebut sehingga `config route add/remove` tidak memakai `--dev`.
 
 ## 10. Spesifikasi Permukaan CLI
+
+Perubahan 2026-12-30 (FR-018). S-01 menampilkan `WireGuard` dengan nilai `imported` atau `not imported`, tanpa path sumber atau isi. Gunakan `config set --wg-config <file.conf>` untuk impor atau mengganti interface. S-02 menolak profil tanpa impor dengan petunjuk impor. Sesi menunggu tunnel dan interface aktif sebelum konfigurasi IPv6. Stop menunggu pembersihan sesi lalu pemutusan tunnel. Kegagalan memakai blok error standar.
 
 Di Windows, permukaan S-01 sampai S-05 yang membutuhkan admin diminta elevasi UAC lebih dulu sesuai FR-014; surface S-06 adalah prompt interaktif setelah double-click.
 
 ### S-01 Konfigurasi — `config set|show|use|profiles|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). `config profiles` menampilkan tabel `PROFILE`/`DEFAULT` berisi profil yang ada (yang memiliki `config.json`) dengan default ditandai `yes`; tidak membutuhkan profil terpilih. Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti `--interface` dari profil; mengubah interface otomatis mengubah dev semua route. `config route add` dan `config block add` mensyaratkan config sudah ada; `--dst` dan `--host` menerima daftar dipisah koma (spasi di sekitar koma diabaikan), seluruh daftar ditolak tanpa perubahan bila satu entri tidak valid atau duplikat; `config route add` memakai `Routes added:` saat lebih dari satu route dan `config block add` memakai `Hosts blocked: a, b` saat lebih dari satu host. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
+- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). `config profiles` menampilkan tabel `PROFILE`/`DEFAULT` berisi profil yang ada (yang memiliki `config.json`) dengan default ditandai `yes`; tidak membutuhkan profil terpilih. Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti nama interface dari file impor. `config route add` dan `config block add` mensyaratkan config sudah ada; `--dst` dan `--host` menerima daftar dipisah koma (spasi di sekitar koma diabaikan), seluruh daftar ditolak tanpa perubahan bila satu entri tidak valid atau duplikat; `config route add` memakai `Routes added:` saat lebih dari satu route dan `config block add` memakai `Hosts blocked: a, b` saat lebih dari satu host. Block hosts hanya menulis entri hosts selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
 - **Tata letak:**
 ```
 $ wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
-    --loopback-prefix 64 --interface wg0
+    --loopback-prefix 64 --wg-config wg0.conf
 Saving config...
 Profile: work
 Config: /var/lib/wgshift/profiles/work/config.json
@@ -237,6 +240,7 @@ Config: /var/lib/wgshift/profiles/work/config.json
   loopback prefix   /64
   pool size         16 subnets
   interface         wg0
+  WireGuard         imported
   interval          10m0s
   token rotate      true
   token threshold   15m
@@ -354,6 +358,7 @@ Config
   loopback prefix   /64
   pool size         16 subnets
   interface         wg0
+  WireGuard         imported
   interval          10m0s
   token rotate      true
   token threshold   15m

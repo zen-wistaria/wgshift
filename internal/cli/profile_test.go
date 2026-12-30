@@ -290,7 +290,7 @@ func TestProfile_InvalidNames_FR017(t *testing.T) {
 func TestStart_SelectedProfileUsesProfileDir_FR017(t *testing.T) {
 	dir := t.TempDir()
 	workDir := config.ProfileDataDir(dir, "work")
-	saveConfig(t, workDir, baseConfig(config.RouteConfig{Dst: "::/0"}))
+	saveConfig(t, workDir, importedConfig(config.RouteConfig{Dst: "::/0"}))
 	selectProfile(t, dir, "work")
 
 	var gotArgs []string

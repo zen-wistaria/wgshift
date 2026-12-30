@@ -211,12 +211,13 @@ func runConfigSet(args []string, ctx commandContext) int {
 		return code
 	}
 	fs := flag.NewFlagSet("config set", flag.ContinueOnError)
-	var prefix, iface, intervalStr, tokenThresholdStr string
+	var prefix, iface, wgPath, intervalStr, tokenThresholdStr string
 	var loopbackPrefix int
 	var autoRotateTokens bool
 	fs.StringVar(&prefix, "prefix", "", "")
 	fs.IntVar(&loopbackPrefix, "loopback-prefix", 0, "")
 	fs.StringVar(&iface, "interface", "", "")
+	fs.StringVar(&wgPath, "wg-config", "", "")
 	fs.StringVar(&intervalStr, "interval", "", "")
 	fs.BoolVar(&autoRotateTokens, "auto-rotate-tokens", false, "")
 	fs.StringVar(&tokenThresholdStr, "token-threshold", "", "")
@@ -231,6 +232,9 @@ func runConfigSet(args []string, ctx commandContext) int {
 	}
 	if seen["loopback-prefix"] {
 		in.LoopbackPrefixLen = &loopbackPrefix
+	}
+	if seen["wg-config"] {
+		in.WireGuardPath = &wgPath
 	}
 	if seen["interface"] {
 		in.Interface = &iface
@@ -412,11 +416,16 @@ func writeConfigSummary(w io.Writer, profile, configPath string, cfg config.Conf
 	if err != nil {
 		return err
 	}
+	wgStatus := "not imported"
+	if cfg.WireGuardConfig != "" {
+		wgStatus = "imported"
+	}
 	rows := []SummaryRow{
 		{Label: "prefix", Value: cfg.Prefix},
 		{Label: "loopback prefix", Value: fmt.Sprintf("/%d", cfg.LoopbackPrefixLen)},
 		{Label: "pool size", Value: fmt.Sprintf("%d subnets", p.Size())},
 		{Label: "interface", Value: cfg.Interface},
+		{Label: "WireGuard", Value: wgStatus},
 		{Label: "interval", Value: formatInterval(cfg.IntervalSeconds)},
 		{Label: "token rotate", Value: strconv.FormatBool(cfg.AutoRotateTokens)},
 		{Label: "token threshold", Value: formatTokenThreshold(cfg.TokenThresholdMillions)},
@@ -728,7 +737,7 @@ func configErrorHint(code string) string {
 	case config.CodeProfileRequired:
 		return `run "wgshift config set --profile <name> ..." or "wgshift config use <name>"`
 	case config.CodeConfigMissing:
-		return `run "wgshift config set --profile <name> --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0"`
+		return `run "wgshift config set --profile <name> --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf"`
 	case config.CodePoolInUse:
 		return `run "wgshift reset" first to clear the pool usage marks`
 	case config.CodeRouteExists:
@@ -752,7 +761,7 @@ func configErrorHint(code string) string {
 	case "host_block_failed":
 		return `check write access to the OS hosts file then try again`
 	case config.CodeInvalidConfig:
-		return `example: wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg0`
+		return `example: wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf`
 	case "state_mismatch":
 		return `run "wgshift reset" to align pool state with config`
 	case "invalid_state":
@@ -770,7 +779,7 @@ func configErrorHint(code string) string {
 	case "confirmation_required":
 		return `run "wgshift reset --yes" to continue without a prompt`
 	case "interface_missing":
-		return `check the interface name with "wgshift config set --interface <name>"`
+		return `check WireGuard and reimport with "wgshift config set --wg-config <file.conf>"`
 	case "route_add_failed":
 		return `check for an existing route in the OS routing table then try again`
 	case "route_remove_failed":
@@ -778,11 +787,11 @@ func configErrorHint(code string) string {
 	case "addr_add_failed":
 		return `check the loopback address in the OS then try again`
 	case "cleanup_failed":
-		return `check remaining addresses/routes/hosts entries in the OS then rerun this command`
+		return `check the tunnel and remaining addresses/routes/hosts entries in the OS then rerun this command`
 	case "timeout":
 		return `check the session status and log then try again`
 	case "start_failed":
-		return `check the wgshift executable and data directory permissions then try again`
+		return `check WireGuard installation, tunnel conflicts and data directory permissions`
 	default:
 		return ""
 	}

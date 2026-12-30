@@ -30,19 +30,19 @@ func TestRecovery_CrashDuringRotationReusesIndex(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists, runner.OpLoopback,
-		runner.OpDeleteAddress, runner.OpDeleteRoute,
+		runner.OpLoopback,
+		runner.OpDeleteAddress, runner.OpDeleteRoute, runner.OpTunnelUp,
 		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddAddress,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
-	if calls[2].Addr.String() != newAddr {
-		t.Fatalf("DeleteAddress stale = %v, want %s", calls[2].Addr, newAddr)
+	if calls[1].Addr.String() != newAddr {
+		t.Fatalf("DeleteAddress stale = %v, want %s", calls[1].Addr, newAddr)
 	}
-	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
-		t.Fatalf("DeleteRoute stale = %+v", calls[3].Route)
+	if calls[2].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
+		t.Fatalf("DeleteRoute stale = %+v", calls[2].Route)
 	}
 	if calls[8].Addr.String() != oldAddr {
 		t.Fatalf("active address after recovery = %v, want previous active %s", calls[8].Addr, oldAddr)

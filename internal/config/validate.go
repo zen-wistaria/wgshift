@@ -18,6 +18,9 @@ func (c Config) Validate() error {
 	if _, err := pool.New(c.Prefix, c.LoopbackPrefixLen); err != nil {
 		return errf(CodeInvalidConfig, "%s", err.Error())
 	}
+	if c.WireGuardConfig != "" && (!ValidTunnelName(c.Interface) || !ValidWireGuard(c.WireGuardConfig)) {
+		return errf(CodeInvalidConfig, "invalid WireGuard configuration or tunnel name")
+	}
 	if !validInterfaceName(c.Interface) {
 		return errf(CodeInvalidConfig, "invalid interface: %q", c.Interface)
 	}

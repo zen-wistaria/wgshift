@@ -56,6 +56,7 @@ func testConfig(routes ...config.RouteConfig) config.Config {
 		Prefix:            "2001:db8:abcd:1200::/60",
 		LoopbackPrefixLen: 64,
 		Interface:         "wg0",
+		WireGuardConfig:   "[Interface]\nPrivateKey = " + strings.Repeat("A", 43) + "=\n[Peer]\nPublicKey = " + strings.Repeat("B", 43) + "=\n",
 		IntervalSeconds:   0,
 		Routes:            routes,
 		UpdatedAt:         "2026-12-29T00:00:00Z",
@@ -281,7 +282,7 @@ func TestRun_StartAndApply(t *testing.T) {
 
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists,
+		runner.OpTunnelUp,
 		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddAddress,
 	}
@@ -462,8 +463,8 @@ func TestRun_InterfaceMissing(t *testing.T) {
 		t.Fatalf("Start err code = %q, want %q (err=%v)", got, CodeInterfaceMissing, err)
 	}
 	calls := f.fake.Calls()
-	if len(calls) != 1 || calls[0].Op != runner.OpInterfaceExists {
-		t.Fatalf("calls = %v, want only InterfaceExists", ops(calls))
+	if len(calls) != 2 || calls[0].Op != runner.OpTunnelUp || calls[1].Op != runner.OpTunnelDown {
+		t.Fatalf("calls = %v, want only tunnel start and rollback", ops(calls))
 	}
 	f.assertNoSession()
 	f.assertLockFree()
@@ -551,10 +552,10 @@ func TestRun_RollbackOnRouteFailure(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists,
+		runner.OpTunnelUp,
 		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddRoute,
-		runner.OpDeleteRoute,
+		runner.OpDeleteRoute, runner.OpTunnelDown,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
@@ -587,10 +588,10 @@ func TestRun_AddrAddFailedRollback(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists,
+		runner.OpTunnelUp,
 		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddRoute, runner.OpAddAddress,
-		runner.OpDeleteRoute, runner.OpDeleteRoute,
+		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpTunnelDown,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
@@ -621,7 +622,7 @@ func TestRun_CleanShutdown(t *testing.T) {
 		t.Fatalf("Stop: %v", err)
 	}
 	calls := f.fake.Calls()
-	wantOps := []runner.Op{runner.OpDeleteAddress, runner.OpDeleteRoute}
+	wantOps := []runner.Op{runner.OpDeleteAddress, runner.OpDeleteRoute, runner.OpTunnelDown}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
@@ -824,19 +825,19 @@ func TestRun_StaleReconciliationSuccess(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists, runner.OpLoopback,
-		runner.OpDeleteAddress, runner.OpDeleteRoute,
+		runner.OpLoopback,
+		runner.OpDeleteAddress, runner.OpDeleteRoute, runner.OpTunnelUp,
 		runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 		runner.OpAddRoute, runner.OpAddAddress,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
 		t.Fatalf("ops = %v, want %v", got, wantOps)
 	}
-	if calls[2].Addr.String() != oldAddr {
-		t.Fatalf("stale DeleteAddress = %v", calls[2].Addr)
+	if calls[1].Addr.String() != oldAddr {
+		t.Fatalf("stale DeleteAddress = %v", calls[1].Addr)
 	}
-	if calls[3].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
-		t.Fatalf("stale DeleteRoute = %+v", calls[3].Route)
+	if calls[2].Route != runnerRoute("2001:db8:ffff::/48", "wg0", "fe80::1", 100) {
+		t.Fatalf("stale DeleteRoute = %+v", calls[2].Route)
 	}
 	if calls[8].Addr.String() != oldAddr {
 		t.Fatalf("reattached address = %v, want reused active address %s", calls[8].Addr, oldAddr)
@@ -879,7 +880,7 @@ func TestRun_ReconciliationFailure(t *testing.T) {
 	}
 	calls := f.fake.Calls()
 	wantOps := []runner.Op{
-		runner.OpInterfaceExists, runner.OpLoopback,
+		runner.OpLoopback,
 		runner.OpDeleteAddress, runner.OpDeleteRoute,
 	}
 	if got := ops(calls); fmt.Sprint(got) != fmt.Sprint(wantOps) {
@@ -987,7 +988,7 @@ func TestRotate_SuccessAndShutdown(t *testing.T) {
 		t.Fatalf("Stop: %v", err)
 	}
 	calls = f.fake.Calls()
-	if len(calls) != 2 || calls[0].Op != runner.OpDeleteAddress ||
+	if len(calls) != 3 || calls[2].Op != runner.OpTunnelDown || calls[0].Op != runner.OpDeleteAddress ||
 		calls[0].Addr.String() != "2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64" || calls[1].Op != runner.OpDeleteRoute {
 		t.Fatalf("stop calls = %+v", calls)
 	}
@@ -1134,7 +1135,7 @@ func TestRun_DefaultRouteAllowlist(t *testing.T) {
 		}
 		calls := f.fake.Calls()
 		wantOps := []runner.Op{
-			runner.OpInterfaceExists,
+			runner.OpTunnelUp,
 			runner.OpDeleteRoute, runner.OpDeleteRoute, runner.OpDeleteRoute,
 			runner.OpAddRoute, runner.OpAddAddress,
 		}

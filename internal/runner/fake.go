@@ -10,6 +10,8 @@ import (
 type Op string
 
 const (
+	OpTunnelUp        Op = "tunnel_up"
+	OpTunnelDown      Op = "tunnel_down"
 	OpAddAddress      Op = "add_address"
 	OpDeleteAddress   Op = "delete_address"
 	OpAddRoute        Op = "add_route"
@@ -79,6 +81,19 @@ func (f *Fake) record(c Call, staticErr *error) error {
 		return *staticErr
 	}
 	return nil
+}
+
+func (f *Fake) TunnelUp(ctx context.Context, dir, name, data string) (bool, error) {
+	if err := f.record(Call{Op: OpTunnelUp, Iface: name}, nil); err != nil {
+		return false, err
+	}
+	if f.Interfaces != nil && !f.Interfaces[name] {
+		return true, &Error{Code: CodeInterfaceMissing, Message: "tunnel not ready"}
+	}
+	return true, nil
+}
+func (f *Fake) TunnelDown(ctx context.Context, dir, name string) error {
+	return f.record(Call{Op: OpTunnelDown, Iface: name}, nil)
 }
 
 func (f *Fake) AddAddress(ctx context.Context, iface string, addr netip.Prefix) error {

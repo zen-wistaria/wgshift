@@ -17,6 +17,7 @@ import (
 type IPRunner struct {
 	exec func(ctx context.Context, args []string) error
 	hostBlocker
+	tunnelManager
 }
 
 // New returns the Linux runner that executes ip -6 with separate arguments.

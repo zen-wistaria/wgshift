@@ -103,10 +103,14 @@ func extended(args []string, c commandContext) int {
 		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 		flags.BoolVar(&f.Recycle, "recycle", f.Recycle, "")
 		flags.StringVar(&f.RecycleAfter, "recycle-after", f.RecycleAfter, "")
+		flags.IntVar(&f.Health, "health", f.Health, "")
+		flags.BoolVar(&f.Reconnect, "reconnect", f.Reconnect, "")
+		flags.BoolVar(&f.RotateFailure, "rotate-failure", f.RotateFailure, "")
 		flags.StringVar(&f.Schedule, "schedule", f.Schedule, "")
+		flags.StringVar(&f.Probe, "probe", f.Probe, "")
 		flags.StringVar(&f.DoH, "doh", f.DoH, "")
 		flags.BoolVar(&f.Cache, "cache", f.Cache, "")
-		for name, dest := range map[string]*[]string{"domains": &f.Domains, "protect": &f.Protect, "protect": &f.Protect} {
+		for name, dest := range map[string]*[]string{"domains": &f.Domains, "protect": &f.Protect} {
 			flags.Func(name, "", func(s string) error {
 				if s == "" {
 					*dest = nil
@@ -120,7 +124,7 @@ func extended(args []string, c commandContext) int {
 			return bad(err.Error())
 		}
 		if len(args) == 0 {
-			fmt.Fprintln(c.stdout, "Recycle:", f.Recycle)
+			fmt.Fprintf(c.stdout, "Recycle: %t\nRecycle delay: %s\nSchedule UTC: %s\nHealth: %ds\nReconnect: %t\nRotate on failure: %t\nPublic IP probe: %t\nDNS cache: %t\nDoH: %t\nRoute domains: %s\nProtected IPv6: %s\n", f.Recycle, f.RecycleAfter, f.Schedule, f.Health, f.Reconnect, f.RotateFailure, f.Probe != "", f.Cache, f.DoH != "", strings.Join(f.Domains, ","), strings.Join(f.Protect, ","))
 			return 0
 		}
 	}

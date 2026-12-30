@@ -51,10 +51,14 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		tokenC = d.after(0)
 	}
 
-	var daily <-chan time.Time
-
+	var daily, health <-chan time.Time
+	var budget recoveryBudget
 	if d.cfg.Features.Schedule != "" {
 		daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
+	}
+	healthInterval := time.Duration(d.cfg.Features.Health) * time.Second
+	if healthInterval > 0 {
+		health = d.after(healthInterval)
 	}
 	poll := time.NewTicker(d.controlPoll)
 	defer poll.Stop()
@@ -84,6 +88,16 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		case <-daily:
 			_ = d.Rotate(ctx, state.RotationSchedule)
 			daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
+		case <-health:
+			if !busy {
+				if err := d.monitor(ctx, &budget); err != nil {
+					d.mu.Lock()
+					d.finishLock()
+					d.mu.Unlock()
+					return err
+				}
+			}
+			health = d.after(healthInterval)
 		case <-d.rotationReset:
 			applyReset()
 		case <-tokenC:

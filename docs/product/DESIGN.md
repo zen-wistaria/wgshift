@@ -473,3 +473,5 @@ FR-025. S-01 menampilkan contoh daftar domain persis dan wildcard di bantuan set
 FR-026. S-01 mengarahkan pengguna ke config set, show, unset dan perintah daftar. Tandai settings serta pool blacklist sebagai perintah kompatibilitas. Tampilkan nama perintah untuk melihat daftar lengkap jika ringkasan hanya menampilkan jumlah. Bantuan memuat contoh pelepasan opsi dan penghapusan satu aturan maupun seluruh daftar.
 
 FR-025 AC5. S-02 tetap menampilkan sesi berhasil dimulai saat AAAA belum tersedia. Bantuan start dan config domain menjelaskan percobaan ulang otomatis. Catat WARN `domain_pending` dengan `domain_lookup_failed` atau `domain_no_aaaa` saat masalah muncul dan INFO `domain_ready` saat pulih, tanpa nama DNS. S-04 menampilkan rute setelah terpasang.
+
+FR-029. Bantuan menyebut empat daftar yang bisa diubah saat sesi aktif. S-01 mengonfirmasi perubahan setelah daemon menerapkannya dan memberi kode error bila gagal.

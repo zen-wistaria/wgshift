@@ -154,7 +154,8 @@ Health and recovery:
   --reconnect             Reconnect after failed checks. Requires --health.
   --rotate-failure        Rotate after failures. Requires --health and --probe.
 
-Changes apply on the next start. Use =false for switches. See
+Domain lists apply live. Other options take effect on the next start.
+Use =false for switches. See
 "wgshift config unset --help" to restore defaults. Setting a list replaces
 all its entries. Use add or remove to update individual rules.
 
@@ -169,7 +170,7 @@ Examples:
 
 // Keep the full reference in the same order as the command index.
 var helpPages = []helpPage{
-	{"config", "<subcommand> [flags]", "Manage the selected profile. Stop the session before editing.", `Subcommands:
+	{"config", "<subcommand> [flags]", "Manage the selected profile. Route and DNS rules apply live.", `Subcommands:
   set [flags]      Create a profile or change only the supplied options.
   show             Inspect the active profile's saved settings.
   unset <keys>     Restore optional settings to their defaults.
@@ -183,6 +184,8 @@ Rules (add, remove, list, clear):
   block            Filter IPv4 DNS answers for selected names.
   map              Assign IPv4 or IPv6 addresses to exact names.
   blacklist        Exclude IPv6 addresses or subnets from rotation.
+
+Route, domain, block and map edits apply without restarting the tunnel.
 
 Examples:
   wgshift config set --help
@@ -226,7 +229,8 @@ Automatic rotation:
   --auto-rotate-tokens[=bool] Rotate at daily OpenCode token thresholds.
   --token-threshold <N>m      Millions of tokens per rotation, e.g. 15m.
 
-Stop the session before editing. Later calls change only supplied options.
+Edit --domains on its own while running. Stop before importing WireGuard.
+Later calls change only supplied options.
 Named profiles live in <data-dir>/profiles/<name>. The profile named
 "default" uses <data-dir> itself. All commands use the selected profile.
 
@@ -249,7 +253,7 @@ Examples:
   list                    Show the saved rules.
   clear                   Remove all domain routes from this profile.
 
-Stop before editing. Use commas for multiple names. *.example.com matches
+Changes apply live. Use commas for multiple names. *.example.com matches
 subdomains only. The DNS proxy learns matching names from AAAA requests.
 AAAA lookups retry in the background every 5s on failure or 30s if empty.
 Routes follow DNS TTLs. Run "wgshift status" to see active /128 routes.
@@ -301,7 +305,7 @@ Stop the session before editing the list.`},
 	{"config route clear", "", "Remove all static routes. Domain and protection rules are kept.", ""},
 	{"config block clear", "", "Remove every IPv4 DNS filter. Local mappings are kept.", ""},
 	{"config map clear", "", "Remove all local DNS mappings. IPv4 filters are kept.", ""},
-	{"config route", "<subcommand> [flags]", "Manage static IPv6 routes installed at session start.", `Subcommands:
+	{"config route", "<subcommand> [flags]", "Manage static IPv6 routes. Changes apply to the running session.", `Subcommands:
   add --dst <prefixes>    Add one or more destinations.
   remove --dst <prefix>   Delete a destination from the profile.
   list                    List configured routes.
@@ -329,7 +333,7 @@ Examples:
 	{"config route remove", "--dst <ipv6/prefix>", "Remove one static route by destination prefix.", `Example:
   wgshift config route remove --dst 2001:db8::/48`},
 	{"config route list", "", "List the persistent routes saved in the profile.", `Run "wgshift status" to include active domain routes.`},
-	{"config block", "<subcommand> [flags]", "Filter IPv4 answers in the local DNS proxy. IPv6 answers still work.", `Subcommands:
+	{"config block", "<subcommand> [flags]", "Filter IPv4 answers live in the local DNS proxy. IPv6 still works.", `Subcommands:
   add --host <names>     Block A records for one or more names.
   remove --host <name>   Remove one exact name or wildcard rule.
   list                   List blocked names.
@@ -346,7 +350,7 @@ Examples:
 	{"config block remove", "--host <domain>", "Remove one IPv4 filter. Use the original name or wildcard.", `Example:
   wgshift config block remove --host "*.example.com"`},
 	{"config block list", "", "List the blocked hosts stored in the profile.", ""},
-	{"config map", "<subcommand> [flags]", "Map exact hostnames to IPv4 or IPv6 addresses at session start.", `Subcommands:
+	{"config map", "<subcommand> [flags]", "Map exact hostnames to IPv4 or IPv6 addresses. Changes apply live.", `Subcommands:
   add --host <name> --ip <ip>        Add an address.
   remove --host <name> [--ip <ip>]   Remove one address or all for the host.
   list                               List local mappings.

@@ -8,8 +8,8 @@ import (
 func TestTunnelDNS_FR012(t *testing.T) {
 	const data = "[Interface]\nDns = 2001:db8::53, corp.example # upstream\n[Peer]\nAllowedIPs = 192.0.2.0/24, ::/0 # default\n"
 	c := Config{WireGuardConfig: data}
-	if c.tunnelConfigFor("windows") != data || c.tunnelConfigFor("linux") != data {
-		t.Fatal("unfiltered config changed")
+	if !strings.Contains(c.tunnelConfigFor("windows"), DNSLoopback) || c.tunnelConfigFor("linux") != data {
+		t.Fatal("expected Windows firewall preparation and untouched Linux DNS")
 	}
 	c.BlockedHosts = []string{"app.example"}
 	if got := c.tunnelConfigFor("linux"); strings.Contains(got, "2001:db8::53") || !strings.Contains(got, "AllowedIPs") {

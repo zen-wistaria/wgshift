@@ -65,6 +65,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-131 | Pemilihan resolver sistem Windows saat DNS profil kosong | FR-012 AC2 | T-130 | Abaikan alamat bawaan dan duplikat tanpa mengubah DNS eksplisit | Tes resolver Windows dan proxy | review |
 | T-132 | Utamakan IPv6 pool untuk koneksi baru melalui tunnel | FR-027 | T-131 | Sumber mengikuti rotasi | Tes pemilihan sumber dan IP keluar | review |
 | T-133 | Impor rute DNS IPv6 dari WireGuard | FR-028 | T-132 | Rute /128 persisten tanpa duplikasi | Impor, impor ulang, batas rute | review |
+| T-134 | Ubah aturan DNS dan rute selama sesi aktif | FR-029 | T-133 | Terapkan aturan tanpa menghentikan tunnel | Kontrol, rollback, sesi aktif Windows dan Linux | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

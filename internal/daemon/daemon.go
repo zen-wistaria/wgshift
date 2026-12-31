@@ -341,37 +341,10 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	}
 
 	for _, rc := range d.staticRoutes() {
-		if d.cfg.IsDirectDNSRoute(rc) {
-			exists, err := d.runner.RouteExists(runner.Route{Dst: netip.MustParsePrefix(rc.Dst), Dev: d.cfg.Interface})
-			if err != nil {
-				return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
-			}
-			if exists {
-				continue
-			}
+		if err := d.addSessionRoute(ctx, rc); err != nil {
+			return d.abortStartup(ctx, err, false)
 		}
-		owned := ownedRouteFromConfig(d.cfg.Interface, rc)
-		if err := d.session.AddOwnedRoute(owned); err != nil {
-			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
-		}
-		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
-			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed,
-				Message: fmt.Sprintf("record route %s dev %s: %v", owned.Dst, owned.Dev, err)}, false)
-		}
-		rr, err := runnerRouteFromOwned(owned)
-		if err != nil {
-			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
-		}
-		if err := d.addRoute(ctx, rr); err != nil {
-			// The failed route was not added by this session; drop its
-			// write-ahead record before rolling back earlier routes.
-			d.session.RemoveOwnedRoute(owned.Dst, owned.Dev)
-			primary := &Error{
-				Code:    CodeRouteAddFailed,
-				Message: fmt.Sprintf("add route %s dev %s: %v", owned.Dst, owned.Dev, err),
-			}
-			return d.abortStartup(ctx, primary, false)
-		}
+
 	}
 
 	if resumingGuard {
@@ -402,16 +375,8 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	if err := d.startDomains(ctx); err != nil {
 		return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, true)
 	}
-	// FR-012/019: only redirect DNS once upstream routes are ready.
-	if runner.NeedsDNS(d.cfg) {
-		d.session.OwnedDNS = "wgshift-" + rand.Text()
-		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
-			d.session.OwnedDNS = ""
-			return d.abortStartup(ctx, err, true)
-		}
-		if err := d.runner.ApplyDNS(ctx, d.session.OwnedDNS, d.cfg); err != nil {
-			return d.abortStartup(ctx, &Error{Code: CodeHostBlockFailed, Message: fmt.Sprintf("activate local DNS: %v", err)}, true)
-		}
+	if err := d.enableDNS(ctx); err != nil {
+		return d.abortStartup(ctx, err, true)
 	}
 	// Session becomes running before PoolState advances: a crash between the
 	// two leaves a stale session pointing at the new address while next_index
@@ -768,4 +733,49 @@ func (d *Daemon) releaseLockLocked() error {
 	err := d.lock.Release()
 	d.lock = nil
 	return err
+}
+
+// FR-004, FR-029: both startup and live edits persist intent before OS changes.
+func (d *Daemon) addSessionRoute(ctx context.Context, rc config.RouteConfig) error {
+	owned := ownedRouteFromConfig(d.cfg.Interface, rc)
+	rr, err := runnerRouteFromOwned(owned)
+	if err != nil {
+		return &Error{Code: CodeRouteAddFailed, Message: err.Error()}
+	}
+	if d.cfg.IsDirectDNSRoute(rc) {
+		exists, err := d.runner.RouteExists(rr)
+		if err != nil {
+			return &Error{Code: CodeRouteAddFailed, Message: err.Error()}
+		}
+		if exists {
+			return nil
+		}
+	}
+	if err := d.session.AddOwnedRoute(owned); err != nil {
+		return &Error{Code: CodeRouteAddFailed, Message: err.Error()}
+	}
+	if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+		d.session.RemoveOwnedRoute(owned.Dst, owned.Dev)
+		return &Error{Code: CodeRouteAddFailed, Message: fmt.Sprintf("record route %s dev %s: %v", owned.Dst, owned.Dev, err)}
+	}
+	if err := d.addRoute(ctx, rr); err != nil {
+		d.session.RemoveOwnedRoute(owned.Dst, owned.Dev)
+		return &Error{Code: CodeRouteAddFailed, Message: fmt.Sprintf("add route %s dev %s: %v", owned.Dst, owned.Dev, err)}
+	}
+	return nil
+}
+
+func (d *Daemon) enableDNS(ctx context.Context) error {
+	// FR-012/019: only redirect DNS once upstream routes are ready.
+	if runner.NeedsDNS(d.cfg) {
+		d.session.OwnedDNS = "wgshift-" + rand.Text()
+		if err := state.SaveRunSession(d.sessionPath, d.session); err != nil {
+			d.session.OwnedDNS = ""
+			return err
+		}
+		if err := d.runner.ApplyDNS(ctx, d.session.OwnedDNS, d.cfg); err != nil {
+			return &Error{Code: CodeHostBlockFailed, Message: fmt.Sprintf("activate local DNS: %v", err)}
+		}
+	}
+	return nil
 }

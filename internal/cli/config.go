@@ -43,7 +43,7 @@ func requireProfile(ctx commandContext) int {
 		`pass --profile <name> or run "wgshift config set --profile <name> ..."`)
 }
 
-func runConfig(args []string, ctx commandContext) int {
+func editConfig(args []string, ctx commandContext) int {
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config subcommand is required",
 			`run "wgshift help" for the command list`)

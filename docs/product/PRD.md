@@ -332,7 +332,7 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 
 - AC1 Gunakan `config set` untuk opsi profil, DNS, rotasi, dan pemantauan, termasuk saat membuat profil baru. Validasi seluruh perubahan sebelum penyimpanan atomik. `config show` menampilkan pengaturan dan jumlah aturan tanpa kunci atau URL privat. `settings` dan `pool blacklist` tetap didukung.
 - AC2 `config domain` memakai `--host`, `config protect` memakai `--dst` dan `config blacklist` memakai `--ip`. Setiap daftar mendukung add, remove, list, clear. Add dan remove menerima satu atau beberapa entri dipisahkan koma. Tolak perubahan parsial, duplikat atau penghapusan entri yang tidak ada. Clear hanya mengosongkan daftar yang disebut, termasuk route, block dan map.
-- AC3 `config unset <nama> ...` mengembalikan opsi tambahan ke default. Mematikan health turut mematikan reconnect dan rotate-failure. Menghapus probe mematikan rotate-failure. Menghapus ambang token menonaktifkan pemicunya. Pertahankan profil, impor, pool dan opsi lain. Perubahan opsi tambahan dan daftar baru memerlukan sesi berhenti, daftar dapat dibaca saat aktif.
+- AC3 `config unset <nama> ...` mengembalikan opsi tambahan ke default. Mematikan health turut mematikan reconnect dan rotate-failure. Menghapus probe mematikan rotate-failure. Menghapus ambang token menonaktifkan pemicunya. Pertahankan profil, impor, pool dan opsi lain. Kecuali aturan FR-029, perubahan opsi tambahan dan daftar baru memerlukan sesi berhenti, daftar dapat dibaca saat aktif.
 - AC4 Bantuan menyebut efek tambah, ganti, hapus satu, dan hapus semua. Perintah lama memakai format E-01 yang sama tanpa migrasi. Semantik ini melengkapi FR-021 sampai FR-025.
 
 ### FR-027 — Alamat sumber IPv6 aktif (T-132)
@@ -344,6 +344,12 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 
 - AC1 Tambahkan rute /128 untuk setiap server DNS IPv6 unicast global atau ULA di konfigurasi WireGuard saat impor. Lewati entri non-IP, IPv4, loopback, link-local, multicast dan alamat dengan zona. Jangan timpa rute yang sudah tersimpan atau hapus rute lama. Tolak seluruh impor jika batas 64 terlampaui.
 - AC2 Gunakan kembali rute /128 resolver yang telah disediakan WireGuard pada interface tersebut tanpa mengambil kepemilikan. Rute baru dapat dihapus melalui perintah rute biasa. Profil lama tidak berubah sampai diimpor ulang.
+
+### FR-029 — Pengubahan aturan saat sesi aktif (T-134)
+
+- AC1 Untuk profil terpilih yang aktif, terapkan add, remove dan clear pada block, map, route dan domain serta penggantian daftar domains tanpa menghentikan tunnel, merotasi alamat atau mengubah timer. Impor dan opsi lain tetap memakai kebijakan sebelumnya.
+- AC2 Gunakan aksi kontrol `rules` dan calon konfigurasi terpisah di direktori admin per ID tanpa kunci WireGuard. Daemon memvalidasi dan hanya mengambil empat daftar tersebut. Simpan konfigurasi secara atomik setelah penerapan berhasil. Pulihkan aturan lama jika penerapan gagal, pertahankan catatan kepemilikan jika pemulihan gagal.
+- AC3 Pertahankan lease dan rute tujuan yang masih dibutuhkan nama lain, jangan hapus rute asing. Perbarui proxy lokal dan kebijakan DNS sesuai aturan aktif, termasuk aturan pertama dan terakhir. Di Windows dengan satu peer /0 dan DNS eksplisit, siapkan izin proxy di salinan runtime sejak awal meskipun daftar kosong. Perubahan berlaku untuk permintaan baru, cache aplikasi dapat bertahan sampai TTL habis.
 
 ## 8. Peran & Izin
 
@@ -434,11 +440,11 @@ File dihapus setelah penghentian bersih; dipertahankan bila `cleanup_failed` ata
 | Field | Type | Required | Constraints / default | PII | Notes |
 |---|---|---|---|---|---|
 | id | string | ya | 32 karakter heksadesimal acak | tidak | mencocokkan request dan response |
-| action | string | ya | `rotate` | tidak | |
+| action | string | ya | `rotate`, `stop`, `rules` | tidak | |
 | created_at | string | ya | RFC 3339 UTC | tidak | |
 | ok | boolean | response | `true` atau `false` | tidak | hanya di response |
 | error_code | string | response | kosong bila `ok=true` | tidak | hanya di response |
-| active_address | string | response | CIDR IPv6 bila sukses | tidak | hanya di response |
+| active_address | string | response | CIDR IPv6 bila rotasi sukses | tidak | hanya di response |
 | completed_at | string | response | RFC 3339 UTC | tidak | hanya di response |
 
 File request/response dibatasi maksimum 4 KiB; pesan dengan ukuran lebih besar atau JSON tidak valid ditolak dan dihapus oleh `start`.
@@ -744,6 +750,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Lewati alamat DNS bawaan Windows yang menghabiskan waktu tunggu proxy (T-131) | Agen |
 | 2026-12-31 | 1.3.0 | Utamakan IPv6 pool untuk koneksi baru melalui tunnel (T-132) | Agen |
 | 2026-12-31 | 1.3.0 | Impor rute DNS IPv6 dari WireGuard (T-133) | Agen |
+| 2026-12-31 | 1.3.0 | Ubah aturan DNS dan rute selama sesi aktif (T-134) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

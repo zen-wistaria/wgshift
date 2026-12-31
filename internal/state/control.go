@@ -14,7 +14,8 @@ import (
 )
 
 const (
-	// ActionRotate and ActionStop are the supported control actions (E-05).
+	// Supported session control actions (E-05).
+	ActionRules  = "rules"
 	ActionRotate = "rotate"
 	ActionStop   = "stop"
 	// MaxControlSize caps request and response files at 4 KiB (E-05, FR-008).
@@ -51,6 +52,14 @@ func NewControlRequest(now time.Time) (ControlMessage, error) {
 func NewStopRequest(now time.Time) (ControlMessage, error) {
 	return newControlRequest(ActionStop, now)
 }
+
+// FR-029: stage candidate lists separately to keep the E-05 size limit.
+func NewRulesRequest(now time.Time) (ControlMessage, error) {
+	return newControlRequest(ActionRules, now)
+}
+
+// RulesDir is used only with generated or validated control IDs.
+func RulesDir(dir, id string) string { return filepath.Join(dir, "rules-"+id) }
 
 func newControlRequest(action string, now time.Time) (ControlMessage, error) {
 	id, err := NewControlID()
@@ -209,7 +218,7 @@ func validateControlCommon(m ControlMessage) error {
 	if !validControlID(m.ID) {
 		return errf(CodeInvalidControl, "control id must be 32 hex characters")
 	}
-	if m.Action != ActionRotate && m.Action != ActionStop {
+	if m.Action != ActionRotate && m.Action != ActionStop && m.Action != ActionRules {
 		return errf(CodeInvalidControl, "unknown control action: %q", m.Action)
 	}
 	if !validTimestamp(m.CreatedAt) {

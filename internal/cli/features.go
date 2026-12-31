@@ -44,7 +44,7 @@ func extended(args []string, c commandContext) int {
 	}
 	// FR-026: keep legacy command names as entry points to the same edits.
 	if cmd == "settings" && len(args) > 0 {
-		return runConfigSet(args, c)
+		return runConfig(append([]string{"set"}, args...), c)
 	}
 	if cmd == "pool" && len(args) > 0 && args[0] == "blacklist" && !slices.Equal(args, []string{"blacklist", "list"}) {
 		return runProfileEdit(args, c)

@@ -152,7 +152,8 @@ func (c Config) TunnelConfig() string { return c.tunnelConfigFor(runtime.GOOS) }
 // for Windows restricts DNS to the listed servers for single-peer /0 tunnels.
 func (c Config) tunnelConfigFor(platform string) string {
 	data := c.WireGuardConfig
-	if !c.HasDNSRules() {
+	// FR-029: Windows installs the peer firewall only at tunnel startup.
+	if platform != "windows" && !c.HasDNSRules() {
 		return data
 	}
 	var b strings.Builder

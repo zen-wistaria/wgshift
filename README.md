@@ -21,9 +21,14 @@ untuk melihat semua kelompok perintah.
 
 ### Mengelola konfigurasi
 
-Gunakan `wgshift config show` untuk memeriksa profil terpilih. Hentikan sesi
-sebelum mengubah pengaturan atau membuat backup. Perubahan konfigurasi
-berlaku saat sesi dimulai kembali.
+Gunakan `wgshift config show` untuk memeriksa profil terpilih. Perintah
+`config route`, `config domain`, `config block` dan `config map` langsung
+berlaku pada sesi aktif, termasuk add, remove dan clear. Daftar domain
+juga dapat diganti dengan `config set --domains` atau dihapus dengan
+`config unset domains`. Daemon mempertahankan tunnel, IPv6 aktif dan pool.
+Perubahan DNS berlaku untuk kueri baru. Aplikasi dapat menyimpan jawaban
+lama hingga TTL berakhir. Hentikan sesi sebelum impor WireGuard, mengubah
+opsi lain atau membuat backup.
 
 | Kebutuhan | Contoh |
 |---|---|
@@ -150,8 +155,8 @@ proxy untuk semua nama. URL DoH memakai IP literal dengan sertifikat TLS
 yang valid agar tidak terjadi loop. Jika DoH gagal, proxy mengembalikan
 SERVFAIL. Gunakan `--doh= --cache=false` untuk menonaktifkannya.
 
-Gunakan `wgshift config domain add --host "abc.com,*.abc.com"` saat profil
-berhenti, lalu jalankan `wgshift start`. Pola `*.abc.com` mencakup
+Gunakan `wgshift config domain add --host "abc.com,*.abc.com"` untuk
+menambah aturan pada profil aktif maupun yang sedang berhenti. Pola `*.abc.com` mencakup
 `api.abc.com` dan `img.api.abc.com`. Tambahkan `abc.com` secara terpisah
 untuk domain induk. Opsi `config set --domains` mengganti seluruh daftar.
 
@@ -466,7 +471,7 @@ spike Q-1 di PRD; `/64` adalah default yang disarankan sampai spike dicatat.
 
 Gunakan perintah berikut untuk memfilter jawaban IPv4 `fb.com` dan memetakan
 `app.example` ke alamat IPv6 dan IPv4. Di Windows gunakan `wgshift.exe` tanpa
-`sudo`. Semua aturan disimpan di profil terpilih dan berlaku pada `start` berikutnya.
+`sudo`. Aturan disimpan di profil terpilih dan langsung berlaku bila sesi aktif.
 
 ```bash
 sudo wgshift config block add --host fb.com

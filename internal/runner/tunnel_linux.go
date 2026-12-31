@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,7 +74,13 @@ func startTunnel(ctx context.Context, path string) error {
 		return err
 	}
 	for _, prefix := range c.addresses {
-		if err := netlink.AddrAdd(link, &netlink.Addr{IPNet: &prefix}); err != nil {
+		addr := &netlink.Addr{IPNet: &prefix}
+		if ip, ok := netip.AddrFromSlice(prefix.IP); ok && importedGlobal(ip) {
+			// FR-027: keep the address valid but prefer the active pool source.
+			addr.ValidLft = 0xffffffff
+			addr.PreferedLft = 0
+		}
+		if err := netlink.AddrAdd(link, addr); err != nil {
 			return err
 		}
 	}
@@ -170,6 +177,9 @@ func TunnelPeers(name string) ([]PeerStatus, error) {
 	}
 	return peers, nil
 }
+
+// Linux sets lifetimes when adding the addresses above.
+func prepareTunnelSource(name, data string) error { return nil }
 
 func tunnelReady(ctx context.Context, name string) bool {
 	d, err := device(name)

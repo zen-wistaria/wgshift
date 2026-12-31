@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"testing"
 	"time"
@@ -31,7 +33,7 @@ func TestIntegrationTunnel_FR018(t *testing.T) {
 		t.Fatalf("WireGuard unavailable: %v", err)
 	}
 	dir := t.TempDir()
-	data := "[Interface]\nPrivateKey = " + key() + "\nAddress = fd00:1234::2/128\n[Peer]\nPublicKey = " + key() + "\nAllowedIPs = fd00:1234::1/128\n"
+	data := "[Interface]\nPrivateKey = " + key() + "\nAddress = fd00:1234::2/128, 2001:db8:abcd::2/128\n[Peer]\nPublicKey = " + key() + "\nAllowedIPs = fd00:1234::1/128, 2001:db8:abcd::1/128\n"
 	r := New()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -61,5 +63,31 @@ func TestIntegrationTunnel_FR018(t *testing.T) {
 	peers, err := TunnelPeers(name)
 	if err != nil || len(peers) != 1 || !peers[0].Handshake.IsZero() {
 		t.Fatalf("unexpected peer status: %v", err)
+	}
+	// FR-027: UDP connect selects a source without sending a packet.
+	for _, ip := range []string{"2001:db8:1::2/64", "2001:db8:2::3/64"} {
+		a := netip.MustParsePrefix(ip)
+		if err := r.AddAddress(ctx, name, a); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			c, err := net.DialUDP("udp6", nil, &net.UDPAddr{IP: net.ParseIP("2001:db8:abcd::1"), Port: 53})
+			if err == nil {
+				local := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr()
+				c.Close()
+				if local == a.Addr() {
+					break
+				}
+				err = fmt.Errorf("got %s, want %s", local, a.Addr())
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatalf("FR-027: %v", err)
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+		if err := r.DeleteAddress(ctx, name, a); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

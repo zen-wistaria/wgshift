@@ -621,10 +621,12 @@ sisi berikut sudah benar sebelum sesi dijalankan:
   address ke alamat lain. Tanyakan ke pengelola server bila prefix belum
   di-route balik, belum masuk `AllowedIPs`, atau trafik di-NAT.
 - **Sisi klien:** `wgshift` memasang alamat aktif di interface WireGuard
-  dari file impor. Untuk tujuan global, source address
-  selection OS memilih alamat global dari prefix dan mengalahkan alamat ULA
-  tunnel (mis. `fdab::3`). Tidak perlu policy routing tambahan selama alamat
-  aktif terpasang di interface yang sama dengan route keluar.
+  dari file impor. Untuk koneksi global baru, wgshift mengutamakan IPv6 pool
+  dengan menandai alamat global bawaan tunnel sebagai `SkipAsSource` di Windows
+  atau mengatur preferred lifetime ke nol di Linux. Koneksi yang sudah terbuka
+  dan aplikasi yang mengikat alamat tertentu dapat memakai sumber berbeda.
+  Gunakan `curl -6 https://ifconfig.me/ip` sebelum dan sesudah rotasi untuk
+  memeriksa alamat keluar tanpa memaksa alamat sumber.
 
 Uji setelah `start` atau `rotate`:
 

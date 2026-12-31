@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,11 @@ type PeerStatus struct {
 	Handshake      time.Time
 	Sent, Received int64
 	Keepalive      int
+}
+
+// FR-027: only imported global IPv6 addresses compete with the pool.
+func importedGlobal(ip netip.Addr) bool {
+	return ip.Is6() && ip.As16()[0]>>5 == 1 // 2000::/3
 }
 
 // FR-018: the private runtime file also identifies the session during recovery.
@@ -64,7 +70,7 @@ func (tunnelManager) TunnelUp(ctx context.Context, dir, name, data string) (bool
 	}); err != nil {
 		return true, &Error{Code: CodeInterfaceMissing, Message: "WireGuard interface did not become ready"}
 	}
-	return true, nil
+	return true, prepareTunnelSource(name, data)
 }
 
 func waitTunnel(ctx context.Context, ready func() bool) error {

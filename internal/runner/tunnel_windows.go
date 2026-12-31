@@ -16,6 +16,7 @@ import (
 	"golang.zx2c4.com/wireguard/windows/conf"
 	"golang.zx2c4.com/wireguard/windows/driver"
 	"golang.zx2c4.com/wireguard/windows/tunnel"
+	"golang.zx2c4.com/wireguard/windows/tunnel/winipcfg"
 
 	"wgshift/internal/config"
 )
@@ -130,6 +131,34 @@ func tunnelReady(ctx context.Context, name string) bool {
 	}
 	peers, err := TunnelPeers(name)
 	return err == nil && len(peers) > 0
+}
+
+// FR-027: keep the original addresses reachable but opt them out of
+// automatic source selection on this session's private adapter.
+func prepareTunnelSource(name, data string) error {
+	cfg, err := conf.FromWgQuick(data, name)
+	if err != nil {
+		return errors.New("cannot read tunnel addresses")
+	}
+	luid, err := interfaceLUID(name)
+	if err != nil || luid == 0 {
+		return errors.New("cannot identify tunnel adapter")
+	}
+	for _, prefix := range cfg.Interface.Addresses {
+		ip := prefix.Addr()
+		if !importedGlobal(ip) {
+			continue
+		}
+		row, err := winipcfg.LUID(luid).IPAddress(ip)
+		if err != nil {
+			return fmt.Errorf("read tunnel address: %w", err)
+		}
+		row.SkipAsSource = true
+		if err := row.Set(); err != nil {
+			return fmt.Errorf("prefer pool address: %w", err)
+		}
+	}
+	return nil
 }
 
 func TunnelPeers(name string) ([]PeerStatus, error) {

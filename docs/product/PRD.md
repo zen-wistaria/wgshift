@@ -335,6 +335,11 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 - AC3 `config unset <nama> ...` mengembalikan opsi tambahan ke default. Mematikan health turut mematikan reconnect dan rotate-failure. Menghapus probe mematikan rotate-failure. Menghapus ambang token menonaktifkan pemicunya. Pertahankan profil, impor, pool dan opsi lain. Perubahan opsi tambahan dan daftar baru memerlukan sesi berhenti, daftar dapat dibaca saat aktif.
 - AC4 Bantuan menyebut efek tambah, ganti, hapus satu, dan hapus semua. Perintah lama memakai format E-01 yang sama tanpa migrasi. Semantik ini melengkapi FR-021 sampai FR-025.
 
+### FR-027 — Alamat sumber IPv6 aktif (T-132)
+
+- AC1 Saat membuat tunnel, pertahankan IPv6 global impor di interface milik sesi dan hindari pemilihannya secara otomatis (SkipAsSource di Windows, preferred lifetime nol di Linux). Jangan ubah IPv4, ULA, link-local atau interface lain.
+- AC2 Untuk koneksi IPv6 global baru tanpa binding aplikasi melalui rute statis maupun domain, sumber mengikuti alamat pool setelah start dan rotasi. Asumsikan prefix diteruskan server tanpa NAT66. Alamat tetap dan propertinya hilang bersama interface milik sesi.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -732,6 +737,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Ulangi kegagalan DNS sementara saat start dan bedakan domain tanpa AAAA (T-129) | Agen |
 | 2026-12-31 | 1.3.0 | Jalankan pencarian AAAA di latar belakang dan ikuti rotasi IPv6 untuk DNS melalui tunnel (T-130) | Agen |
 | 2026-12-31 | 1.3.0 | Lewati alamat DNS bawaan Windows yang menghabiskan waktu tunggu proxy (T-131) | Agen |
+| 2026-12-31 | 1.3.0 | Utamakan IPv6 pool untuk koneksi baru melalui tunnel (T-132) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

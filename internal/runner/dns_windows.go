@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"runtime"
+	"slices"
 	"unsafe"
 
 	"wgshift/internal/dnsproxy"
@@ -17,6 +18,21 @@ import (
 )
 
 func checkDNSManager() error { return nil }
+
+// FR-012 / T-131: adapters without IPv6 DNS can advertise these Windows
+// placeholders. Trying all three consumes the proxy timeout before the
+// first real resolver. Only filter addresses discovered through Windows.
+func appendSystemDNS(servers []netip.Addr, ip netip.Addr) []netip.Addr {
+	ip = ip.Unmap()
+	switch ip.String() {
+	case "fec0:0:0:ffff::1", "fec0:0:0:ffff::2", "fec0:0:0:ffff::3":
+		return servers
+	}
+	if slices.Contains(servers, ip) {
+		return servers
+	}
+	return append(servers, ip)
+}
 
 func systemDNS() ([]netip.Addr, error) {
 	size := uint32(15000)
@@ -37,7 +53,7 @@ func systemDNS() ([]netip.Addr, error) {
 			}
 			for s := a.FirstDnsServerAddress; s != nil; s = s.Next {
 				if ip, ok := netip.AddrFromSlice(s.Address.IP()); ok {
-					servers = append(servers, ip.Unmap())
+					servers = appendSystemDNS(servers, ip)
 				}
 			}
 		}

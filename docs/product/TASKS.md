@@ -62,6 +62,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-128 | Satukan konfigurasi dan dokumentasikan penghapusan opsi | FR-026 | T-127 | Edit satu atau banyak aturan tanpa kehilangan opsi lain | Tes operasi daftar, kompatibilitas, lock dan bantuan | review |
 | T-129 | Ketahanan resolusi AAAA saat tunnel baru aktif | FR-025 AC5 | T-126 | Retry sementara dan diagnosis terpisah | Tes DNS, rollback, privasi dan build portable | review |
 | T-130 | Resolusi AAAA di latar belakang dan sumber DNS mengikuti rotasi | FR-025 AC5 | T-129 | Tunnel tetap aktif dan rute pulih otomatis | Tes daemon, proxy, CLI dan integrasi Linux terisolasi | review |
+| T-131 | Pemilihan resolver sistem Windows saat DNS profil kosong | FR-012 AC2 | T-130 | Abaikan alamat bawaan dan duplikat tanpa mengubah DNS eksplisit | Tes resolver Windows dan proxy | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

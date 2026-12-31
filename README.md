@@ -494,6 +494,10 @@ sudo wgshift config block remove --host fb.com
 Jika ada aturan, proxy bawaan memakai `127.0.0.85:53` (UDP dan TCP).
 Hanya satu sesi dengan aturan DNS dapat aktif per mesin. Alamat server DNS
 diambil dari file WireGuard, atau dari resolver sistem jika tidak tersedia.
+Untuk memakai Google DNS IPv6 lewat tunnel, tulis `DNS = 2001:4860:4860::8888`
+di bagian `[Interface]` sebelum impor. Rute ke IP itu hanya menentukan jalur
+paket. Tanpa DNS eksplisit, wgshift memakai DNS sistem dan melewati alamat
+bawaan Windows `fec0:0:0:ffff::1` hingga `::3` serta entri duplikat.
 Jika port sibuk atau tidak ada server DNS yang dapat dipakai tanpa loop,
 `start` gagal. Pastikan ada route ke server DNS dan tujuan IPv6.
 

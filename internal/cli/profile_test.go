@@ -187,7 +187,7 @@ func TestProfile_RequiredBeforeConfig_FR017(t *testing.T) {
 func TestProfile_ListProfiles_FR017(t *testing.T) {
 	dir := t.TempDir()
 	res := runCLI(t, []string{"config", "profiles", "--data-dir", dir}, true, cliTime)
-	if res.code != 0 || res.stdout != "PROFILE  DEFAULT\n" {
+	if res.code != 0 || res.stdout != "PROFILE  DEFAULT  CONFIG\n" {
 		t.Fatalf("empty list: code=%d stdout=%q stderr=%q", res.code, res.stdout, res.stderr)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
@@ -207,7 +207,7 @@ func TestProfile_ListProfiles_FR017(t *testing.T) {
 		t.Fatalf("use work: code=%d stderr=%q", res.code, res.stderr)
 	}
 	res = runCLI(t, []string{"config", "profiles", "--data-dir", dir}, true, cliTime)
-	want := "PROFILE  DEFAULT\nalpha    no\ndefault  no\nwork     yes\n"
+	want := "PROFILE  DEFAULT  CONFIG\nalpha    no       saved\ndefault  no       saved\nwork     yes      saved\n"
 	if res.code != 0 || res.stdout != want {
 		t.Errorf("profiles: code=%d stdout=%q want %q stderr=%q", res.code, res.stdout, want, res.stderr)
 	}
@@ -329,5 +329,106 @@ func TestProfile_IndependentLock_FR017(t *testing.T) {
 	res := runCLI(t, []string{"rotate", "--data-dir", dir}, true, cliTime)
 	if res.code != 1 || !strings.Contains(res.stderr, "error[not_running]:") {
 		t.Errorf("work rotate with default lock held: code=%d stderr=%q", res.code, res.stderr)
+	}
+}
+
+func TestProfileLifecycle_FR017(t *testing.T) {
+	dir := t.TempDir()
+	run := func(line string, code int) string {
+		t.Helper()
+		r := runCLI(t, append([]string{"--data-dir", dir}, strings.Fields(line)...), true, cliTime)
+		if r.code != code {
+			t.Fatalf("%s: %+v", line, r)
+		}
+		return r.stdout + r.stderr
+	}
+	run("config profiles add work", 0)
+	work := config.ProfileDataDir(dir, "work")
+	for _, path := range []string{config.ConfigPath(work), state.StatePath(work)} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("unexpected file %s: %v", path, err)
+		}
+	}
+	if out := run("config profiles list", 0); !strings.Contains(out, "work     yes      pending") || out != run("config profiles", 0) {
+		t.Fatal(out)
+	}
+	run("config profiles add work", 2)
+	run("config profiles add ../bad", 2)
+	run("config profiles remove ../bad", 2)
+	run("config profiles remove missing", 2)
+	run("config set --interval 2m", 2)
+	if out := run("start", 1); !strings.Contains(out, "config_missing") {
+		t.Fatal(out)
+	}
+	run("config profiles add spare", 0)
+	run("config use work", 0)
+	file := filepath.Join(dir, "test.conf")
+	if err := os.WriteFile(file, []byte(sampleTunnel()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result := runCLI(t, []string{"--data-dir", dir, "config", "set", "--prefix", "2001:db8:abcd:1200::/60", "--loopback-prefix", "64", "--wg-config", file}, true, cliTime)
+	if result.code != 0 || !strings.Contains(result.stdout, "Profile: work") {
+		t.Fatal(result.stderr)
+	}
+	savePoolState(t, work, baseConfig(), 0, "")
+	if out := run("config profiles list", 0); !strings.Contains(out, "work     yes      saved") {
+		t.Fatal(out)
+	}
+	run("config profiles add work", 2)
+	run("config profiles remove spare", 0)
+	if out := run("config use", 0); out != "Default profile: work\n" {
+		t.Fatal(out)
+	}
+	run("config set --profile home --prefix 2001:db8:abcd:1210::/60 --loopback-prefix 64 --interface wg1", 0)
+	lock := state.NewLock(state.LockPath(work))
+	if err := lock.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	if out := run("config profiles remove work", 1); !strings.Contains(out, "run_active") {
+		t.Fatal(out)
+	}
+	if err := lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state.SessionPath(work), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("config profiles remove work", 1)
+	if err := os.Remove(state.SessionPath(work)); err != nil {
+		t.Fatal(err)
+	}
+	run("config profiles remove work", 0)
+	if content, err := os.ReadFile(file); err != nil || string(content) != sampleTunnel() {
+		t.Fatal("source configuration changed", err)
+	}
+	if _, err := os.Stat(work); !os.IsNotExist(err) {
+		t.Fatal("named directory was not removed", err)
+	}
+	run("config profiles remove home", 0)
+	if out := run("config use", 0); out != "Default profile: none\n" {
+		t.Fatal(out)
+	}
+}
+
+func TestRemoveDefaultProfile_FR017(t *testing.T) {
+	dir := t.TempDir()
+	saveConfig(t, dir, baseConfig())
+	saveConfig(t, config.ProfileDataDir(dir, "other"), baseConfig())
+	selectProfile(t, dir, "default")
+	keep := filepath.Join(dir, "private-backup.json")
+	if err := os.WriteFile(keep, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := runCLI(t, []string{"config", "profiles", "remove", "default", "--data-dir", dir}, true, cliTime)
+	if r.code != 0 {
+		t.Fatal(r)
+	}
+	if _, err := os.Stat(config.ConfigPath(dir)); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for _, path := range []string{keep, config.ConfigPath(config.ProfileDataDir(dir, "other"))} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

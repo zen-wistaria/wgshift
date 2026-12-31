@@ -386,21 +386,33 @@ Windows `%ProgramData%\wgshift\profiles\<name>`). Setiap profil punya config,
 state, session, lock, kanal kontrol, dan log sendiri sehingga satu sesi dapat
 berjalan per profil.
 
-Pilih profil saat menjalankan `config set --profile <name>`; profil itu dibuat
-atau diperbarui sekaligus dijadikan default terpilih. Semua perintah berikutnya
-tanpa `--profile` (`config set/show/route/block`, `start`, `stop`, `rotate`,
-`status`, `reset`) memakai profil default terpilih, sehingga perubahan config
-tidak menimpa profil lain. Ganti default dengan `config use <name>`, dan
-tampilkan default aktif dengan `config use` (`Default profile: <name>`). Lihat
-semua profil yang sudah dibuat beserta penanda default dengan:
+Buat dan pilih profil kosong, lalu lengkapi konfigurasinya dengan file
+WireGuard milik Anda. Sesuaikan prefix dengan blok yang diberikan penyedia.
 
-```bash
-wgshift config profiles
+```text
+wgshift config profiles add work
+wgshift config set --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf
+wgshift config profiles list
 ```
 
-Outputnya tabel `PROFILE`/`DEFAULT` (mis. `work  yes`, `default  no`), terurut
-abjad; profil dianggap ada bila `config.json`-nya ada. Perintah ini juga
-berfungsi di direktori data kosong (hanya header tabel) dan tidak menulis file.
+`add` langsung memilih profil baru tanpa menyalin konfigurasi, kunci atau
+state dari profil lama. Alternatif satu perintah tetap tersedia dengan
+`config set --profile work` diikuti opsi konfigurasi awal yang sama.
+Gunakan `config use <nama>` untuk berpindah dan `config use` untuk melihat
+pilihan saat ini.
+
+`config profiles list` atau `config profiles` menampilkan daftar terurut.
+`DEFAULT=yes` menandai pilihan saat ini. `CONFIG=pending` berarti perlu
+`config set` pertama dan `saved` berarti config sudah tersimpan.
+`start` tetap memerlukan impor WireGuard.
+
+**Penghapusan permanen.** `config profiles remove work` menghapus konfigurasi,
+kunci tersimpan, state pool dan log profil tersebut tanpa konfirmasi.
+Hentikan sesi dan nonaktifkan autostart profil itu terlebih dahulu jika
+terpasang. Simpan backup bila dibutuhkan. File backup, file .conf sumber
+dan profil lain tetap utuh. Bila profil terpilih dihapus, wgshift kembali
+ke profil `default` jika sudah dikonfigurasi, atau tanpa pilihan.
+
 `--profile` hanya diterima oleh `config set`; `start --profile ...` ditolak agar
 profil yang dikonfigurasi dan dijalankan selalu sama. Output config, `start`,
 dan `status` menampilkan profil aktif (`Profile: <name>` / baris `profile`).

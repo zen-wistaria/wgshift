@@ -91,3 +91,13 @@ func autostart(c commandContext, enable bool) error {
 	}
 	return systemctl("enable", unit)
 }
+
+func profileUsesDefaultDir(dir string) bool { return filepath.Clean(dir) == config.DefaultDataDir() }
+
+func profileAutostartExists(name string) (bool, error) {
+	_, err := os.Lstat(filepath.Join("/etc/systemd/system", "wgshift-profile-"+name+".service"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}

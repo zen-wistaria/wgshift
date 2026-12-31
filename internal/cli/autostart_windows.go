@@ -105,3 +105,23 @@ func (s bootService) Execute(_ []string, requests <-chan svc.ChangeRequest, stat
 		}
 	}
 }
+
+func profileUsesDefaultDir(dir string) bool {
+	return strings.EqualFold(filepath.Clean(dir), config.DefaultDataDir())
+}
+
+func profileAutostartExists(name string) (bool, error) {
+	manager, err := mgr.Connect()
+	if err != nil {
+		return false, err
+	}
+	defer manager.Disconnect()
+	service, err := manager.OpenService(bootPrefix + name)
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, service.Close()
+}

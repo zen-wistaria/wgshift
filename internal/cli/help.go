@@ -175,7 +175,7 @@ var helpPages = []helpPage{
   set [flags]      Create a profile or change only the supplied options.
   show             Inspect the active profile's saved settings.
   unset <keys>     Restore optional settings to their defaults.
-  profiles         List profiles and mark the default.
+  profiles         Add, remove or list profiles.
   use [name]       Select a profile or show the current selection.
 
 Rules (add, remove, list, clear):
@@ -244,7 +244,28 @@ Examples:
 
 ` + featureGuide},
 	{"config show", "", "Show the saved profile.", `For live tunnel details, run "wgshift status".`},
-	{"config profiles", "", "List profiles. DEFAULT=yes marks the selected profile.", `Select a different profile with "wgshift config use <name>".`},
+	{"config profiles", "[add <name>|remove <name>|list]", "Manage profiles. DEFAULT=yes marks the selected profile.", `Subcommands:
+  add <name>      Create and select an empty profile.
+  remove <name>   Delete a stopped profile and its local data.
+  list            List all profiles. This is the default action.
+
+Select another profile with "wgshift config use <name>".`},
+	{"config profiles add", "<name>", "Create and select an empty profile.", `Finish setup with config set before starting the profile.
+Use 1-32 lowercase letters, digits, underscores or hyphens.
+Start with a letter or digit. Existing profiles are never overwritten.
+
+Example at the wgshift> prompt:
+  config profiles add work
+  config set --prefix 2001:db8::/60 --loopback-prefix 64 --wg-config wg0.conf
+
+You can also create and configure a profile with config set --profile.`},
+	{"config profiles remove", "<name>", "Delete a stopped profile, including its keys, pool state and log.", `Stop the profile and disable its autostart service first.
+This command does not ask for confirmation. Backups are kept.
+
+Example:
+  wgshift config profiles remove work`},
+	{"config profiles list", "", "List profiles and their configuration status.", `DEFAULT=yes marks the selected profile. CONFIG=pending means the profile
+needs its first config set. Use "wgshift config use <name>" to select it.`},
 	{"config use", "[name]", "Select a saved profile or show the current selection.", `Examples:
   wgshift config use work
   wgshift config use`},

@@ -96,26 +96,46 @@ func SaveSelectedProfile(dataDir, name string) error {
 	return writeJSONAtomic(ProfilePath(dataDir), ProfileSelection{Version: ProfileVersion, Name: name})
 }
 
-// ListProfiles returns existing profile names sorted, plus the selected
-// default profile (empty when none is selected). A profile exists when its
-// config.json exists; legacy root config counts as the default profile.
+// FR-017: an explicit marker distinguishes an unconfigured profile from
+// an unrelated directory or an interrupted config write.
+const profileMarker = ".wgshift-profile"
+
+func ProfileStatus(dir string) (string, error) {
+	for _, file := range []string{ConfigFileName, profileMarker} {
+		info, err := os.Lstat(filepath.Join(dir, file))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if !info.Mode().IsRegular() {
+			return "", errf(CodeInvalidConfig, "invalid profile file %s", file)
+		}
+		if file == ConfigFileName {
+			return "saved", nil
+		}
+		return "pending", nil
+	}
+	return "", nil
+}
+
+// ListProfiles returns profiles sorted by name, plus the selected default.
 func ListProfiles(dataDir string) ([]string, string, error) {
 	selected, ok, err := LoadSelectedProfile(dataDir)
 	if err != nil {
 		return nil, "", err
 	}
-	if !ok {
-		if _, err := os.Stat(ConfigPath(dataDir)); err == nil {
-			selected = DefaultProfile
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, "", fmt.Errorf("read default profile config: %w", err)
-		}
-	}
 	names := make([]string, 0)
-	if _, err := os.Stat(ConfigPath(dataDir)); err == nil {
+	status, err := ProfileStatus(dataDir)
+	if err != nil {
+		return nil, "", err
+	}
+	if status != "" {
 		names = append(names, DefaultProfile)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, "", fmt.Errorf("read default profile config: %w", err)
+		if !ok && status == "saved" {
+			selected = DefaultProfile
+		}
 	}
 	entries, err := os.ReadDir(filepath.Join(dataDir, "profiles"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -126,13 +146,13 @@ func ListProfiles(dataDir string) ([]string, string, error) {
 		if !entry.IsDir() || !ValidProfileName(name) {
 			continue
 		}
-		if _, err := os.Stat(ConfigPath(ProfileDataDir(dataDir, name))); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			return nil, "", fmt.Errorf("read profile %s config: %w", name, err)
+		status, err := ProfileStatus(ProfileDataDir(dataDir, name))
+		if err != nil {
+			return nil, "", fmt.Errorf("read profile %s: %w", name, err)
 		}
-		names = append(names, name)
+		if status != "" {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 	return names, selected, nil

@@ -232,7 +232,7 @@ Perubahan 2026-12-30 (FR-018). S-01 menampilkan `WireGuard` dengan nilai `import
 Di Windows, permukaan S-01 sampai S-05 yang membutuhkan admin diminta elevasi UAC lebih dulu sesuai FR-014; surface S-06 adalah prompt interaktif setelah double-click.
 
 ### S-01 Konfigurasi — `config set|show|use|profiles|route add|remove|list|block add|remove|list`
-- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). `config profiles` menampilkan tabel `PROFILE`/`DEFAULT` berisi profil yang ada (yang memiliki `config.json`) dengan default ditandai `yes`; tidak membutuhkan profil terpilih. Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti nama interface dari file impor. `config route add` dan `config block add` mensyaratkan config sudah ada; `--dst` dan `--host` menerima daftar dipisah koma (spasi di sekitar koma diabaikan), seluruh daftar ditolak tanpa perubahan bila satu entri tidak valid atau duplikat; `config route add` memakai `Routes added:` saat lebih dari satu route dan `config block add` memakai `Hosts blocked: a, b` saat lebih dari satu host. Block hosts memfilter DNS selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
+- **Tujuan / aksi utama:** operator memilih/mengisi profil, route persisten, daftar block hosts IPv4, dan pemicu rotasi token OpenCode; `config show` menampilkan nilai tersimpan. `config set --profile <name>` membuat atau memperbarui profil tersebut sekaligus menjadikannya profil default terpilih; `config use <name>` memilih profil yang sudah ada sebagai default dan `config use` tanpa nama menampilkan default (`Default profile: <name>` atau `Default profile: none`). `config profiles list` menampilkan tabel `PROFILE`/`DEFAULT`/`CONFIG` berisi profil lama dan profil kosong dengan default ditandai `yes`; tidak membutuhkan profil terpilih. Semua perintah tanpa `--profile` memakai profil default terpilih; `--profile` hanya diterima `config set`. Profil `default` memakai akar direktori data, profil bernama memakai `<data-dir>/profiles/<name>`. Setiap keluaran config menampilkan `Profile: <nama>` (ringkasan config juga menampilkan `Config: <path>`). Route mengikuti nama interface dari file impor. `config route add` dan `config block add` mensyaratkan config sudah ada; `--dst` dan `--host` menerima daftar dipisah koma (spasi di sekitar koma diabaikan), seluruh daftar ditolak tanpa perubahan bila satu entri tidak valid atau duplikat; `config route add` memakai `Routes added:` saat lebih dari satu route dan `config block add` memakai `Hosts blocked: a, b` saat lebih dari satu host. Block hosts memfilter DNS selama sesi aktif (lihat S-02). Flag token: `--auto-rotate-tokens[=true|false]` dan `--token-threshold <N>m` (bilangan bulat positif dalam juta token; `15m` = 15.000.000, `1000m` = 1.000.000.000). `--interval` opsional dengan default `0` (rotasi berbasis waktu nonaktif) agar tidak bentrok dengan pemicu token; `--prefix` adalah blok IPv6 yang di-route ke host yang subnet-subnetnya menjadi pool rotasi.
 - **Tata letak:**
 ```
 $ wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
@@ -264,10 +264,10 @@ Default profile: default
 $ wgshift config use
 Default profile: default
 
-$ wgshift config profiles
-PROFILE  DEFAULT
-default  yes
-work     no
+$ wgshift config profiles list
+PROFILE  DEFAULT  CONFIG
+default  yes      saved
+work     no       pending
 
 $ wgshift config route list
 Profile: work
@@ -308,7 +308,7 @@ Host unblocked: fb.com
 - **States:** kosong (tanpa profil terpilih: `profile_required` + contoh `config set --profile <name>`; profil ada tanpa config: `config_missing`; `config route add` dan `config block add` juga menolak sebelum config ada; `config block list` kosong tetap mencetak header `HOST`) · loading (baris `Saving config...` lalu hasil) · error (`profile_required`, `invalid_config`, `invalid_route`, `route_exists`, `route_not_found`, `route_limit`, `pool_in_use`, `invalid_host`, `host_exists`, `host_not_found`, `host_limit`, `config_missing`) · no-permission (`permission_denied`) · domain (config valid, 64 route, 64 host, nama profil maksimal 32 karakter).
 - **Responsif:** pada 80 kolom tabel route membungkus per baris; pada 120 kolom tetap satu baris per route; hostname tidak dipotong.
 - **FRs:** FR-001, FR-002, FR-006, FR-012, FR-013, FR-014, FR-017.
-- **Catatan `config profiles`:** direktori data kosong hanya mencetak header `PROFILE  DEFAULT`; profil tanpa `config.json` atau nama tidak valid tidak ditampilkan; urutan abjad.
+- **Catatan `config profiles`:** direktori data kosong hanya mencetak header `PROFILE  DEFAULT  CONFIG`. Direktori tanpa `config.json` maupun penanda atau nama tidak valid tidak ditampilkan; urutan abjad.
 
 ### S-02 Sesi background — `start` / `stop`
 - **Tujuan / aksi utama:** `start` (tanpa `--profile`) menjalankan sesi background untuk profil default terpilih yang menghapus route default `::/0`, `::/1`, dan `8000::/1` yang sudah ada di interface WireGuard, memasang route dari config (termasuk `::/0` bila dikonfigurasi) dan alamat, mengaktifkan aturan DNS lokal, merotasi sesuai interval dan ambang token OpenCode (`opencode stats --days 1 --json` tiap 30 detik saat `token rotate true`; `token_tier` tersimpan di `PoolState` sehingga saat `start` kelipatan ambang yang terlewati selama sesi tidak aktif dikejar dengan rotasi), dan mencatat semua event ke `daemon.log` di direktori profil; `stop` menghentikan sesi profil default terpilih lewat kanal kontrol dan menunggu cleanup. Saat stop, wgshift melepas aturan DNS, alamat dan route milik sesi sebelum menghentikan tunnel. Setiap profil memiliki config, state, session, lock, kanal kontrol, dan log sendiri; `--profile` ditolak pada `start` dan `stop`.
@@ -486,3 +486,5 @@ FR-026 (T-138). Tampilkan hanya jalur config untuk konfigurasi. Bantuan pool sta
 FR-021 (T-139). Config show memisahkan waktu rotasi dan reset dalam waktu lokal. Bantuan memberi contoh cara mengatur dan menonaktifkan keduanya.
 
 FR-022 (T-140). Config show dan bantuan perintah menandai kedua jadwal sebagai waktu lokal.
+
+FR-017 (T-141). Daftar profil menunjukkan pending sebelum config set pertama dan saved setelahnya. Add menampilkan arahan untuk menyelesaikan konfigurasi.

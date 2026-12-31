@@ -48,7 +48,7 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 		"config domain", "config domain add", "config domain remove", "config domain list", "config domain clear",
 		"config protect", "config protect add", "config protect remove", "config protect list", "config protect clear",
 		"config blacklist", "config blacklist add", "config blacklist remove", "config blacklist list", "config blacklist clear",
-		"config set", "config show", "config profiles", "config use",
+		"config set", "config show", "config profiles", "config profiles add", "config profiles remove", "config profiles list", "config use",
 		"config block", "config block add", "config block remove", "config block list",
 		"config map", "config map add", "config map remove", "config map list",
 		"config route", "config route add", "config route remove", "config route list",

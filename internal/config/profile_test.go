@@ -96,3 +96,25 @@ func TestLoadSelectedProfile_Invalid(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileDirectoryLink_FR017(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "profiles"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, ProfileDataDir(dir, "alias")); err != nil {
+		t.Skip("directory symlinks unavailable", err)
+	}
+	if err := AddProfile(dir, "alias"); err == nil {
+		t.Fatal("followed linked profile")
+	}
+	if err := AddProfile(other, DefaultProfile); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveProfile(dir, "alias"); err == nil {
+		t.Fatal("removed linked profile")
+	}
+	if status, err := ProfileStatus(other); err != nil || status != "pending" {
+		t.Fatal(status, err)
+	}
+}

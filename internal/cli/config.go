@@ -333,8 +333,15 @@ func runConfigUse(args []string, ctx commandContext) int {
 			fmt.Sprintf("invalid profile name %q", name),
 			`use a lowercase profile name (letters, digits, "-", "_"; max 32 chars)`)
 	}
-	if _, err := config.Load(config.ConfigPath(config.ProfileDataDir(ctx.baseDir, name))); err != nil {
+	dir := config.ProfileDataDir(ctx.baseDir, name)
+	status, err := config.ProfileStatus(dir)
+	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
+	}
+	if status != "pending" {
+		if _, err := config.Load(config.ConfigPath(dir)); err != nil {
+			return renderCommandError(ctx.stderr, err, "")
+		}
 	}
 	if err := config.SaveSelectedProfile(ctx.baseDir, name); err != nil {
 		return renderCommandError(ctx.stderr, err, "")
@@ -346,23 +353,57 @@ func runConfigUse(args []string, ctx commandContext) int {
 }
 
 func runConfigProfiles(args []string, ctx commandContext) int {
-	fs := flag.NewFlagSet("config profiles", flag.ContinueOnError)
-	if err := parseFlags(fs, args); err != nil {
-		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, err.Error(),
-			`command "config profiles" accepts no arguments`)
+	hint := "see wgshift config profiles --help"
+	if len(args) == 2 && (args[0] == "add" || args[0] == "remove") {
+		name := args[1]
+		if !config.ValidProfileName(name) {
+			return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "invalid profile name", hint)
+		}
+		if args[0] == "add" {
+			if err := config.AddProfile(ctx.baseDir, name); err != nil {
+				return renderCommandError(ctx.stderr, err, hint)
+			}
+			fmt.Fprintln(ctx.stdout, "Created and selected profile:", name)
+			fmt.Fprintln(ctx.stdout, "Next: config set --prefix <prefix> --loopback-prefix 64 --wg-config <file>")
+			return 0
+		}
+		if profileUsesDefaultDir(ctx.baseDir) {
+			enabled, err := profileAutostartExists(name)
+			if err != nil {
+				return renderReadError(ctx.stderr, err, "autostart")
+			}
+			if enabled {
+				return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "profile has an autostart service", "select the profile and run wgshift autostart disable first")
+			}
+		}
+		if err := config.RemoveProfile(ctx.baseDir, name); err != nil {
+			if errorCode(err) == state.CodeRunActive {
+				hint = "stop the profile before removing it"
+			}
+			return renderCommandError(ctx.stderr, err, hint)
+		}
+		fmt.Fprintln(ctx.stdout, "Removed profile:", name)
+		return 0
+	}
+	if len(args) > 0 && (len(args) != 1 || args[0] != "list") {
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "expected add <name>, remove <name> or list", hint)
 	}
 	names, selected, err := config.ListProfiles(ctx.baseDir)
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
-	columns := []TableColumn{{Header: "PROFILE"}, {Header: "DEFAULT"}}
+	columns := []TableColumn{{Header: "PROFILE"}, {Header: "DEFAULT"}, {Header: "CONFIG"}}
 	rows := make([][]string, 0, len(names))
 	for _, name := range names {
 		mark := "no"
 		if name == selected {
 			mark = "yes"
 		}
-		rows = append(rows, []string{name, mark})
+		status, err := config.ProfileStatus(config.ProfileDataDir(ctx.baseDir, name))
+		if err != nil {
+			return renderCommandError(ctx.stderr, err, hint)
+		}
+		rows = append(rows, []string{name, mark, status})
 	}
 	if err := WriteTable(ctx.stdout, columns, rows, 0); err != nil {
 		return 1

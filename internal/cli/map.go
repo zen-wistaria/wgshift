@@ -9,10 +9,6 @@ import (
 
 // FR-019 / API-18: exact local DNS answers, independent of the A filter.
 func runConfigMap(args []string, ctx commandContext) int {
-	if wantsHelp(args) || len(args) > 0 && wantsHelp(args[1:]) {
-		fmt.Fprint(ctx.stdout, mapHelpText)
-		return 0
-	}
 	if len(args) == 0 || args[0] != "add" && args[0] != "remove" && args[0] != "list" {
 		return writeCLIError(ctx.stderr, "unknown_command", "expected a map subcommand", "use wgshift config map add|remove|list")
 	}

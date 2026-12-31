@@ -138,6 +138,11 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 			`flag "--profile" is only supported by "config set"`,
 			`select a profile with "wgshift config set --profile <name> ..." or "wgshift config use <name>"`)
 	}
+	if !daemonChild {
+		if topic, ok := helpRequest(rest); ok {
+			return writeHelp(stdout, stderr, topic, opts.stdoutStyle(stdout))
+		}
+	}
 	if dataDir == "" {
 		dataDir = config.DefaultDataDir()
 	}
@@ -169,10 +174,6 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 	}
 	if daemonChild {
 		return runBackgroundSession(ctx)
-	}
-	if len(rest) == 0 {
-		fmt.Fprint(stdout, usageText)
-		return 0
 	}
 	switch rest[0] {
 	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update", "tray":
@@ -206,9 +207,6 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return 0
 	case "about":
 		return aboutCommand(stdout)
-	case "help", "-h", "--help":
-		fmt.Fprint(stdout, usageText)
-		return 0
 	case "config":
 		return runConfig(rest[1:], ctx)
 	case "start":

@@ -93,7 +93,7 @@ func TestAbout_ShowsVersionAuthorLicense(t *testing.T) {
 
 func TestHelp_ConfigSetOptionsDetailed(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"help"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := Run([]string{"help", "all"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
 	}
 	out := stdout.String()
@@ -123,19 +123,19 @@ func TestHelp_ConfigSetOptionsDetailed(t *testing.T) {
 
 func TestHelp_RouteBlockOptionsDetailed(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"help"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := Run([]string{"help", "all"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("code = %d, stderr = %q", code, stderr.String())
 	}
 	out := stdout.String()
 	for _, want := range []string{
-		"Config route commands:",
-		"config route add --dst <ipv6/prefix[,...]> [--via <ipv6>] [--metric <1..9999>]",
+		"wgshift config route",
+		"config route add --dst <ipv6/prefix[,...]>", "--via <ipv6>", "--metric <1..9999>",
 		"config route remove --dst <ipv6/prefix>",
 		"config route list",
 		"--dst is required",
 		"--via is optional",
 		"omit it to route",
-		"Config block commands:",
+		"wgshift config block",
 		"config block add --host <domain[,...]>",
 		"config block remove --host <domain>",
 		"config block list",

@@ -23,12 +23,14 @@ func commandNeedsElevation(args []string) bool {
 	if err != nil || len(rest) == 0 {
 		return false
 	}
+	if _, ok := helpRequest(rest); ok {
+		return false
+	}
 	switch rest[0] {
 	case "config":
 		return configNeedsElevation(rest[1:])
-	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update", "tray":
-		return !wantsHelp(rest[1:])
-	case "start", "stop", "rotate", "status", "reset":
+	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update", "tray",
+		"start", "stop", "rotate", "status", "reset":
 		return true
 	default:
 		return false
@@ -36,17 +38,17 @@ func commandNeedsElevation(args []string) bool {
 }
 
 func configNeedsElevation(args []string) bool {
-	if len(args) == 0 || wantsHelp(args) {
+	if len(args) == 0 {
 		return false
 	}
 	switch args[0] {
 	case "set", "show", "use", "profiles":
-		return !wantsHelp(args[1:])
+		return true
 	case "route", "block", "map":
 		if len(args) < 2 || (args[1] != "add" && args[1] != "remove" && args[1] != "list") {
 			return false
 		}
-		return !wantsHelp(args[2:])
+		return true
 	default:
 		return false
 	}

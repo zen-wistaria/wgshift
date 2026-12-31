@@ -44,47 +44,27 @@ func requireProfile(ctx commandContext) int {
 }
 
 func runConfig(args []string, ctx commandContext) int {
-	if wantsHelp(args) {
-		fmt.Fprint(ctx.stdout, configHelpText)
-		return 0
-	}
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config subcommand is required",
 			`run "wgshift help" for the command list`)
 	}
 	switch args[0] {
 	case "set":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, configSetHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runConfigSet(args[1:], ctx)
 	case "show":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, configShowHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runConfigShow(args[1:], ctx)
 	case "use":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, configUseHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runConfigUse(args[1:], ctx)
 	case "profiles":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, configProfilesHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
@@ -103,38 +83,22 @@ func runConfig(args []string, ctx commandContext) int {
 }
 
 func runConfigRoute(args []string, ctx commandContext) int {
-	if wantsHelp(args) {
-		fmt.Fprint(ctx.stdout, configRouteHelpText)
-		return 0
-	}
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config route subcommand is required",
 			`use "wgshift config route add|remove|list"`)
 	}
 	switch args[0] {
 	case "add":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, routeAddHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runRouteAdd(args[1:], ctx)
 	case "remove":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, routeRemoveHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runRouteRemove(args[1:], ctx)
 	case "list":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, routeListHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
@@ -147,38 +111,22 @@ func runConfigRoute(args []string, ctx commandContext) int {
 }
 
 func runConfigBlock(args []string, ctx commandContext) int {
-	if wantsHelp(args) {
-		fmt.Fprint(ctx.stdout, configBlockHelpText)
-		return 0
-	}
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config block subcommand is required",
 			`use "wgshift config block add|remove|list"`)
 	}
 	switch args[0] {
 	case "add":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, blockAddHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runBlockAdd(args[1:], ctx)
 	case "remove":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, blockRemoveHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}
 		return runBlockRemove(args[1:], ctx)
 	case "list":
-		if wantsHelp(args[1:]) {
-			fmt.Fprint(ctx.stdout, blockListHelpText)
-			return 0
-		}
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
 		}

@@ -12,30 +12,8 @@ import (
 	"wgshift/internal/state"
 )
 
-const featureHelp = `wgshift 1.3 commands
-  settings [--recycle] [--recycle-after 24h] [--schedule HH:MM]
-           [--health seconds]
-           [--reconnect] [--rotate-failure] [--probe https://host/path]
-           [--cache] [--doh https://IP/dns-query]
-           [--domains example.com,*.example.com] [--protect IPv6/CIDR,...]
-  pool status | pool blacklist list
-  pool blacklist add|remove --ip IPv6[/prefix]
-  history [--limit N] | doctor [--host name] [--public]
-  autostart enable|disable | tray | update [--apply]
-  backup file | restore file --as newname
-
-Settings apply on next start. Schedule is UTC. Set booleans to =false
-or text to = to disable. Recycle only starts after the pool is exhausted.
-Domain routes follow AAAA TTLs. A wildcard covers subdomains only.
-Backups include private keys. Store them in a trusted private directory.
-`
-
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
-	if wantsHelp(args) {
-		fmt.Fprint(c.stdout, featureHelp)
-		return 0
-	}
 	if !c.opts.isAdmin() {
 		return permissionDenied(c.stderr)
 	}

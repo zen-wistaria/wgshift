@@ -1,320 +1,334 @@
 package cli
 
-// Help texts (DESIGN.md §10 S-01) and help-detection helpers.
+import (
+	"fmt"
+	"io"
+	"runtime"
+	"strings"
+)
 
-const configSetOptionsBlock = `Config set options:
-  --profile <name>             Create or update this profile and select it.
-                               Required when no default exists. Use a-z, 0-9,
-                               "-" or "_" (up to 32 characters). Profiles use
-                               <data-dir>/profiles/<name>. The default profile
-                               named "default" uses <data-dir> itself.
-  --prefix <ipv6/prefix>       IPv6 block routed to this host. Example:
-                               2001:db8:abcd:1200::/60 gives 16 subnets
-                               with --loopback-prefix 64.
-  --loopback-prefix <len>      Prefix length for rotated addresses. Must exceed
-                               the pool prefix length (recommended: 64).
-  --wg-config <file.conf>      Import or replace this profile's WireGuard file.
-                               Its filename sets the interface. Required before
-                               start. The private key is saved in config.json.
-  --interface <name>           Prepare a profile before importing a file.
-  --interval <duration>        Time-based rotation interval (10m, 1h).
-                               Default: 0 (disabled). Use either this timer or
-                               token rotation to avoid overlapping triggers.
-  --auto-rotate-tokens[=bool]  Rotate at daily OpenCode token thresholds.
-                               Default: false.
-  --token-threshold <N>m       Millions of tokens (e.g. 15m). Default: 0.
+// API-10, FR-014: use the same help paths for dispatch and Windows UAC.
+// A bare "help" is special only at a command boundary, never as a flag value.
+func helpRequest(args []string) (string, bool) {
+	if len(args) == 0 {
+		return "", true
+	}
+	for i, arg := range args {
+		switch arg {
+		case "help", "-h", "--help":
+			if i == 0 {
+				if arg == "help" && len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
+					return "help", true
+				}
+				return strings.Join(args[1:], " "), true
+			}
+			path := args[:i]
+			for j, part := range path {
+				if strings.HasPrefix(part, "-") {
+					if arg == "help" {
+						return "", false
+					}
+					path = path[:j]
+					break
+				}
+			}
+			return strings.Join(path, " "), true
+		}
+	}
+	return "", false
+}
 
-First set: pass --prefix, --loopback-prefix and --wg-config or --interface.
-Later calls update only the supplied flags on the selected profile.
+type helpPage struct {
+	name, args, summary, details string
+}
+
+func writeHelp(stdout, stderr io.Writer, topic string, style Style) int {
+	if topic == "" || topic == "all" {
+		writeSections(stdout, style, usageText)
+		if topic == "all" {
+			for _, page := range helpPages {
+				fmt.Fprintln(stdout)
+				page.write(stdout, style)
+			}
+		}
+		return 0
+	}
+	for _, page := range helpPages {
+		if page.name == topic {
+			page.write(stdout, style)
+			return 0
+		}
+	}
+	return writeCLIError(stderr, "unknown_command", fmt.Sprintf("unknown help topic %q", topic), `run "wgshift help" for the command list`)
+}
+
+// Color section headings only. Indentation carries the same structure in pipes.
+func writeSections(w io.Writer, style Style, text string) {
+	for line := range strings.SplitSeq(strings.TrimSuffix(text, "\n"), "\n") {
+		if strings.HasSuffix(line, ":") && !strings.HasPrefix(line, " ") {
+			line = style.Paint(TokenPrimary, line)
+		}
+		fmt.Fprintln(w, line)
+	}
+}
+
+func (p helpPage) write(w io.Writer, style Style) {
+	fmt.Fprintln(w, style.Paint(TokenPrimary, "wgshift "+p.name))
+	fmt.Fprintf(w, "  %s\n\nUsage:\n  wgshift %s", p.summary, p.name)
+	if p.args != "" {
+		fmt.Fprint(w, " ", p.args)
+	}
+	fmt.Fprintln(w)
+	if p.details != "" {
+		fmt.Fprintln(w)
+		writeSections(w, style, p.details)
+	}
+}
+
+const usageText = `wgshift - Manage WireGuard tunnels and rotate IPv6 addresses.
+
+Usage: wgshift <command> [options]
+
+Profiles and routing:
+  config       Set up profiles, static routes, DNS blocks and host mappings.
+  settings     Configure domain routes, schedules, recovery and DNS.
+
+Session:
+  start        Start the tunnel and background session.
+  status       Show the active IPv6 address, peers and routes.
+  rotate       Switch to a random unused subnet.
+  stop         Stop the session and bring down the tunnel.
+  doctor       Check tunnel health, DNS and public IPv6 connectivity.
+
+Address pool:
+  pool         Inspect usage and manage excluded addresses or subnets.
+  history      Show recent allocations, newest first.
+  reset        Clear pool usage after confirmation.
+
+System and files:
+  autostart    Enable or disable startup at boot.
+  tray         Open the Windows notification area icon.
+  backup       Save a private copy of the profile and pool state.
+  restore      Import a backup as a new profile.
+  update       Check for a release or update a portable binary.
+  version      Print the installed version.
+  about        Show version, author and license.
+  help         Show this index, a command guide or the full reference.
+
+Global options:
+  --data-dir <path>   Override the data directory.
+  -h, --help          Show help without administrator access.
+
+Try "wgshift help config set", "wgshift settings --help" or "wgshift help all".
 `
 
-const usageText = `wgshift
+func setupExample() string {
+	shell, continuation := "Bash", "\\"
+	if runtime.GOOS == "windows" {
+		shell, continuation = "PowerShell", "`"
+	}
+	return fmt.Sprintf("  New profile (%s)\n    wgshift config set --profile work --wg-config wg0.conf %s\n      --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64", shell, continuation)
+}
 
-Usage:
-  wgshift <command> [flags]
+// Keep the full reference in the same order as the command index.
+var helpPages = []helpPage{
+	{"config", "<subcommand> [flags]", "Manage profiles, static routes and local DNS rules.", `Subcommands:
+  set [flags]    Create or edit a profile and select it.
+  show           Show the saved profile.
+  profiles       List profiles and mark the default.
+  use [name]     Select a profile or show the current selection.
+  route          Add, remove or list static IPv6 routes.
+  block          Filter IPv4 DNS answers for selected names.
+  map            Assign IPv4 or IPv6 addresses to exact names.
 
-Global flags (accepted at any position):
-  --data-dir <path>            Override the OS data directory.
+Start with "wgshift config set --help". For routes that follow DNS changes,
+see "wgshift settings --help".`},
+	{"config set", "[flags]", "Create or update a profile and select it as the default.", `First setup:
+  --profile <name>           Required if no profile is selected. Use up to 32
+                             lowercase letters, digits, hyphens or underscores.
+  --wg-config <file.conf>    Import one WireGuard file. Its filename sets the
+                             interface. The private key is saved in config.json.
+  --prefix <ipv6/prefix>     IPv6 block routed to this host.
+  --loopback-prefix <len>    Subnet length, longer than the pool prefix.
+                             A /60 pool with /64 subnets gives 16 choices.
+  --interface <name>         Prepare a profile without importing a file yet.
+                             Import a .conf before starting the tunnel.
 
-Profiles:
-  Select a profile once with "wgshift config set --profile <name> ..." or
-  "wgshift config use <name>". All commands, including start, then use the
-  selected default profile. Named profiles live under <data-dir>/profiles/<name>.
+Automatic rotation:
+  --interval <duration>       Time-based rotation interval, e.g. 10m or 1h.
+                              Default is 0 (off).
+  --auto-rotate-tokens[=bool] Rotate at daily OpenCode token thresholds.
+  --token-threshold <N>m      Millions of tokens per rotation, e.g. 15m.
 
-Commands:
-  doctor [--host <name>]       Diagnose tunnel, DNS and IPv6 egress
-  settings [flags]             Show or edit automation and DNS settings
-  pool status|blacklist        Inspect usage or exclude IPv6 subnets
-  history [--limit N]          List recent allocations, newest first
-  autostart enable|disable     Manage boot startup for this profile
-  tray                         Open the Windows notification icon
-  backup <file>                Save private config and pool state
-  restore <file> --as <name>   Restore into a new named profile
-  update [--apply]             Check or update a portable installation
-  config set|show|use|profiles|route|block|map
-                               Manage profiles, routes and DNS rules
-                               (API-01..API-05, API-11..API-13, API-16, API-17)
-  start                        Start WireGuard and a background session (API-06)
-  stop                         Stop the session, then WireGuard (API-14)
-  rotate                       Draw an unused subnet at random (API-07)
-  status                       Show read-only status (API-08)
-  reset [--yes]                Clear pool usage marks (API-09)
-  version                      Show version
-  about                        Show version, author, and license
-  help                         Show this help
-
-Run "wgshift config set|show|use|profiles|route|block|map help" for subcommand help.
-
-` + configSetOptionsBlock + `
-Config route commands:
-  config route add --dst <ipv6/prefix[,...]> [--via <ipv6>] [--metric <1..9999>]
-                               Add persistent routes for the configured WireGuard
-                               interface; --dst is required and accepts a comma-
-                               separated list of IPv6 prefixes sharing --via and
-                               --metric, --via is optional (a next-hop gateway IPv6
-                               address; omit it to route directly via the WireGuard
-                               interface), --metric defaults to 0.
-  config route remove --dst <ipv6/prefix>
-                               Remove a persistent route by destination prefix.
-  config route list            List configured routes.
-
-Config block commands:
-  config block add --host <domain[,...]>
-                               Filter IPv4 answers in the local DNS proxy.
-                               Exact names or *.suffix, e.g. fb.com,*.fb.com.
-  config block remove --host <domain>
-                               Remove a hostname from the blocked list.
-  config block list            List blocked hosts.
-
-Config map commands:
-  config map add --host <domain> --ip <IPv4-or-IPv6>
-  config map remove --host <domain> [--ip <IPv4-or-IPv6>]
-  config map list              List exact DNS mappings.
+Stop the session before editing. Later calls change only supplied options.
+Named profiles live in <data-dir>/profiles/<name>. The profile named
+"default" uses <data-dir> itself. All commands use the selected profile.
 
 Examples:
-  wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 \
-    --loopback-prefix 64 --wg-config wg0.conf
-  wgshift config route add --dst ::/0 --via fe80::1 --metric 100
-  wgshift config block add --host fb.com
-  wgshift config set --interval 10m
+` + setupExample() + `
+
+  Change an existing profile
+    wgshift config set --interval 10m
+    wgshift config set --auto-rotate-tokens --token-threshold 15m`},
+	{"config show", "", "Show the saved profile.", `For live tunnel details, run "wgshift status".`},
+	{"config profiles", "", "List profiles. DEFAULT=yes marks the selected profile.", `Select a different profile with "wgshift config use <name>".`},
+	{"config use", "[name]", "Select a saved profile or show the current selection.", `Examples:
   wgshift config use work
-  wgshift start
-`
-
-const configHelpText = `wgshift config
-
-Usage:
-  wgshift config <subcommand> [flags]
-
-Subcommands:
-  set [flags]     Create or update a profile and select it as default.
-  show            Show the saved profile.
-  use [name]      Select the default profile (or show it when omitted).
-  profiles        List existing profiles and mark the default.
-  route           Manage persistent routes (add, remove, list).
-  block           Manage blocked hosts (add, remove, list).
-  map             Manage local DNS mappings (add, remove, list).
-
-Run "wgshift config <subcommand> help" for subcommand help.
-`
-
-const configUseHelpText = `wgshift config use
-
-Usage:
-  wgshift config use <name>
-  wgshift config use
-
-Select an existing profile as the default. Later config edits and start use
-that profile. With no name, show the current default profile.
+  wgshift config use`},
+	{"config route", "<subcommand> [flags]", "Manage static IPv6 routes installed at session start.", `Subcommands:
+  add --dst <prefixes>    Add one or more destinations.
+  remove --dst <prefix>   Delete a destination from the profile.
+  list                    List configured routes.
 
 Examples:
-  wgshift config use work
-  wgshift config use
-`
+  wgshift config route add --dst 2001:db8::/48
+  wgshift config route add --help
 
-const configProfilesHelpText = `wgshift config profiles
+For automatic AAAA routes, see "wgshift settings --help".`},
+	{"config route add", "--dst <ipv6/prefix[,...]> [options]", "Add static routes to the profile's WireGuard interface.", `Options:
+  --dst <ipv6/prefix[,...]>  Comma-separated destination IPv6 prefixes.
+  --via <ipv6>               Optional next-hop IPv6 gateway address.
+  --metric <1..9999>         Route metric. Omit to use the system default.
 
-Usage:
-  wgshift config profiles
-
-List existing profiles and mark the selected default profile with DEFAULT=yes.
-The default profile uses the data directory root; named profiles live under
-<data-dir>/profiles/<name>.
-`
-
-const configSetHelpText = `wgshift config set
-
-Usage:
-  wgshift config set [flags]
-
-Create or update a profile and select it as the default. Stop the session
-before replacing its WireGuard file.
-
-` + configSetOptionsBlock + `
-Examples:
-  wgshift config set --profile work \
-    --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf
-  wgshift config set --interval 10m
-  wgshift config set --auto-rotate-tokens --token-threshold 15m
-`
-
-const configShowHelpText = `wgshift config show
-
-Usage:
-  wgshift config show
-
-Show the saved profile.
-`
-
-const configRouteHelpText = `wgshift config route
-
-Usage:
-  wgshift config route <subcommand> [flags]
-
-Manage persistent routes stored in the profile. Routes are installed on the
-configured WireGuard interface when a session starts.
-
-Subcommands:
-  add --dst <ipv6/prefix[,...]> [--via <ipv6>] [--metric <1..9999>]
-      Add persistent routes. --dst is required and accepts a comma-separated
-      list of IPv6 prefixes sharing --via and --metric; --via is optional (a
-      next-hop gateway IPv6 address; omit it to route directly via the
-      WireGuard interface), --metric is 1..9999 (optional; 0 means default).
-  remove --dst <ipv6/prefix>
-      Remove a persistent route by destination prefix.
-  list
-      List configured routes.
-
-Examples:
-  wgshift config route add --dst ::/0 --via fe80::1 --metric 100
-  wgshift config route add --dst 2001:db8::/48,2001:db8:1::/48
-  wgshift config route remove --dst ::/0
-  wgshift config route list
-`
-
-const routeAddHelpText = `wgshift config route add
-
-Usage:
-  wgshift config route add --dst <ipv6/prefix[,...]> [--via <ipv6>] [--metric <1..9999>]
-
-Add persistent routes to the profile. Each route uses the configured WireGuard
-interface as its device and is installed when a session starts. All prefixes in
-one call share --via and --metric; a bad or duplicate entry rejects the whole
-list without changing config.
-
-Options:
-  --dst <ipv6/prefix[,...]>   Comma-separated destination IPv6 prefixes
-                              (required), e.g. ::/0 or
-                              2001:db8::/48,2001:db8:1::/48.
-  --via <ipv6>                Optional next-hop IPv6 gateway address, e.g. fe80::1;
-                              omit it to route directly via the WireGuard interface.
-  --metric <1..9999>          Route metric (optional; 0 or omitted means default).
+--dst is required. All destinations share the same gateway and metric.
+The gateway flag --via is optional.
+You can omit it to route directly via the WireGuard interface.
+An invalid or duplicate prefix rejects the entire list.
 
 Examples:
   wgshift config route add --dst 2001:db8::/48
   wgshift config route add --dst 2001:db8::/48,2001:db8:1::/48
-  wgshift config route add --dst ::/0 --via fe80::1 --metric 100
-`
-
-const routeRemoveHelpText = `wgshift config route remove
-
-Usage:
-  wgshift config route remove --dst <ipv6/prefix>
-
-Remove a persistent route from the profile by destination prefix.
-
-Options:
-  --dst <ipv6/prefix>   Destination IPv6 prefix to remove (required), e.g. ::/0.
+  wgshift config route add --dst ::/0 --via fe80::1 --metric 100`},
+	{"config route remove", "--dst <ipv6/prefix>", "Remove one static route by destination prefix.", `Example:
+  wgshift config route remove --dst 2001:db8::/48`},
+	{"config route list", "", "List the persistent routes saved in the profile.", `Run "wgshift status" to include active domain routes.`},
+	{"config block", "<subcommand> [flags]", "Filter IPv4 answers in the local DNS proxy. IPv6 answers still work.", `Subcommands:
+  add --host <names>     Block A records for one or more names.
+  remove --host <name>   Remove one exact name or wildcard rule.
+  list                   List blocked names.
 
 Example:
-  wgshift config route remove --dst ::/0
-`
-
-const routeListHelpText = `wgshift config route list
-
-Usage:
-  wgshift config route list
-
-List the persistent routes stored in the profile.
-`
-
-const mapHelpText = `wgshift config map
-
-Usage:
-  wgshift config map add --host <domain> --ip <IPv4-or-IPv6>
-  wgshift config map remove --host <domain> [--ip <IPv4-or-IPv6>]
-  wgshift config map list
-
-Map an exact hostname in the local DNS proxy. Repeat add for multiple IPs.
-Omit --ip on remove to delete all addresses for the host. Unmapped address
-families use upstream DNS. An IPv4 block takes priority. Changes apply on start.
+  wgshift config block add --host "example.com,*.example.com"`},
+	{"config block add", "--host <domain[,...]>", "Suppress IPv4 DNS answers for the specified names.", `Use a comma-separated list without spaces. A wildcard matches nested
+subdomains only. Include the parent separately to block both.
 
 Examples:
-  wgshift config map add --host app.example --ip 2001:db8::1
-  wgshift config map add --host app.example --ip 192.0.2.1
-`
-
-const configBlockHelpText = `wgshift config block
-
-Usage:
-  wgshift config block <subcommand> [flags]
-
-Manage hosts blocked while a session is running. The local DNS proxy returns
-no A records for listed names. AAAA queries are unaffected by the block.
-
-Subcommands:
-  add --host <domain[,...]> Add one or more comma-separated hostnames.
-  remove --host <domain>    Remove a hostname from the blocked list.
-  list                      List blocked hosts.
-
-Examples:
-  wgshift config block add --host fb.com
   wgshift config block add --host fb.com,abc.com
-  wgshift config block remove --host fb.com
-  wgshift config block list
-`
+  wgshift config block add --host "*.example.com"`},
+	{"config block remove", "--host <domain>", "Remove one IPv4 filter. Use the original name or wildcard.", `Example:
+  wgshift config block remove --host "*.example.com"`},
+	{"config block list", "", "List the blocked hosts stored in the profile.", ""},
+	{"config map", "<subcommand> [flags]", "Map exact hostnames to IPv4 or IPv6 addresses at session start.", `Subcommands:
+  add --host <name> --ip <ip>        Add an address.
+  remove --host <name> [--ip <ip>]   Remove one address or all for the host.
+  list                               List local mappings.
 
-const blockAddHelpText = `wgshift config block add
+Unmapped address families use upstream DNS. An IPv4 block takes priority.`},
+	{"config map add", "--host <domain> --ip <IPv4-or-IPv6>", "Add a DNS answer for an exact name. Repeat to add more addresses.", `Examples:
+  wgshift config map add --host app.example.com --ip 2001:db8::1
+  wgshift config map add --host app.example.com --ip 192.0.2.1`},
+	{"config map remove", "--host <domain> [--ip <IPv4-or-IPv6>]", "Remove a mapping. Omitting --ip removes all addresses for this host.", `Example:
+  wgshift config map remove --host app.example.com --ip 192.0.2.1`},
+	{"config map list", "", "List all IPv4 and IPv6 mappings saved in this profile.", ""},
+	{"settings", "[flags]", "Show settings or change them while the session is stopped.", `DNS and routing:
+  --domains <names>       Replace the list of domains routed over WireGuard.
+                          Refresh IPv6 routes at the AAAA or CNAME TTL.
+  --protect <prefixes>    Restrict these IPv6 prefixes to the tunnel.
+  --cache                 Cache DNS replies locally for up to 5 minutes.
+  --doh <url>             Use DNS over HTTPS with an IP literal in the URL.
 
-Usage:
-  wgshift config block add --host <domain[,...]>
+Separate entries with commas. Exact names need an AAAA answer at startup.
+*.example.com covers subdomains only. The proxy learns them on AAAA queries.
+Allow the destinations in the peer's AllowedIPs. Limit: 64 session routes.
 
-Add one or more hostnames to the blocked list. The local DNS proxy filters
-only IPv4 answers for exact names or *.suffix during active sessions. A bad or
-duplicate entry rejects the whole list without changing config.
+Rotation:
+  --schedule <HH:MM>      Rotate daily at this UTC time.
+  --recycle               Reuse subnets only after the pool is exhausted.
+  --recycle-after <time>  Minimum time since the last allocation, e.g. 24h.
+                          Requires --recycle to take effect.
 
-Options:
-  --host <domain[,...]>   Comma-separated hostnames to block (required),
-                          e.g. fb.com or fb.com,abc.com.
+Health and recovery:
+  --health <seconds>      Check every 10 to 86400 seconds. Use 0 to disable.
+  --probe <url>           Check public IPv6 via an HTTPS endpoint.
+  --reconnect             Reconnect after failed checks. Requires --health.
+  --rotate-failure        Rotate after failures. Requires --health and --probe.
+
+Run without flags to view settings. Changes apply on the next start.
+Use =false for switches or an empty value to clear a list, URL or schedule.
 
 Examples:
-  wgshift config block add --host fb.com
-  wgshift config block add --host fb.com,abc.com
-`
+  wgshift settings --domains "example.com,*.example.com"
+  wgshift settings --health 60 --reconnect
+  wgshift settings --domains= --cache=false`},
+	{"start", "", "Start WireGuard and run the selected profile in the background.", `Import a WireGuard file with "wgshift config set --wg-config wg0.conf".
+For first-time setup, run "wgshift help config set".
 
-const blockRemoveHelpText = `wgshift config block remove
-
-Usage:
-  wgshift config block remove --host <domain>
-
-Remove a hostname from the blocked list.
-
-Options:
-  --host <domain>   Hostname to unblock (required), e.g. fb.com.
+The tunnel starts before IPv6 addresses and DNS rules are applied.
+Use "wgshift status" to check the active address and routes.`},
+	{"status", "", "Show the selected profile, active address, peers and routes.", `This command is read-only. For DNS checks, see "wgshift doctor --help".`},
+	{"rotate", "", "Switch the running session to a random unused IPv6 subnet.", `Subnets stay marked as used until reset or automatic recycling.
+Check remaining capacity with "wgshift pool status".`},
+	{"stop", "", "Stop the session, clean up its network changes and close WireGuard.", `The next start resumes the last address. Pool usage is preserved.`},
+	{"doctor", "[--host <domain>] [--public]", "Check the running session, WireGuard interface and IPv6 address.", `Options:
+  --host <domain>   Query A and AAAA records through the system resolver.
+  --public          Compare the active address with the public IPv6 address
+                    seen by the configured HTTPS probe or api6.ipify.org.
 
 Example:
-  wgshift config block remove --host fb.com
-`
+  wgshift doctor --host example.com --public`},
+	{"pool", "<subcommand>", "Inspect address usage and manage exclusions.", `Subcommands:
+  status      Show pool usage, recycling and exclusions.
+  blacklist   Add, remove or list excluded addresses and subnets.
 
-const blockListHelpText = `wgshift config block list
+For previous allocations, use "wgshift history".`},
+	{"pool status", "", "Show used subnets, recycling status and excluded entries.", ""},
+	{"pool blacklist", "<subcommand>", "Exclude IPv6 addresses or subnets from future rotations.", `Subcommands:
+  add --ip <IPv6[/prefix]>      Exclude a subnet or an address's subnet.
+  remove --ip <IPv6[/prefix]>   Remove a saved exclusion.
+  list                          Show exclusions.
 
-Usage:
-  wgshift config block list
+Stop the session before editing the list.`},
+	{"pool blacklist add", "--ip <IPv6[/prefix]>", "Exclude the subnet containing an address or a range of subnets.", `Examples:
+  wgshift pool blacklist add --ip 2001:db8:abcd:1204::1
+  wgshift pool blacklist add --ip 2001:db8:abcd:1205::/64`},
+	{"pool blacklist remove", "--ip <IPv6[/prefix]>", "Remove an exclusion using the exact entry from the list.", `Example:
+  wgshift pool blacklist remove --ip 2001:db8:abcd:1205::/64`},
+	{"pool blacklist list", "", "Show excluded IPv6 addresses and prefixes for this profile.", ""},
+	{"history", "[--limit <N>]", "List allocations with their UTC timestamp, trigger and address.", `Options:
+  --limit <N>   Maximum number of entries, newest first. Default is 20.
 
-List the blocked hosts stored in the profile.
-`
+Example:
+  wgshift history --limit 5`},
+	{"reset", "[--yes]", "Clear address usage so previously allocated subnets can be drawn again.", `Stop the session first. The saved profile is kept.
 
-// wantsHelp reports whether the first argument requests subcommand help.
-func wantsHelp(args []string) bool {
-	return len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help")
+Options:
+  --yes   Skip confirmation. Required for non-interactive use.`},
+	{"autostart", "<enable|disable>", "Manage automatic startup of the selected profile.", `Subcommands:
+  enable    Start this profile at boot.
+  disable   Remove automatic startup for this profile.`},
+	{"autostart enable", "", "Start this profile at boot. Import its WireGuard file first.", ""},
+	{"autostart disable", "", "Disable automatic startup for the selected profile.", ""},
+	{"tray", "", "Open the wgshift notification area icon on Windows.", ""},
+	{"backup", "<file>", "Save a stopped profile and its pool state to a new file.", `The backup contains the WireGuard private key. Keep it in a private folder.
+
+Example:
+  wgshift backup work.json`},
+	{"restore", "<file> --as <name>", "Restore a backup into a new named profile.", `Choose an unused profile name other than "default".
+
+Example:
+  wgshift restore work.json --as recovered
+  wgshift config use recovered`},
+	{"update", "[--apply]", "Check GitHub for a newer stable version of wgshift.", `Options:
+  --apply   Download and verify the update for a portable installation.
+
+For packaged installations, use the installer or package manager.`},
+	{"version", "", "Print the installed wgshift version.", ""},
+	{"about", "", "Show the application description, version, author and license.", ""},
+	{"help", "[command ... | all]", "Show the command index, a specific topic or the full reference.", `Examples:
+  wgshift help settings
+  wgshift config set --help
+  wgshift pool blacklist add -h
+  wgshift help all
+
+Help works without administrator privileges or a saved profile.`},
 }

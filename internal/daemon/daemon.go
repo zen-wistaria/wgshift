@@ -390,7 +390,10 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	}
 
 	if err := d.startDomains(ctx); err != nil {
-		return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, true)
+		if code := ErrorCode(err); code != CodeDomainNoAAAA && code != CodeDomainLookupFailed {
+			err = &Error{Code: CodeRouteAddFailed, Message: err.Error()}
+		}
+		return d.abortStartup(ctx, err, true)
 	}
 	// FR-012/019: only redirect DNS once upstream routes are ready.
 	if runner.NeedsDNS(d.cfg) {

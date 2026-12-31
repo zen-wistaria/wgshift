@@ -156,3 +156,70 @@ func TestDomainRollback_FR025(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStartDomainRetry_FR025(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int
+		empty    bool
+		wantCode string
+		calls    int
+	}{
+		{"ready after two failures", 2, false, "", 3},
+		{"no AAAA", 0, true, "domain_no_aaaa", 1},
+		{"unreachable DNS", 10, false, "domain_lookup_failed", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig(config.RouteConfig{Dst: "2001:4860:4860::8888/128"})
+			cfg.Features.Domains = []string{"*.example.com", "first.example.com", "second.example.com"}
+			f := newFixture(t, cfg)
+			opts := f.options()
+			var waits []time.Duration
+			opts.After = func(delay time.Duration) <-chan time.Time {
+				waits = append(waits, delay)
+				ch := make(chan time.Time, 1)
+				ch <- testNow
+				return ch
+			}
+			calls, first := 0, 0
+			opts.Runner = &routeRunner{Fake: f.fake, lookup: func(ctx context.Context, name string) (dnsproxy.RouteAnswer, error) {
+				switch name {
+				case "first.example.com":
+					first++
+					return answer(name, "2001:db8::10"), nil
+				case "second.example.com":
+					calls++
+					if calls <= tc.failures {
+						return dnsproxy.RouteAnswer{}, dnsproxy.ErrDNSUnavailable
+					}
+					if tc.empty {
+						return answer(name), nil
+					}
+					return answer(name, "2001:db8::11"), nil
+				default:
+					t.Fatal("queried wildcard", name)
+					return dnsproxy.RouteAnswer{}, nil
+				}
+			}}
+			d, err := New(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = d.Start(t.Context())
+			if ErrorCode(err) != tc.wantCode || calls != tc.calls || first != 1 || len(waits) != calls-1 {
+				t.Fatalf("start=%v calls=%d first=%d waits=%v", err, calls, first, waits)
+			}
+			if err == nil {
+				if len(f.loadSession().OwnedRoutes) != 3 {
+					t.Fatal("missing static or domain routes")
+				}
+				if err := d.Stop(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			} else if d.poolState.NextIndex != 0 || d.domains != nil {
+				t.Fatal("failed startup left active state")
+			}
+			f.assertNoSession()
+		})
+	}
+}

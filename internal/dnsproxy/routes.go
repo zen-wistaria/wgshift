@@ -10,6 +10,10 @@ import (
 	"github.com/miekg/dns"
 )
 
+// ErrDNSUnavailable identifies transient upstream failures, including
+// transport errors returned as SERVFAIL by the proxy.
+var ErrDNSUnavailable = errors.New("DNS upstream unavailable")
+
 // FR-025: a response must not reach a client before the daemon has
 // installed all of its target routes. Ready is buffered for canceled clients.
 type RouteAnswer struct {
@@ -60,6 +64,9 @@ func (r rules) route(name string, msg *dns.Msg, local bool) bool {
 // additional-section glue) cannot create OS routes.
 func routeAnswer(name string, msg *dns.Msg) (RouteAnswer, error) {
 	a := RouteAnswer{Name: name, IPs: make(map[netip.Addr]time.Duration)}
+	if msg.Rcode == dns.RcodeServerFailure {
+		return a, ErrDNSUnavailable
+	}
 	if !msg.Response || msg.Truncated || (msg.Rcode != dns.RcodeSuccess && msg.Rcode != dns.RcodeNameError) {
 		return a, errors.New("incomplete DNS response")
 	}

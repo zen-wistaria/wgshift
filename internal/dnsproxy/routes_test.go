@@ -1,6 +1,7 @@
 package dnsproxy
 
 import (
+	"errors"
 	"net/netip"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func TestRouteAnswers_FR025(t *testing.T) {
 		t.Fatal(a, err)
 	}
 	m.Rcode = dns.RcodeServerFailure
-	if _, err := routeAnswer("a.example", m); err == nil {
+	if _, err := routeAnswer("a.example", m); !errors.Is(err, ErrDNSUnavailable) {
 		t.Fatal("accepted temporary failure")
 	}
 	m.Rcode = dns.RcodeNameError

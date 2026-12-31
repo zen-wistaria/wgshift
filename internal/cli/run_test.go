@@ -401,3 +401,21 @@ func TestStart_ConfigMissingDoesNotCreateDataDir(t *testing.T) {
 		t.Errorf("data dir created before profile selection: %v", err)
 	}
 }
+
+func TestStartDomainHint_FR025(t *testing.T) {
+	for _, tc := range []struct{ code, hint string }{{"domain_lookup_failed", "AllowedIPs"}, {"domain_no_aaaa", "config domain list"}} {
+		dir := t.TempDir()
+		saveConfig(t, dir, importedConfig())
+		var log strings.Builder
+		res := invokeWithOpts([]string{"start", "--data-dir", dir}, runOptions{
+			isAdmin: func() bool { return true }, checkPrivilege: func() error { return nil },
+			spawnBackground: func(string, []string, string) error {
+				failBackgroundStart(commandContext{dataDir: dir, stderr: &log}, &daemon.Error{Code: tc.code, Message: "AAAA lookup failed", Domain: "test.example.com"})
+				return nil
+			},
+		})
+		if res.code != 1 || !strings.Contains(res.stderr, "test.example.com") || !strings.Contains(res.stderr, tc.hint) || strings.Contains(res.stderr, "OS routing table") || strings.Contains(log.String(), "test.example.com") {
+			t.Fatalf("result=%+v log=%s", res, log.String())
+		}
+	}
+}

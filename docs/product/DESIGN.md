@@ -159,7 +159,7 @@ Komponen UI khusus peramban (top loading bar, dialog konfirmasi peramban, Select
 ### Baris Event Sesi (`daemon.log`)
 - Anatomi: `time=... level=... event=...` diikuti field relevan; satu baris per event.
 - Contoh: `time=2026-12-29T10:15:30Z level=INFO event=rotation_succeeded reason=auto old=2001:db8:abcd:1200:70b5:8305:9ec4:1b6/64 new=2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64 next_index=2 duration_ms=412`.
-- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`).
+- States: INFO (default), WARN (`recovery_needed`, `pool_exhausted` berulang), ERR (`route_remove_failed`, `route_add_failed`, `domain_lookup_failed`, `domain_no_aaaa`, `addr_add_failed`, `host_block_failed`, `cleanup_failed`).
 - Aturan: warna hanya pada kata level; field dan nilai tetap polos; event dan nama field berbahasa Inggris sesuai PRD §15.
 
 ### Ringkasan Status & Tabel
@@ -333,7 +333,7 @@ time=2026-12-29T10:18:00Z level=INFO event=cleanup_completed removed_address=200
 - **Hierarki:** 1) hasil `start`/`stop` atau kode error, 2) baris event di `daemon.log`, 3) ringkasan cleanup.
 - **Komponen:** pesan started/stopped, path log, baris event di `daemon.log`, blok error.
 - **Konten realistis:** prefix `/60` berisi 16 subnet `/64`, interval `10m0s`, alamat aktif `2001:db8:abcd:1201:e65c:5c0b:6632:77e4/64`. Stop→start memakai ulang alamat aktif yang sama tanpa menaikkan `next_index`; rotasi berikutnya memakai alamat berikutnya.
-- **States:** kosong (`profile_required`, `config_missing`) · loading/progres (handshake `start` ≤ 30 detik, `stop` ≤ 15 detik; event `session_started`, `rotating`, `stopping`) · error (`profile_required`, `invalid_config` bila `--profile`, `route_remove_failed`, `route_add_failed`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`, `start_failed`, `not_running`, `timeout`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
+- **States:** kosong (`profile_required`, `config_missing`) · loading/progres (handshake `start` ≤ 30 detik, `stop` ≤ 15 detik; event `session_started`, `rotating`, `stopping`) · error (`profile_required`, `invalid_config` bila `--profile`, `route_remove_failed`, `route_add_failed`, `domain_lookup_failed`, `domain_no_aaaa`, `addr_add_failed`, `host_block_failed`, `run_active`, `state_mismatch`, `cleanup_failed`, `start_failed`, `not_running`, `timeout`) · no-permission (`permission_denied`) · domain (`recovery_needed`, `pool_exhausted`).
 - **Responsif:** baris event di `daemon.log` tetap satu record `key=value`; output `start`/`stop` singkat dan tidak membungkus; tidak ada progress bar.
 - **FRs:** FR-003, FR-004, FR-005, FR-006, FR-007, FR-008, FR-011, FR-012, FR-013, FR-014, FR-015, FR-017.
 
@@ -471,3 +471,5 @@ S-01 mencakup help untuk doctor, settings, pool, history, autostart, tray, backu
 FR-025. S-01 menampilkan contoh daftar domain persis dan wildcard di bantuan settings. S-04 menampilkan rute /128 dinamis dari sesi. Jangan mencetak nama kueri DNS dalam log pembaruan.
 
 FR-026. S-01 mengarahkan pengguna ke config set, show, unset dan perintah daftar. Tandai settings serta pool blacklist sebagai perintah kompatibilitas. Tampilkan nama perintah untuk melihat daftar lengkap jika ringkasan hanya menampilkan jumlah. Bantuan memuat contoh pelepasan opsi dan penghapusan satu aturan maupun seluruh daftar.
+
+FR-025 AC5. S-02 menampilkan nama domain konfigurasi yang gagal pada terminal start. Gunakan petunjuk konektivitas DNS dan AllowedIPs untuk kegagalan pencarian serta petunjuk memeriksa AAAA untuk jawaban negatif. Pertahankan petunjuk rute OS hanya untuk kegagalan pemasangan rute.

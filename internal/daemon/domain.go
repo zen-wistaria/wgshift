@@ -64,6 +64,35 @@ func (d *Daemon) localAnswer(name string) dnsproxy.RouteAnswer {
 	return a
 }
 
+// FR-025 AC5: the first DNS packet can arrive before the tunnel is ready.
+// Retry only transient failures against the same resolver. A valid negative
+// response must not be mistaken for a network failure.
+func (d *Daemon) initialAAAA(ctx context.Context, resolver domainResolver, name string) (dnsproxy.RouteAnswer, error) {
+	for _, delay := range [...]time.Duration{0, 250 * time.Millisecond, 750 * time.Millisecond} {
+		if delay != 0 {
+			select {
+			case <-ctx.Done():
+			case <-d.after(delay):
+			}
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		a, err := resolver.LookupRoute(ctx, name)
+		if errors.Is(err, dnsproxy.ErrDNSUnavailable) {
+			continue
+		}
+		if err != nil {
+			return a, &Error{Code: CodeDomainLookupFailed, Domain: name, Message: "invalid response to AAAA query"}
+		}
+		if len(a.IPs) == 0 {
+			return a, &Error{Code: CodeDomainNoAAAA, Domain: name, Message: "DNS returned no AAAA record"}
+		}
+		return a, nil
+	}
+	return dnsproxy.RouteAnswer{}, &Error{Code: CodeDomainLookupFailed, Domain: name, Message: "AAAA lookup timed out or DNS server failed"}
+}
+
 func (d *Daemon) startDomains(ctx context.Context) error {
 	if len(d.cfg.Features.Domains) == 0 {
 		return nil
@@ -74,18 +103,22 @@ func (d *Daemon) startDomains(ctx context.Context) error {
 	}
 	life, cancel := context.WithCancel(context.Background())
 	d.domains = &domainRoutes{resolver: resolver, ctx: life, cancel: cancel, leases: make(map[string]*lease), owned: make(map[netip.Addr]bool), results: make(chan refreshResult, 4)}
-	ctx, stop := context.WithTimeout(ctx, d.opTimeout)
-	defer stop()
+	// Limit DNS time across all names, excluding OS route operations.
+	remaining := 8 * time.Second
 	for _, name := range d.cfg.Features.Domains {
 		if strings.HasPrefix(name, "*.") {
 			continue
 		}
 		a := d.localAnswer(name)
 		if len(a.IPs) == 0 {
+			started := time.Now()
+			lookup, stop := context.WithTimeout(ctx, remaining)
 			var err error
-			a, err = resolver.LookupRoute(ctx, name)
-			if err != nil || len(a.IPs) == 0 {
-				return errors.New("could not resolve a configured AAAA route")
+			a, err = d.initialAAAA(lookup, resolver, name)
+			stop()
+			remaining -= time.Since(started)
+			if err != nil {
+				return err
 			}
 		}
 		if err := d.applyAnswer(ctx, a); err != nil {

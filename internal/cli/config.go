@@ -750,6 +750,10 @@ func configErrorHint(code string) string {
 		return `run "wgshift reset --yes" to continue without a prompt`
 	case "interface_missing":
 		return `check WireGuard and reimport with "wgshift config set --wg-config <file.conf>"`
+	case "domain_lookup_failed":
+		return "check DNS reachability, the resolver route and WireGuard AllowedIPs"
+	case "domain_no_aaaa":
+		return "check the domain and its AAAA records with the profile DNS (wgshift config domain list)"
 	case "route_add_failed":
 		return `check for an existing route in the OS routing table then try again`
 	case "route_remove_failed":

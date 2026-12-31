@@ -261,6 +261,7 @@ Pada Windows, ketika `wgshift.exe` dijalankan tanpa hak administrator untuk peri
 - AC3 Diberikan Windows, ketika `wgshift.exe help`, `version`, atau `about` dijalankan non-admin, atau `wgshift.exe` tanpa argumen dengan stdin/stdout bukan TTY, maka tidak ada UAC dan perilaku bantuan/usage biasa berlaku.
 - AC4 Diberikan `wgshift.exe` di-double-click (tanpa argumen, TTY konsol), ketika UAC disetujui, maka muncul prompt `wgshift> `; perintah `version`, `about`, `help`, `status`, `config ...`, `start`, `stop`, `rotate`, `reset` dapat dijalankan berurutan, error tidak menutup prompt, baris kosong diabaikan, `wgshift ` di depan perintah opsional, dan `exit`/`quit`/EOF keluar dengan exit code 0.
 - AC5 Diberikan proses sudah elevated, ketika perintah dijalankan, maka tidak ada relaunch UAC; di Linux/OS lain perilaku `error[permission_denied]` FR-006 tetap tanpa elevasi otomatis.
+- AC6 (T-135) Di konsol Windows klasik khusus wgshift, batasi gulir vertikal sampai prompt terakhir selama menunggu input. Riwayat yang lebih lama tetap bisa dilihat dengan gulir ke atas. Jangan ubah pengaturan global, konsol bersama atau keluaran pipa.
 - Layar: S-06 · Entitas: E-01 Config, E-03 PoolState, E-04 RunSession, E-05 ControlMessage · Catatan: Windows tidak mengizinkan proses menaikkan haknya sendiri; relaunch memakai `ShellExecuteExW` verb `runas` tanpa shell; output perintah elevated tidak mengikuti redirection stdout/stderr pemanggil non-admin; prompt interaktif hanya di Windows TTY tanpa argumen; `start` langsung kembali ke prompt dan sesi berjalan background; `stop` menghentikan sesi; prompt memakai token warna semantik dan polos pada `NO_COLOR`/non-TTY.
 
 **FR-015 — Sesi background: `start`, `stop`, log, dan ikon Windows** · Must · Fase 1
@@ -751,6 +752,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Utamakan IPv6 pool untuk koneksi baru melalui tunnel (T-132) | Agen |
 | 2026-12-31 | 1.3.0 | Impor rute DNS IPv6 dari WireGuard (T-133) | Agen |
 | 2026-12-31 | 1.3.0 | Ubah aturan DNS dan rute selama sesi aktif (T-134) | Agen |
+| 2026-12-31 | 1.3.0 | Batasi gulir di prompt interaktif Windows (T-135) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

@@ -77,7 +77,7 @@ func runEntry(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		code := runWith(args, stdout, stderr, opts)
 		if (len(args) == 0 || args[0] != "tray") && opts.stdinIsTTY() && isTTYWriter(stdout) {
 			_, _ = io.WriteString(stderr, "Press Enter to close...")
-			_, _ = readLine(opts.stdin)
+			_, _ = readPromptLine(opts.stdin, stdout)
 		}
 		return code
 	}

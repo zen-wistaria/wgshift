@@ -410,6 +410,7 @@ wgshift> status
 ...
 wgshift> exit
 ```
+- **Gulir:** Batasi bagian bawah buffer konsol khusus pada prompt terakhir selama menunggu input. Gulir ke atas tetap menampilkan riwayat.
 - **Hierarki:** 1) prompt `wgshift> `, 2) output perintah (ringkasan, event, atau blok error), 3) prompt berikutnya sampai `exit`/`quit`/EOF.
 - **Komponen:** prompt interaktif Windows, blok bantuan, ringkasan status, blok error, pesan `start`/`stop`, event `daemon.log`.
 - **Konten realistis:** prompt `wgshift> `; perintah `version`, `about`, `help`, `status`, `config show`, `start`, `stop`, `rotate`, `reset`, `exit`.

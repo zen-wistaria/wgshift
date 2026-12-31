@@ -79,7 +79,7 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 		if _, err := io.WriteString(stdout, style.Paint(TokenPrimary, interactivePrompt)); err != nil {
 			return 1
 		}
-		line, err := readLine(in)
+		line, err := readPromptLine(in, stdout)
 		if err != nil && line == "" {
 			_, _ = io.WriteString(stdout, "\n")
 			if errors.Is(err, io.EOF) {

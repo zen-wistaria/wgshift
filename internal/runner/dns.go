@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"io"
-	"net/netip"
 	"runtime"
 	"slices"
 	"strings"
@@ -12,33 +11,12 @@ import (
 	"wgshift/internal/dnsproxy"
 )
 
-// FR-012, FR-019: extract the upstream before redirecting any OS queries.
-// A DNS directive may mix IP addresses and search suffixes.
-func wireGuardDNS(data string) (servers []netip.Addr, search []string) {
-	for line := range strings.SplitSeq(data, "\n") {
-		line, _, _ = strings.Cut(line, "#")
-		k, v, ok := strings.Cut(line, "=")
-		if !ok || !strings.EqualFold(strings.TrimSpace(k), "DNS") {
-			continue
-		}
-		for part := range strings.SplitSeq(v, ",") {
-			field := strings.TrimSpace(part)
-			if a, err := netip.ParseAddr(field); err == nil {
-				servers = append(servers, a)
-			} else if field != "" {
-				search = append(search, field)
-			}
-		}
-	}
-	return
-}
-
 // Bind first so a port conflict cannot redirect queries to another process.
 func (tunnelManager) StartDNS(cfg config.Config) (io.Closer, error) {
 	if err := checkDNSManager(); err != nil {
 		return nil, err
 	}
-	servers, _ := wireGuardDNS(cfg.WireGuardConfig)
+	servers, _ := config.WireGuardDNS(cfg.WireGuardConfig)
 	if len(servers) == 0 && cfg.Features.DoH == "" {
 		var err error
 		servers, err = systemDNS()
@@ -58,12 +36,12 @@ func NeedsDNS(cfg config.Config) bool {
 	if cfg.HasDNSRules() {
 		return true
 	}
-	servers, search := wireGuardDNS(cfg.WireGuardConfig)
+	servers, search := config.WireGuardDNS(cfg.WireGuardConfig)
 	return runtime.GOOS == "linux" && len(servers)+len(search) > 0
 }
 
 func (tunnelManager) ApplyDNS(ctx context.Context, id string, cfg config.Config) error {
-	servers, search := wireGuardDNS(cfg.WireGuardConfig)
+	servers, search := config.WireGuardDNS(cfg.WireGuardConfig)
 	names := append(slices.Clone(cfg.BlockedHosts), cfg.Features.Domains...)
 	for _, m := range cfg.HostMaps {
 		names = append(names, m.Host)

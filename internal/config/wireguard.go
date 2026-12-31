@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -192,4 +193,58 @@ func (c Config) tunnelConfigFor(platform string) string {
 		return data[:dnsAt] + ", " + DNSLoopback + data[dnsAt:]
 	}
 	return b.String()
+}
+
+// FR-012, FR-019: extract the upstream before redirecting any OS queries.
+// A DNS directive may mix IP addresses and search suffixes.
+func WireGuardDNS(data string) (servers []netip.Addr, search []string) {
+	for line := range strings.SplitSeq(data, "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		k, v, ok := strings.Cut(line, "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(k), "DNS") {
+			continue
+		}
+		for part := range strings.SplitSeq(v, ",") {
+			field := strings.TrimSpace(part)
+			if a, err := netip.ParseAddr(field); err == nil {
+				servers = append(servers, a)
+			} else if field != "" {
+				search = append(search, field)
+			}
+		}
+	}
+	return
+}
+
+// FR-028: import host routes without taking ownership of previous edits.
+func (c *Config) importDNSRoutes() error {
+	servers, _ := WireGuardDNS(c.WireGuardConfig)
+	for _, ip := range servers {
+		if !ip.Is6() || ip.Is4In6() || !ip.IsGlobalUnicast() || ip.Zone() != "" {
+			continue
+		}
+		dst := netip.PrefixFrom(ip, 128).String()
+		if slices.ContainsFunc(c.Routes, func(r RouteConfig) bool { return r.Dst == dst }) {
+			continue
+		}
+		if len(c.Routes) >= MaxRoutes {
+			return errf(CodeRouteLimit, "DNS routes would exceed the limit of %d routes", MaxRoutes)
+		}
+		c.Routes = append(c.Routes, RouteConfig{Dst: dst})
+	}
+	return nil
+}
+
+// IsDirectDNSRoute reports whether a plain host route can reuse a route
+// already provided on the same tunnel by WireGuard AllowedIPs.
+func (c Config) IsDirectDNSRoute(r RouteConfig) bool {
+	if r.Via != "" || r.Metric != 0 {
+		return false
+	}
+	p, err := netip.ParsePrefix(r.Dst)
+	if err != nil || p.Bits() != 128 {
+		return false
+	}
+	servers, _ := WireGuardDNS(c.WireGuardConfig)
+	return slices.Contains(servers, p.Addr())
 }

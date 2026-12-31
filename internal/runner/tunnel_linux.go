@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"wgshift/internal/config"
 
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
@@ -36,7 +37,7 @@ func startTunnel(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if dns, search := wireGuardDNS(string(data)); len(dns)+len(search) > 0 && checkDNSManager() != nil {
+	if dns, search := config.WireGuardDNS(string(data)); len(dns)+len(search) > 0 && checkDNSManager() != nil {
 		return &Error{Code: "host_block_failed", Message: "profile DNS requires resolvectl or openresolv"}
 	}
 	c, err := parseTunnel(ctx, string(data))

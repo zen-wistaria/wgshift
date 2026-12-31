@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"wgshift/internal/config"
 )
 
 func TestWindowsSystemDNS_FR012(t *testing.T) {
@@ -19,7 +20,7 @@ func TestWindowsSystemDNS_FR012(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("system DNS = %v, want %v", got, want)
 	}
-	explicit, _ := wireGuardDNS("[Interface]\nDNS = fec0:0:0:ffff::1, 2001:4860:4860::8888\n")
+	explicit, _ := config.WireGuardDNS("[Interface]\nDNS = fec0:0:0:ffff::1, 2001:4860:4860::8888\n")
 	if len(explicit) != 2 || explicit[0].String() != "fec0:0:0:ffff::1" || explicit[1].String() != "2001:4860:4860::8888" {
 		t.Fatalf("profile DNS changed: %v", explicit)
 	}

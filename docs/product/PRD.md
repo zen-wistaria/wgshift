@@ -340,6 +340,11 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 - AC1 Saat membuat tunnel, pertahankan IPv6 global impor di interface milik sesi dan hindari pemilihannya secara otomatis (SkipAsSource di Windows, preferred lifetime nol di Linux). Jangan ubah IPv4, ULA, link-local atau interface lain.
 - AC2 Untuk koneksi IPv6 global baru tanpa binding aplikasi melalui rute statis maupun domain, sumber mengikuti alamat pool setelah start dan rotasi. Asumsikan prefix diteruskan server tanpa NAT66. Alamat tetap dan propertinya hilang bersama interface milik sesi.
 
+### FR-028 — Rute DNS IPv6 saat impor (T-133)
+
+- AC1 Tambahkan rute /128 untuk setiap server DNS IPv6 unicast global atau ULA di konfigurasi WireGuard saat impor. Lewati entri non-IP, IPv4, loopback, link-local, multicast dan alamat dengan zona. Jangan timpa rute yang sudah tersimpan atau hapus rute lama. Tolak seluruh impor jika batas 64 terlampaui.
+- AC2 Gunakan kembali rute /128 resolver yang telah disediakan WireGuard pada interface tersebut tanpa mengambil kepemilikan. Rute baru dapat dihapus melalui perintah rute biasa. Profil lama tidak berubah sampai diimpor ulang.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -738,6 +743,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Jalankan pencarian AAAA di latar belakang dan ikuti rotasi IPv6 untuk DNS melalui tunnel (T-130) | Agen |
 | 2026-12-31 | 1.3.0 | Lewati alamat DNS bawaan Windows yang menghabiskan waktu tunggu proxy (T-131) | Agen |
 | 2026-12-31 | 1.3.0 | Utamakan IPv6 pool untuk koneksi baru melalui tunnel (T-132) | Agen |
+| 2026-12-31 | 1.3.0 | Impor rute DNS IPv6 dari WireGuard (T-133) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

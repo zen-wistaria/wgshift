@@ -213,6 +213,7 @@ Examples:
                              lowercase letters, digits, hyphens or underscores.
   --wg-config <file.conf>    Import one WireGuard file. Its filename sets the
                              interface. The private key is saved in config.json.
+                             IPv6 DNS servers get /128 routes on import.
   --prefix <ipv6/prefix>     IPv6 block routed to this host.
   --loopback-prefix <len>    Subnet length, longer than the pool prefix.
                              A /60 pool with /64 subnets gives 16 choices.

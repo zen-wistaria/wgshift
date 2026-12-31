@@ -341,6 +341,15 @@ func (d *Daemon) beginSession(ctx context.Context, alloc pool.Allocation, reuse 
 	}
 
 	for _, rc := range d.staticRoutes() {
+		if d.cfg.IsDirectDNSRoute(rc) {
+			exists, err := d.runner.RouteExists(runner.Route{Dst: netip.MustParsePrefix(rc.Dst), Dev: d.cfg.Interface})
+			if err != nil {
+				return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)
+			}
+			if exists {
+				continue
+			}
+		}
 		owned := ownedRouteFromConfig(d.cfg.Interface, rc)
 		if err := d.session.AddOwnedRoute(owned); err != nil {
 			return d.abortStartup(ctx, &Error{Code: CodeRouteAddFailed, Message: err.Error()}, false)

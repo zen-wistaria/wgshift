@@ -291,3 +291,24 @@ func TestStopPendingDomain_FR025(t *testing.T) {
 	}
 	f.assertNoSession()
 }
+
+func TestExistingDNSRoute_FR028(t *testing.T) {
+	cfg := testConfig(config.RouteConfig{Dst: "2001:db8::9/128"})
+	cfg.WireGuardConfig = strings.Replace(cfg.WireGuardConfig, "[Interface]", "[Interface]\nDNS = 2001:db8::9", 1)
+	f := newFixture(t, cfg)
+	o := f.options()
+	o.Runner = &routeRunner{Fake: f.fake}
+	d, err := New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.loadSession().OwnedRoutes; len(got) != 0 {
+		t.Errorf("claimed WireGuard DNS route: %v", got)
+	}
+	if err := d.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}

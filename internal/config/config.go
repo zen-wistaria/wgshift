@@ -209,6 +209,9 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 		for _, edit := range in.FeatureEdits {
 			edit(&existing.Features)
 		}
+		if err := existing.importDNSRoutes(); err != nil {
+			return Config{}, err
+		}
 		if err := existing.Validate(); err != nil {
 			return Config{}, err
 		}
@@ -224,6 +227,9 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 	merged := existing
 	if wireGuard != "" {
 		merged.WireGuardConfig = wireGuard
+		if err := merged.importDNSRoutes(); err != nil {
+			return Config{}, err
+		}
 	} else if existing.WireGuardConfig != "" && in.Interface != nil {
 		return Config{}, errf(CodeInvalidConfig, "interface follows the imported file; replace it with --wg-config")
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,5 +90,53 @@ func TestImport_FR018(t *testing.T) {
 	}
 	if c := read(); c.Interface != "other" || c.WireGuardConfig != data {
 		t.Fatal("replacement failed")
+	}
+}
+
+func TestImportDNSRoutes_FR028(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "wg0.conf")
+	data := strings.Replace(sampleTunnel(), "[Peer]", "DNS=192.0.2.53, 2001:db8:1::53, corp.example # comment\nDNS=2001:db8:1::53, fd00::53, ::1, ::, ff02::1, fe80::1\n[Peer]", 1)
+	if err := os.WriteFile(file, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		res := runCLI(t, append(args, "--data-dir", dir), true, cliTime)
+		if res.code != 0 {
+			t.Fatal(res.stderr)
+		}
+	}
+	run("config", "set", "--profile", "home", "--prefix", "2001:db8::/60", "--loopback-prefix", "64", "--wg-config", file)
+	path := config.ConfigPath(config.ProfileDataDir(dir, "home"))
+	cfg, err := config.Load(path)
+	if err != nil || len(cfg.Routes) != 2 || cfg.Routes[0].Dst != "2001:db8:1::53/128" || cfg.Routes[1].Dst != "fd00::53/128" {
+		t.Fatalf("routes=%v err=%v", cfg.Routes, err)
+	}
+	cfg.Routes[0].Metric = 42
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	run("config", "set", "--wg-config", file)
+	cfg, err = config.Load(path)
+	if err != nil || len(cfg.Routes) != 2 || cfg.Routes[0].Metric != 42 {
+		t.Fatalf("reimport routes=%v err=%v", cfg.Routes, err)
+	}
+	for len(cfg.Routes) < config.MaxRoutes {
+		cfg.Routes = append(cfg.Routes, config.RouteConfig{Dst: fmt.Sprintf("2001:db8:2::%x/128", len(cfg.Routes))})
+	}
+	if err := config.Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(strings.Replace(data, "fd00::53", "fd00::54", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	res := runCLI(t, []string{"config", "set", "--wg-config", file, "--data-dir", dir}, true, cliTime)
+	after, err := os.ReadFile(path)
+	if err != nil || res.code == 0 || string(before) != string(after) {
+		t.Fatal("overflow must not partially replace the imported profile")
 	}
 }

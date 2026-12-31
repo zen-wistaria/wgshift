@@ -23,14 +23,7 @@ func extended(args []string, c commandContext) int {
 	fail := func(err error) int { return renderReadError(c.stderr, err, cmd) }
 	switch cmd {
 	case "restore":
-		if len(args) != 3 || args[1] != "--as" || !config.ValidProfileName(args[2]) || args[2] == config.DefaultProfile {
-			return bad("expected file --as newname")
-		}
-		if err := config.Restore(c.baseDir, args[0], args[2]); err != nil {
-			return fail(err)
-		}
-		fmt.Fprintln(c.stdout, "Restored profile:", args[2])
-		return 0
+		return runRestore(c, args)
 	case "update":
 		return updateCommand(c, args)
 	case "tray":

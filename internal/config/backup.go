@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"wgshift/internal/pool"
@@ -67,21 +69,65 @@ func Backup(path, profile string, c Config, s state.PoolState) (string, error) {
 	return path, nil
 }
 
+// BackupDocuments uses the same account and location as backup (FR-024).
+func BackupDocuments() (string, error) {
+	owner, err := backupOwner()
+	if err != nil {
+		return "", err
+	}
+	return owner.documents()
+}
+
+// ListBackups skips unrelated files and never returns snapshot contents.
+func ListBackups(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var files []os.FileInfo
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if _, err := readSnapshot(filepath.Join(dir, entry.Name())); err == nil {
+			files = append(files, info)
+		}
+	}
+	sort.SliceStable(files, func(i, j int) bool { return files[i].ModTime().After(files[j].ModTime()) })
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = file.Name()
+	}
+	return names, nil
+}
+
+func readSnapshot(path string) (snapshot, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return snapshot{}, err
+	}
+	var snap snapshot
+	if json.Unmarshal(data, &snap) != nil || snap.Version != 1 || snap.Config.Validate() != nil {
+		return snapshot{}, errf(CodeInvalidConfig, "invalid profile backup")
+	}
+	p, err := pool.New(snap.Config.Prefix, snap.Config.LoopbackPrefixLen)
+	if err != nil || snap.State.ValidateFor(p) != nil {
+		return snapshot{}, errf(CodeInvalidConfig, "incompatible pool state")
+	}
+	return snap, nil
+}
+
 func Restore(base, path, name string) error {
 	if !ValidProfileName(name) || name == DefaultProfile {
 		return errf(CodeInvalidConfig, "invalid restore destination")
 	}
-	data, err := os.ReadFile(path)
+	snap, err := readSnapshot(path)
 	if err != nil {
 		return err
-	}
-	var snap snapshot
-	if json.Unmarshal(data, &snap) != nil || snap.Version != 1 || snap.Config.Validate() != nil {
-		return errf(CodeInvalidConfig, "invalid profile backup")
-	}
-	p, err := pool.New(snap.Config.Prefix, snap.Config.LoopbackPrefixLen)
-	if err != nil || snap.State.ValidateFor(p) != nil {
-		return errf(CodeInvalidConfig, "incompatible pool state")
 	}
 	dest := ProfileDataDir(base, name)
 	if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {

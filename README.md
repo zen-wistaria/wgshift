@@ -206,6 +206,8 @@ wgshift tray
 wgshift backup
 wgshift backup "D:\Backup Pribadi"
 wgshift backup profil-pribadi.json
+wgshift restore
+wgshift restore "D:\Backup Pribadi"
 wgshift restore profil-pribadi.json --as cadangan
 wgshift update
 wgshift update --apply
@@ -231,6 +233,11 @@ akun tersebut dan SYSTEM. Gunakan akun yang sama saat elevasi UAC. Di Linux
 izin file adalah `0600`. **Backup berisi kunci WireGuard tanpa enkripsi**,
 konfigurasi dan state pool. Pilih folder privat di luar repositori dan
 sinkronisasi cloud jika Documents tersambung ke OneDrive.
+
+Jalankan `restore` di terminal untuk melihat backup JSON valid di Documents,
+terbaru dahulu. Pilih nomor lalu ketik nama profil baru selain `default`.
+Enter kosong membatalkan. Path folder lain membuka daftar di folder itu.
+Untuk skrip, gunakan `restore <file> --as <nama>`.
 
 Restore hanya boleh ke nama profil baru dan tidak mengubah pilihan
 aktif. Hindari menjalankan salinan profil bersamaan atau memulihkan snapshot

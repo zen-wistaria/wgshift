@@ -357,6 +357,11 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 - AC1 `backup` menyimpan profil yang berhenti dan state pool ke Documents pengguna. `backup <folder>` memakai direktori yang sudah ada. Keduanya membuat nama unik berisi nama profil dan waktu UTC. `backup <file>` tetap menerima nama file khusus. Tampilkan path hasil dan jangan timpa file lama.
 - AC2 Batasi akses ke pemilik file dan SYSTEM di Windows. Gunakan SID akun pengguna yang menjalankan wgshift, termasuk saat elevasi UAC dengan akun yang sama. Di Linux gunakan pemilik asal sudo dan mode 0600. Tanpa sudo gunakan akun proses. Aturan privat untuk data internal dan format restore tetap berlaku.
 
+### FR-024 - Pemilihan backup untuk restore (T-137)
+
+- AC1 Di TTY, `restore` menampilkan backup JSON valid di Documents, terbaru dahulu. Pilih nomor lalu masukkan nama profil baru. Enter kosong atau EOF membatalkan tanpa mengubah profil. Abaikan symlink dan JSON lain.
+- AC2 Terima path file atau direktori lain dan `--as <nama>`. Tanpa TTY wajib memberi file dan nama. Pertahankan profil terpilih dan jangan menimpa profil lama.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -759,6 +764,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Ubah aturan DNS dan rute selama sesi aktif (T-134) | Agen |
 | 2026-12-31 | 1.3.0 | Batasi gulir di prompt interaktif Windows (T-135) | Agen |
 | 2027-01-01 | 1.3.0 | Backup privat milik pengguna di Documents atau lokasi pilihan (T-136) | Agen |
+| 2027-01-01 | 1.3.0 | Pemilihan backup untuk restore (T-137) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

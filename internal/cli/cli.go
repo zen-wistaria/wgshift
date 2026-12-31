@@ -33,6 +33,7 @@ type runOptions struct {
 	now             func() time.Time
 	newRunner       func() runner.Runner
 	checkPrivilege  func() error
+	documents       func() (string, error)
 	stdin           io.Reader
 	stdinIsTTY      func() bool
 	stdoutStyle     func(io.Writer) Style
@@ -58,6 +59,9 @@ func (o runOptions) withDefaults() runOptions {
 	}
 	if o.checkPrivilege == nil {
 		o.checkPrivilege = runner.CheckPrivilege
+	}
+	if o.documents == nil {
+		o.documents = config.BackupDocuments
 	}
 	if o.stdin == nil {
 		o.stdin = os.Stdin

@@ -431,9 +431,14 @@ Examples:
   wgshift backup
   wgshift backup "D:\Private Backups"
   wgshift backup work.json`},
-	{"restore", "<file> --as <name>", "Restore a backup into a new named profile.", `Choose an unused profile name other than "default".
+	{"restore", "[directory|file] [--as <name>]", "Restore a backup into a new named profile.", `Run restore to choose a JSON backup from Documents, newest first.
+Enter a number, then a new profile name. A blank line cancels.
+You can also give a directory or file. Scripts must give a file and --as.
+Existing profiles and the current selection stay unchanged.
 
-Example:
+Examples:
+  wgshift restore
+  wgshift restore "D:\Private Backups"
   wgshift restore work.json --as recovered
   wgshift config use recovered`},
 	{"update", "[--apply]", "Check GitHub for a newer stable version of wgshift.", `Options:

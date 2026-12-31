@@ -29,7 +29,7 @@
 - Tidak ada warna untuk paragraf bantuan panjang; teks bantuan memakai warna default terminal.
 - Tidak ada spinner atau indikator berkedip; tunggu `rotate` ditampilkan sebagai satu baris statis.
 - Tidak ada output JSON campuran di stdout manusia; format manusia dan format mesin tidak dicampur dalam satu aliran.
-- Tidak ada prompt interaktif selain konfirmasi `reset` dan prompt `wgshift>` mode interaktif Windows (S-06).
+- Prompt interaktif meliputi konfirmasi `reset`, pemilihan backup dan nama profil pada `restore`, serta prompt `wgshift>` mode interaktif Windows (S-06).
 
 ## 3. Token Warna
 
@@ -99,7 +99,7 @@ Windows tanpa argumen (TTY):
 wgshift.exe -> UAC -> prompt interaktif wgshift>
 ```
 
-Navigasi keyboard: `Ctrl+C` hanya menghentikan proses lokal yang sedang menunggu (mis. `rotate`/`reset`); sesi background dihentikan dengan `wgshift stop`; `y`/`yes`/`n` hanya pada prompt `reset`; `exit`/`quit` dan EOF menutup prompt interaktif Windows; tidak ada tombol cepat, menu, atau mode layar penuh.
+Navigasi keyboard: `Ctrl+C` hanya menghentikan proses lokal yang sedang menunggu (mis. `rotate`/`reset`); sesi background dihentikan dengan `wgshift stop`; `y`/`yes`/`n` hanya pada prompt `reset`; `exit`/`quit` dan EOF menutup prompt interaktif Windows; nomor memilih backup di `restore` dan Enter kosong membatalkan.
 
 Kerangka output `start`/`stop` dan `status`:
 
@@ -478,3 +478,5 @@ FR-026. S-01 mengarahkan pengguna ke config set, show, unset dan perintah daftar
 FR-025 AC5. S-02 tetap menampilkan sesi berhasil dimulai saat AAAA belum tersedia. Bantuan start dan config domain menjelaskan percobaan ulang otomatis. Catat WARN `domain_pending` dengan `domain_lookup_failed` atau `domain_no_aaaa` saat masalah muncul dan INFO `domain_ready` saat pulih, tanpa nama DNS. S-04 menampilkan rute setelah terpasang.
 
 FR-029. Bantuan menyebut empat daftar yang bisa diubah saat sesi aktif. S-01 mengonfirmasi perubahan setelah daemon menerapkannya dan memberi kode error bila gagal.
+
+FR-024 (T-137). S-01 menampilkan nama file bernomor, lalu meminta nomor dan nama profil bila belum diberikan. Jangan tampilkan isi backup.

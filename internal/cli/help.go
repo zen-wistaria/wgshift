@@ -422,9 +422,14 @@ Options:
 	{"autostart enable", "", "Start this profile at boot. Import its WireGuard file first.", ""},
 	{"autostart disable", "", "Disable automatic startup for the selected profile.", ""},
 	{"tray", "", "Open the wgshift notification area icon on Windows.", ""},
-	{"backup", "<file>", "Save a stopped profile and its pool state to a new file.", `The backup contains the WireGuard private key. Keep it in a private folder.
+	{"backup", "[directory|file]", "Save a stopped profile and its pool state to a new file.", `With no path, save to your Documents folder. An existing directory
+also gets an automatic file name. Existing files are never replaced.
+The backup contains the WireGuard private key in plain text.
+Choose a private folder outside cloud sync if needed.
 
-Example:
+Examples:
+  wgshift backup
+  wgshift backup "D:\Private Backups"
   wgshift backup work.json`},
 	{"restore", "<file> --as <name>", "Restore a backup into a new named profile.", `Choose an unused profile name other than "default".
 

@@ -352,6 +352,11 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 - AC2 Gunakan aksi kontrol `rules` dan calon konfigurasi terpisah di direktori admin per ID tanpa kunci WireGuard. Daemon memvalidasi dan hanya mengambil empat daftar tersebut. Simpan konfigurasi secara atomik setelah penerapan berhasil. Pulihkan aturan lama jika penerapan gagal, pertahankan catatan kepemilikan jika pemulihan gagal.
 - AC3 Pertahankan lease dan rute tujuan yang masih dibutuhkan nama lain, jangan hapus rute asing. Perbarui proxy lokal dan kebijakan DNS sesuai aturan aktif, termasuk aturan pertama dan terakhir. Di Windows dengan satu peer /0 dan DNS eksplisit, siapkan izin proxy di salinan runtime sejak awal meskipun daftar kosong. Perubahan berlaku untuk permintaan baru, cache aplikasi dapat bertahan sampai TTL habis.
 
+### FR-024 — Lokasi dan pemilik backup profil (T-136)
+
+- AC1 `backup` menyimpan profil yang berhenti dan state pool ke Documents pengguna. `backup <folder>` memakai direktori yang sudah ada. Keduanya membuat nama unik berisi nama profil dan waktu UTC. `backup <file>` tetap menerima nama file khusus. Tampilkan path hasil dan jangan timpa file lama.
+- AC2 Batasi akses ke pemilik file dan SYSTEM di Windows. Gunakan SID akun pengguna yang menjalankan wgshift, termasuk saat elevasi UAC dengan akun yang sama. Di Linux gunakan pemilik asal sudo dan mode 0600. Tanpa sudo gunakan akun proses. Aturan privat untuk data internal dan format restore tetap berlaku.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -753,6 +758,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Impor rute DNS IPv6 dari WireGuard (T-133) | Agen |
 | 2026-12-31 | 1.3.0 | Ubah aturan DNS dan rute selama sesi aktif (T-134) | Agen |
 | 2026-12-31 | 1.3.0 | Batasi gulir di prompt interaktif Windows (T-135) | Agen |
+| 2027-01-01 | 1.3.0 | Backup privat milik pengguna di Documents atau lokasi pilihan (T-136) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

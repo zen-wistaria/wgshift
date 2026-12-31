@@ -1,10 +1,13 @@
 package config
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
+
 	"wgshift/internal/pool"
 	"wgshift/internal/state"
 )
@@ -15,19 +18,55 @@ type snapshot struct {
 	State   state.PoolState `json:"state"`
 }
 
-// FR-024. Publish a private file without replacing an existing path.
-func Backup(path string, c Config, s state.PoolState) error {
-	dir, err := os.MkdirTemp(filepath.Dir(path), ".wgshift-backup-")
+// Backup publishes a user-owned snapshot without replacing an existing file (FR-024).
+func Backup(path, profile string, c Config, s state.PoolState) (string, error) {
+	if !ValidProfileName(profile) {
+		return "", errf(CodeInvalidConfig, "invalid backup profile")
+	}
+	owner, err := backupOwner()
 	if err != nil {
-		return err
+		return "", err
 	}
-	defer os.RemoveAll(dir)
-	tmp := filepath.Join(dir, "snapshot")
-	if err := writeJSONAtomic(tmp, snapshot{1, c, s}); err != nil {
-		return err
+	if path == "" {
+		path, err = owner.documents()
+		if err != nil {
+			return "", err
+		}
 	}
-	return publishBackup(tmp, path)
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		stamp := time.Now().UTC().Format("20060102T150405Z")
+		path = filepath.Join(path, "wgshift-"+profile+"-"+stamp+"-"+rand.Text()[:8]+".json")
+	} else if err != nil && (!errors.Is(err, os.ErrNotExist) || os.IsPathSeparator(path[len(path)-1])) {
+		return "", err
+	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	// Apply private permissions to the open file before writing any key material.
+	tmp := filepath.Join(filepath.Dir(path), ".wgshift-backup-"+rand.Text())
+	f, err := owner.create(tmp)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp)
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	if err = enc.Encode(snapshot{1, c, s}); err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := publishBackup(tmp, path); err != nil {
+		return "", err
+	}
+	return path, nil
 }
+
 func Restore(base, path, name string) error {
 	if !ValidProfileName(name) || name == DefaultProfile {
 		return errf(CodeInvalidConfig, "invalid restore destination")

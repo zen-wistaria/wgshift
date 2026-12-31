@@ -203,6 +203,8 @@ mulai ulang sesi. Perlindungan tidak mencakup IPv4 atau waktu di luar sesi.
 wgshift autostart enable
 wgshift autostart disable
 wgshift tray
+wgshift backup
+wgshift backup "D:\Backup Pribadi"
 wgshift backup profil-pribadi.json
 wgshift restore profil-pribadi.json --as cadangan
 wgshift update
@@ -217,9 +219,20 @@ menghentikan sesi aktif. Lihat log dengan journalctl untuk unit systemd
 rotasi, pemilihan profil, interval, status, diagnosis, log dan cek pembaruan.
 Keluar dari tray membiarkan tunnel tetap aktif.
 
-Backup mencakup konfigurasi, kunci WireGuard, dan state pool. File memiliki
-izin terbatas tetapi isinya tidak dienkripsi. Simpan di tempat privat di luar
-repositori. Restore hanya boleh ke nama profil baru dan tidak mengubah pilihan
+Hentikan profil sebelum menjalankan `wgshift backup`. Tanpa argumen, file
+disimpan di Documents akun Windows atau `~/Documents` di Linux. Saat memakai
+`sudo`, wgshift memakai direktori home dan pemilik pengguna asal. Untuk
+memilih lokasi lain, berikan path folder yang sudah ada atau nama file baru.
+Jika tujuannya folder, wgshift menamai file dengan profil, waktu UTC dan akhiran acak.
+Perintah menampilkan path lengkap dan tidak menimpa file lama.
+
+File dimiliki akun yang menjalankan wgshift. Di Windows, akses diberikan ke
+akun tersebut dan SYSTEM. Gunakan akun yang sama saat elevasi UAC. Di Linux
+izin file adalah `0600`. **Backup berisi kunci WireGuard tanpa enkripsi**,
+konfigurasi dan state pool. Pilih folder privat di luar repositori dan
+sinkronisasi cloud jika Documents tersambung ke OneDrive.
+
+Restore hanya boleh ke nama profil baru dan tidak mengubah pilihan
 aktif. Hindari menjalankan salinan profil bersamaan atau memulihkan snapshot
 lama jika ingin mempertahankan seluruh tanda terpakai.
 

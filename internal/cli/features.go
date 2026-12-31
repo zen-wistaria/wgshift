@@ -91,13 +91,21 @@ func extended(args []string, c commandContext) int {
 	f := &cfg.Features
 	switch cmd {
 	case "backup":
-		if len(args) != 1 {
-			return bad("expected a new backup file")
+		var path string
+		if len(args) > 1 || (len(args) == 1 && (args[0] == "" || strings.HasPrefix(args[0], "-"))) {
+			return bad("expected an optional directory or new backup file")
 		}
-		if err := config.Backup(args[0], cfg, ps); err != nil {
-			return fail(err)
+		if len(args) == 1 {
+			path = args[0]
 		}
-		fmt.Fprintln(c.stdout, "Private backup created. Keep this file secure.")
+		path, err = config.Backup(path, c.profile, cfg, ps)
+		if err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				return writeCLIError(c.stderr, config.CodePermissionDenied, "cannot create backup: "+err.Error(), "choose a writable directory")
+			}
+			return renderCommandError(c.stderr, fmt.Errorf("cannot create backup: %w", err), "choose a writable directory or an unused file name")
+		}
+		fmt.Fprintln(c.stdout, "Private backup created:", path)
 		return 0
 	case "history":
 		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)

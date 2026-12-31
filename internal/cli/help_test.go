@@ -47,13 +47,13 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 		"config", "config unset", "config route clear", "config map clear", "config block clear",
 		"config domain", "config domain add", "config domain remove", "config domain list", "config domain clear",
 		"config protect", "config protect add", "config protect remove", "config protect list", "config protect clear",
-		"config blacklist", "config blacklist add", "config blacklist remove", "config blacklist list", "config blacklist clear", "pool blacklist clear",
+		"config blacklist", "config blacklist add", "config blacklist remove", "config blacklist list", "config blacklist clear",
 		"config set", "config show", "config profiles", "config use",
 		"config block", "config block add", "config block remove", "config block list",
 		"config map", "config map add", "config map remove", "config map list",
 		"config route", "config route add", "config route remove", "config route list",
-		"start", "stop", "rotate", "reset", "status", "settings", "doctor", "history",
-		"pool", "pool status", "pool blacklist", "pool blacklist add", "pool blacklist remove", "pool blacklist list",
+		"start", "stop", "rotate", "reset", "status", "doctor", "history",
+		"pool", "pool status",
 		"backup", "restore", "autostart", "autostart enable", "autostart disable", "tray", "update", "version", "about", "help",
 	} {
 		args := strings.Fields(topic)
@@ -73,10 +73,10 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 	if run("reset", "--yes", "--help") != run("help", "reset") {
 		t.Fatal("reset help ignored")
 	}
-	settings := run("settings", "--help")
-	for _, snippet := range []string{"config domain remove --host", "config domain clear", "config unset", "--domains="} {
-		if !strings.Contains(settings, snippet) {
-			t.Errorf("legacy settings help missing %q", snippet)
+	options := run("config", "set", "--help")
+	for _, snippet := range []string{"config domain remove --host", "config domain clear", "config unset"} {
+		if !strings.Contains(options, snippet) {
+			t.Errorf("config set help missing %q", snippet)
 		}
 	}
 	for _, flag := range strings.Fields("--domains --protect --blacklist --recycle --schedule --health --cache --probe --doh --reconnect --recycle-after --rotate-failure") {
@@ -85,14 +85,14 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 		}
 	}
 	for _, flag := range strings.Fields("--domains --protect --cache --doh --health --probe --rotate-failure --reconnect --schedule --recycle --recycle-after TTL *.example.com") {
-		if !strings.Contains(settings, flag) {
-			t.Errorf("settings missing %s", flag)
+		if !strings.Contains(options, flag) {
+			t.Errorf("config set missing %s", flag)
 		}
 	}
 }
 
 func TestHelpUnknown_API10(t *testing.T) {
-	for _, s := range []string{"help missing", "help config routes", "pool blacklist bad --help"} {
+	for _, s := range []string{"help missing", "help config routes", "pool blacklist bad --help", "settings --help", "pool blacklist --help"} {
 		r := invokeWithOpts(strings.Fields(s), runOptions{isAdmin: func() bool { return false }})
 		if r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, "error[unknown_command]") {
 			t.Fatalf("%s: %+v", s, r)
@@ -104,11 +104,29 @@ func TestHelpUnknown_API10(t *testing.T) {
 }
 
 func TestHelpStyle_API10(t *testing.T) {
-	for _, args := range [][]string{{"help"}, {"help", "all"}, {"settings", "--help"}} {
+	for _, args := range [][]string{{"help"}, {"help", "all"}, {"config", "set", "--help"}} {
 		plain := invokeWithOpts(args, runOptions{})
 		tty := invokeWithOpts(args, runOptions{stdoutStyle: func(io.Writer) Style { return Style{tty: true, color: true} }})
 		if !strings.Contains(tty.stdout, "\x1b[") || regexp.MustCompile("\x1b\\[[0-9]+m").ReplaceAllString(tty.stdout, "") != plain.stdout {
 			t.Errorf("%v: color changed help content or headings were not highlighted", args)
 		}
+	}
+}
+
+func TestRemovedCommands_FR026(t *testing.T) {
+	dir := t.TempDir()
+	for _, line := range []string{"settings", "settings --cache", "pool blacklist add --ip 2001:db8::1", "pool blacklist list"} {
+		args := strings.Fields(line)
+		if commandNeedsElevation(args) {
+			t.Errorf("obsolete command requested elevation: %v", args)
+		}
+		r := invokeWithOpts(append([]string{"--data-dir", dir}, args...), runOptions{})
+		if r.code != 2 || !strings.Contains(r.stderr, "unknown_command") {
+			t.Errorf("%s: %+v", line, r)
+		}
+	}
+	help := invokeWithOpts([]string{"help", "all"}, runOptions{}).stdout
+	if strings.Contains(help, "wgshift settings") || strings.Contains(help, "pool blacklist") {
+		t.Fatal("obsolete help")
 	}
 }

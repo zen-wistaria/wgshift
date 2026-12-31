@@ -180,7 +180,7 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		return runBackgroundSession(ctx)
 	}
 	switch rest[0] {
-	case "settings", "pool", "history", "backup", "restore", "doctor", "autostart", "update", "tray":
+	case "pool", "history", "backup", "restore", "doctor", "autostart", "update", "tray":
 		return extended(rest, ctx)
 	case "--wgshift-uninstall":
 		if len(rest) != 1 {

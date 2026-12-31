@@ -71,8 +71,9 @@ wgshift config domain list
 Untuk menghapus semua domain gunakan `wgshift config domain clear`.
 `wgshift config set --domains "abc.com,*.abc.com"` mengganti seluruh daftar.
 Opsi `--protect` dan `--blacklist` juga mengganti seluruh daftar masing-masing.
-Perintah lama `wgshift settings` dan `wgshift pool blacklist` masih didukung.
-`wgshift settings --domains=` tetap mengosongkan seluruh daftar domain.
+Untuk skrip lama, ganti `settings` dengan `config show` atau `config set` dan
+`pool blacklist` dengan `config blacklist`. Gunakan `config domain clear` untuk
+mengosongkan daftar domain. File profil tetap kompatibel.
 
 ### Rotasi acak dan riwayat
 

@@ -14,6 +14,9 @@ import (
 
 func extended(args []string, c commandContext) int {
 	cmd, args := args[0], args[1:]
+	if cmd == "pool" && !slices.Equal(args, []string{"status"}) {
+		return writeCLIError(c.stderr, "unknown_command", "expected pool status", "use wgshift config blacklist to manage exclusions")
+	}
 	if !c.opts.isAdmin() {
 		return permissionDenied(c.stderr)
 	}
@@ -34,13 +37,6 @@ func extended(args []string, c commandContext) int {
 	}
 	if code := requireProfile(c); code != 0 {
 		return code
-	}
-	// FR-026: keep legacy command names as entry points to the same edits.
-	if cmd == "settings" && len(args) > 0 {
-		return runConfig(append([]string{"set"}, args...), c)
-	}
-	if cmd == "pool" && len(args) > 0 && args[0] == "blacklist" && !slices.Equal(args, []string{"blacklist", "list"}) {
-		return runProfileEdit(args, c)
 	}
 	cfg, err := config.Load(c.configPath())
 	if err != nil {
@@ -116,16 +112,10 @@ func extended(args []string, c commandContext) int {
 		}
 		return 0
 	case "pool":
-		if slices.Equal(args, []string{"status"}) || slices.Equal(args, []string{"blacklist", "list"}) {
-			fmt.Fprintf(c.stdout, "Pool used: %d/%d\nRecycle: %t\nBlacklist: %d\n", ps.NextIndex, p.Size(), f.Recycle, len(f.Blacklist))
-			for _, v := range f.Blacklist {
-				fmt.Fprintln(c.stdout, v)
-			}
-			return 0
+		fmt.Fprintf(c.stdout, "Pool used: %d/%d\nRecycle: %t\nBlacklist: %d\n", ps.NextIndex, p.Size(), f.Recycle, len(f.Blacklist))
+		for _, v := range f.Blacklist {
+			fmt.Fprintln(c.stdout, v)
 		}
-		return bad("expected status or blacklist add|remove|list|clear")
-	case "settings":
-		fmt.Fprintf(c.stdout, "Recycle: %t\nRecycle delay: %s\nSchedule UTC: %s\nHealth: %ds\nReconnect: %t\nRotate on failure: %t\nPublic IP probe: %t\nDNS cache: %t\nDoH: %t\nRoute domains: %s\nProtected IPv6: %s\n", f.Recycle, f.RecycleAfter, f.Schedule, f.Health, f.Reconnect, f.RotateFailure, f.Probe != "", f.Cache, f.DoH != "", strings.Join(f.Domains, ","), strings.Join(f.Protect, ","))
 	}
 	return 0
 }

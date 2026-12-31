@@ -467,16 +467,18 @@ wgshift> exit
 
 
 ## v1.3.0
-S-01 mencakup help untuk doctor, settings, pool, history, autostart, tray, backup, restore dan update. S-02 menampilkan alamat rotasi acak tanpa opsi tambahan. S-04 mencantumkan jumlah subnet terpakai, riwayat terbaru lebih dulu dan hasil diagnosis OK/WARN/ERR. Menu tray Windows memakai label ASCII dan perintah CLI yang sama.
+S-01 mencakup help untuk doctor, config, pool, history, autostart, tray, backup, restore dan update. S-02 menampilkan alamat rotasi acak tanpa opsi tambahan. S-04 mencantumkan jumlah subnet terpakai, riwayat terbaru lebih dulu dan hasil diagnosis OK/WARN/ERR. Menu tray Windows memakai label ASCII dan perintah CLI yang sama.
 
 FR-024. Bantuan `backup [directory|file]` menjelaskan Documents, nama otomatis dan risiko kunci tanpa enkripsi. Setelah berhasil, tampilkan `Private backup created: <path absolut>` tanpa isi file.
 
-FR-025. S-01 menampilkan contoh daftar domain persis dan wildcard di bantuan settings. S-04 menampilkan rute /128 dinamis dari sesi. Jangan mencetak nama kueri DNS dalam log pembaruan.
+FR-025. S-01 menampilkan contoh daftar domain persis dan wildcard di bantuan config set. S-04 menampilkan rute /128 dinamis dari sesi. Jangan mencetak nama kueri DNS dalam log pembaruan.
 
-FR-026. S-01 mengarahkan pengguna ke config set, show, unset dan perintah daftar. Tandai settings serta pool blacklist sebagai perintah kompatibilitas. Tampilkan nama perintah untuk melihat daftar lengkap jika ringkasan hanya menampilkan jumlah. Bantuan memuat contoh pelepasan opsi dan penghapusan satu aturan maupun seluruh daftar.
+FR-026. S-01 mengarahkan pengguna ke config set, show, unset dan perintah daftar. Tampilkan nama perintah untuk melihat daftar lengkap jika ringkasan hanya menampilkan jumlah. Bantuan memuat contoh pelepasan opsi dan penghapusan satu aturan maupun seluruh daftar.
 
 FR-025 AC5. S-02 tetap menampilkan sesi berhasil dimulai saat AAAA belum tersedia. Bantuan start dan config domain menjelaskan percobaan ulang otomatis. Catat WARN `domain_pending` dengan `domain_lookup_failed` atau `domain_no_aaaa` saat masalah muncul dan INFO `domain_ready` saat pulih, tanpa nama DNS. S-04 menampilkan rute setelah terpasang.
 
 FR-029. Bantuan menyebut empat daftar yang bisa diubah saat sesi aktif. S-01 mengonfirmasi perubahan setelah daemon menerapkannya dan memberi kode error bila gagal.
 
 FR-024 (T-137). S-01 menampilkan nama file bernomor, lalu meminta nomor dan nama profil bila belum diberikan. Jangan tampilkan isi backup.
+
+FR-026 (T-138). Tampilkan hanya jalur config untuk konfigurasi. Bantuan pool status mengarahkan perubahan pengecualian ke config blacklist.

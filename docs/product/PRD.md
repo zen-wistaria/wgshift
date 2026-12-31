@@ -323,7 +323,7 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 
 ### FR-025 — Pembaruan rute domain dinamis (T-126)
 
-- AC1 `settings --domains abc.com,*.abc.com` menyimpan nama persis dan pola satu wildcard paling kiri per profil. Pola mencakup subdomain bertingkat, tidak mencakup nama induk. Daftar kosong menonaktifkan fitur.
+- AC1 `config set --domains abc.com,*.abc.com` menyimpan nama persis dan pola satu wildcard paling kiri per profil. Pola mencakup subdomain bertingkat, tidak mencakup nama induk. Daftar kosong menonaktifkan fitur.
 - AC2 Daftar aktif mengaktifkan proxy DNS dan kebijakan resolver sesi. Pasang pemetaan IPv6 lokal saat start. Untuk nama persis lainnya, mulai pencarian AAAA di latar belakang setelah sesi aktif. Wildcard mempelajari nama konkret dari kueri AAAA yang cocok, tanpa kueri literal ke wildcard. Jawaban positif menunggu pemasangan rute /128 sebelum dikirim. Pemetaan lokal menetap selama sesi.
 - AC3 Perbarui nama aktif saat TTL DNS berakhir melalui upstream proxy yang sama, tanpa memakai cache sistem atau restart. TTL rantai CNAME membatasi TTL AAAA. TTL nol dijadwalkan ulang setelah minimal satu detik. Jawaban negatif menghapus rute yang kedaluwarsa. Gangguan sementara dicoba ulang secara terbatas frekuensinya.
 - AC4 Tambahkan rute baru sebelum membuang yang lama. Pertahankan rute yang masih dipakai nama lain, rute statis, rute milik pihak lain dan alamat rotasi. Patuhi batas gabungan 64 rute, catat kepemilikan sebelum operasi OS, pulihkan kegagalan parsial, dan batalkan pembaruan saat stop, reconnect, atau rollback. Simpan hanya rute milik sesi di E-04, tanpa menyimpan riwayat nama DNS.
@@ -331,10 +331,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 
 ### FR-026 — Satu jalur konfigurasi profil (T-128)
 
-- AC1 Gunakan `config set` untuk opsi profil, DNS, rotasi, dan pemantauan, termasuk saat membuat profil baru. Validasi seluruh perubahan sebelum penyimpanan atomik. `config show` menampilkan pengaturan dan jumlah aturan tanpa kunci atau URL privat. `settings` dan `pool blacklist` tetap didukung.
+- AC1 Gunakan `config set` untuk opsi profil, DNS, rotasi, dan pemantauan, termasuk saat membuat profil baru. Validasi seluruh perubahan sebelum penyimpanan atomik. `config show` menampilkan pengaturan dan jumlah aturan tanpa kunci atau URL privat.
 - AC2 `config domain` memakai `--host`, `config protect` memakai `--dst` dan `config blacklist` memakai `--ip`. Setiap daftar mendukung add, remove, list, clear. Add dan remove menerima satu atau beberapa entri dipisahkan koma. Tolak perubahan parsial, duplikat atau penghapusan entri yang tidak ada. Clear hanya mengosongkan daftar yang disebut, termasuk route, block dan map.
 - AC3 `config unset <nama> ...` mengembalikan opsi tambahan ke default. Mematikan health turut mematikan reconnect dan rotate-failure. Menghapus probe mematikan rotate-failure. Menghapus ambang token menonaktifkan pemicunya. Pertahankan profil, impor, pool dan opsi lain. Kecuali aturan FR-029, perubahan opsi tambahan dan daftar baru memerlukan sesi berhenti, daftar dapat dibaca saat aktif.
-- AC4 Bantuan menyebut efek tambah, ganti, hapus satu, dan hapus semua. Perintah lama memakai format E-01 yang sama tanpa migrasi. Semantik ini melengkapi FR-021 sampai FR-025.
+- AC4 Bantuan menyebut efek tambah, ganti, hapus satu, dan hapus semua. Format E-01 tetap sama tanpa migrasi. Semantik ini melengkapi FR-021 sampai FR-025.
 
 ### FR-027 — Alamat sumber IPv6 aktif (T-132)
 
@@ -361,6 +361,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 
 - AC1 Di TTY, `restore` menampilkan backup JSON valid di Documents, terbaru dahulu. Pilih nomor lalu masukkan nama profil baru. Enter kosong atau EOF membatalkan tanpa mengubah profil. Abaikan symlink dan JSON lain.
 - AC2 Terima path file atau direktori lain dan `--as <nama>`. Tanpa TTY wajib memberi file dan nama. Pertahankan profil terpilih dan jangan menimpa profil lama.
+
+### FR-026 - Hapus perintah konfigurasi ganda (T-138)
+
+- AC5 Hapus `settings` dan `pool blacklist` dari CLI dan bantuan. Gunakan `config set/show/unset` serta `config blacklist`. Tetap sediakan `pool status` dan `history`. Tidak ada perubahan format profil.
 
 ## 8. Peran & Izin
 
@@ -714,10 +718,10 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | FR-018 | Must | 1 | S-01, S-02 | E-01, E-04 | API-01, API-06, API-14 | `TestImport_FR018`, `TestTunnelLifecycle_FR018`, `TestIntegrationTunnel_FR018` |
 | FR-019 | Must | 1 | S-01, S-02 | E-01, E-04 | API-18 | TestMap_FR019, TestRules_FR012_FR019 |
 | FR-021 | Must | 1.3 | S-02, S-04 | E-03 | rotate, pool, history | TestRandomRestart_FR021, TestLargePool_FR021 |
-| FR-022 | Must | 1.3 | S-04 | E-01, E-04 | doctor, settings | TestMonitor_FR022, TestReconnect_FR022 |
-| FR-023 | Must | 1.3 | S-01, S-02 | E-01, E-04 | settings, config block | TestWildcard_FR023, TestDoHCache_FR023, TestIntegrationGuard_FR023 |
-| FR-026 | Must | 1.3 | S-01 | E-01 | config, settings | TestProfileOptions_FR026, TestConfigLists_FR026 |
-| FR-025 | Must | 1.3 | S-01, S-04 | E-01, E-04 | settings, status | TestDomainTTL_FR025, TestRouteAnswers_FR025 |
+| FR-022 | Must | 1.3 | S-04 | E-01, E-04 | doctor, config set | TestMonitor_FR022, TestReconnect_FR022 |
+| FR-023 | Must | 1.3 | S-01, S-02 | E-01, E-04 | config set, config block | TestWildcard_FR023, TestDoHCache_FR023, TestIntegrationGuard_FR023 |
+| FR-026 | Must | 1.3 | S-01 | E-01 | config | TestProfileOptions_FR026, TestConfigLists_FR026 |
+| FR-025 | Must | 1.3 | S-01, S-04 | E-01, E-04 | config domain, status | TestDomainTTL_FR025, TestRouteAnswers_FR025 |
 | FR-024 | Must | 1.3 | S-01 | E-01, E-03 | autostart, tray, backup, restore, update | TestDigest_FR024, TestRoadmap_FR021_FR024 |
 | FR-020 | Must | 1 | S-04 | E-04 | API-08 | TestInterfaceStatus_FR020, TestPeerStatus_FR020, TestMaintenance_FR020, TestEmbeddedDriver_FR020, TestIntegrationLocalPeers_FR020 |
 
@@ -765,6 +769,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2026-12-31 | 1.3.0 | Batasi gulir di prompt interaktif Windows (T-135) | Agen |
 | 2027-01-01 | 1.3.0 | Backup privat milik pengguna di Documents atau lokasi pilihan (T-136) | Agen |
 | 2027-01-01 | 1.3.0 | Pemilihan backup untuk restore (T-137) | Agen |
+| 2027-01-01 | 1.3.0 | Hapus perintah konfigurasi ganda (T-138) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

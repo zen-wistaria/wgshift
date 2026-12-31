@@ -91,7 +91,6 @@ Usage: wgshift <command> [options]
 
 Profiles and routing:
   config       Manage profiles, rotation, DNS, routes and recovery.
-  settings     Legacy shortcut for profile options. Use config set or show.
 
 Session:
   start        Start the tunnel and background session.
@@ -363,13 +362,6 @@ Unmapped address families use upstream DNS. An IPv4 block takes priority.`},
 	{"config map remove", "--host <domain> [--ip <IPv4-or-IPv6>]", "Remove a mapping. Omitting --ip removes all addresses for this host.", `Example:
   wgshift config map remove --host app.example.com --ip 192.0.2.1`},
 	{"config map list", "", "List all IPv4 and IPv6 mappings saved in this profile.", ""},
-	{"settings", "[flags]", "Legacy shortcut. Use config show to inspect or config set to edit.", `With no flags, show current options. The old command still works:
-  wgshift settings --domains "example.com,*.example.com"
-  wgshift settings --domains=
-
-Use config domain add or remove to keep the other entries.
-
-` + featureGuide},
 	{"start", "", "Start WireGuard and run the selected profile in the background.", `Import a WireGuard file with "wgshift config set --wg-config wg0.conf".
 For first-time setup, run "wgshift help config set".
 
@@ -387,26 +379,9 @@ Check remaining capacity with "wgshift pool status".`},
 
 Example:
   wgshift doctor --host example.com --public`},
-	{"pool", "<subcommand>", "Inspect address usage and manage exclusions.", `Subcommands:
-  status      Show pool usage, recycling and exclusions.
-  blacklist   Legacy shortcut for config blacklist.
-
+	{"pool", "status", "Inspect address usage and excluded subnets.", `Use "wgshift config blacklist" to manage exclusions.
 For previous allocations, use "wgshift history".`},
-	{"pool status", "", "Show used subnets, recycling status and excluded entries.", ""},
-	{"pool blacklist", "<subcommand>", "Legacy shortcut for config blacklist.", `Subcommands:
-  add --ip <IPv6[/prefix]>      Exclude a subnet or an address's subnet.
-  remove --ip <IPv6[/prefix]>   Remove a saved exclusion.
-  list                          Show exclusions.
-  clear                         Remove all exclusions.
-
-Stop the session before editing the list.`},
-	{"pool blacklist add", "--ip <IPv6[/prefix]>", "Exclude the subnet containing an address or a range of subnets.", `Examples:
-  wgshift pool blacklist add --ip 2001:db8:abcd:1204::1
-  wgshift pool blacklist add --ip 2001:db8:abcd:1205::/64`},
-	{"pool blacklist remove", "--ip <IPv6[/prefix]>", "Remove an exclusion using the exact entry from the list.", `Example:
-  wgshift pool blacklist remove --ip 2001:db8:abcd:1205::/64`},
-	{"pool blacklist list", "", "Show excluded IPv6 addresses and prefixes for this profile.", ""},
-	{"pool blacklist clear", "", "Remove all rotation exclusions without resetting pool usage.", ""},
+	{"pool status", "", "Show used subnets, recycling status and excluded entries.", `To manage exclusions, see "wgshift config blacklist --help".`},
 	{"history", "[--limit <N>]", "List allocations with their UTC timestamp, trigger and address.", `Options:
   --limit <N>   Maximum number of entries, newest first. Default is 20.
 

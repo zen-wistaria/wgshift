@@ -37,11 +37,11 @@ func TestProfileOptions_FR026(t *testing.T) {
 	if f.RotateFailure || f.Reconnect || f.Health != 0 || f.Schedule != "" || f.DoH != "" || f.Cache || !f.Recycle || len(f.Domains) != 2 || f.Probe == "" || c.IntervalSeconds != 30 {
 		t.Fatal(f)
 	}
-	run("settings --domains=")
+	run("config set --domains=")
 	if strings.Contains(run("config domain list"), "example.com") {
-		t.Fatal("legacy clear failed")
+		t.Fatal("domain clear failed")
 	}
-	run("settings --domains=*.example.com --cache")
+	run("config set --domains=*.example.com --cache")
 	run("config unset domains probe recycle recycle-after interval")
 	c, err = config.Load(config.ConfigPath(dir))
 	if err != nil || len(c.Features.Domains) != 0 || !c.Features.Cache || c.Features.Recycle || c.IntervalSeconds != 0 {

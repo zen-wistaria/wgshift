@@ -137,7 +137,7 @@ const featureGuide = `DNS and routing:
   --cache                 Cache DNS replies locally for up to 5 minutes.
   --doh <url>             Use DNS over HTTPS with an IP literal in the URL.
 
-Separate entries with commas. Exact names need an AAAA answer at startup.
+Separate entries with commas. AAAA lookups retry in the background.
 *.example.com covers subdomains only. The proxy learns them on AAAA queries.
 Allow the destinations in the peer's AllowedIPs. Limit: 64 session routes.
 
@@ -250,6 +250,7 @@ Examples:
 
 Stop before editing. Use commas for multiple names. *.example.com matches
 subdomains only. The DNS proxy learns matching names from AAAA requests.
+AAAA lookups retry in the background every 5s on failure or 30s if empty.
 Routes follow DNS TTLs. Run "wgshift status" to see active /128 routes.
 
 Examples:
@@ -368,6 +369,7 @@ Use config domain add or remove to keep the other entries.
 For first-time setup, run "wgshift help config set".
 
 The tunnel starts before IPv6 addresses and DNS rules are applied.
+AAAA lookups retry in the background without delaying startup.
 Use "wgshift status" to check the active address and routes.`},
 	{"status", "", "Show the selected profile, active address, peers and routes.", `This command is read-only. For DNS checks, see "wgshift doctor --help".`},
 	{"rotate", "", "Switch the running session to a random unused IPv6 subnet.", `Subnets stay marked as used until reset or automatic recycling.

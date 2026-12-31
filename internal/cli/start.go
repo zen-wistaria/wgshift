@@ -173,16 +173,10 @@ func failBackgroundStart(ctx commandContext, err error) int {
 			code = daemon.CodeCleanupFailed
 		}
 	}
-	// FR-025: show the configured name to the caller, never in daemon.log.
-	message := err.Error()
-	var failure *daemon.Error
-	if errors.As(err, &failure) && failure.Domain != "" {
-		message = failure.Domain + ": " + message
-	}
 	_ = state.WriteStartResult(state.StartResultPath(ctx.dataDir), state.StartResult{
 		OK:        false,
 		ErrorCode: code,
-		Message:   message,
+		Message:   err.Error(),
 	})
 	return writeCLIError(ctx.stderr, code, err.Error(), configErrorHint(code))
 }

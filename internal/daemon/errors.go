@@ -24,8 +24,6 @@ const (
 type Error struct {
 	Code    string
 	Message string
-	// Domain is for the transient start result only. Error() must stay log-safe.
-	Domain string
 }
 
 func (e *Error) Error() string { return e.Message }

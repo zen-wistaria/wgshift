@@ -120,6 +120,7 @@ func (d *Daemon) rotate(ctx context.Context, reason state.RotationReason) (strin
 	}
 	d.poolState = updated
 	d.active = newAddr
+	d.setDNSSource(newAddr.Addr())
 	d.rotationGen++
 	d.rotationSuccessAt = successAt
 	select {

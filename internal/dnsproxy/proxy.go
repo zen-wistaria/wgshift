@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/miekg/dns"
@@ -25,7 +26,41 @@ type Server struct {
 	cancel   context.CancelFunc
 }
 
+// FR-025: handlers and scheduled lookups copy rules, sharing a rotating source.
+type tunnelSource struct {
+	ip     atomic.Pointer[netip.Addr]
+	routes []netip.Prefix
+}
+
+func (s *Server) SetSource(ip netip.Addr) {
+	s.rules.source.ip.Store(&ip)
+	if s.rules.client != nil {
+		s.rules.client.CloseIdleConnections()
+	}
+}
+
+func (r rules) dialer(network, server string) *net.Dialer {
+	if r.source == nil {
+		return nil
+	}
+	src := r.source.ip.Load()
+	dst, err := netip.ParseAddrPort(server)
+	if src == nil || err != nil || !dst.Addr().Is6() {
+		return nil
+	}
+	for _, route := range r.source.routes {
+		if route.Contains(dst.Addr()) {
+			if network == "udp" {
+				return &net.Dialer{LocalAddr: &net.UDPAddr{IP: src.AsSlice()}}
+			}
+			return &net.Dialer{LocalAddr: &net.TCPAddr{IP: src.AsSlice()}}
+		}
+	}
+	return nil
+}
+
 type rules struct {
+	source   *tunnelSource
 	domains  map[string]bool
 	requests chan RouteRequest
 	cache    *answerCache
@@ -56,6 +91,17 @@ func Start(cfg config.Config, servers []netip.Addr) (*Server, error) {
 func start(addr string, cfg config.Config, servers []string) (*Server, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := rules{ctx: ctx, blocked: make(map[string]bool), answers: make(map[string][]netip.Addr), upstream: servers}
+	r.source = &tunnelSource{}
+	for _, route := range cfg.Routes {
+		if p, err := netip.ParsePrefix(route.Dst); err == nil {
+			r.source.routes = append(r.source.routes, p)
+		}
+	}
+	for _, dst := range cfg.Features.Protect {
+		if p, err := netip.ParsePrefix(dst); err == nil {
+			r.source.routes = append(r.source.routes, p)
+		}
+	}
 	if len(cfg.Features.Domains) > 0 {
 		r.domains = make(map[string]bool)
 		r.requests = make(chan RouteRequest)
@@ -68,7 +114,14 @@ func start(addr string, cfg config.Config, servers []string) (*Server, error) {
 	}
 	if cfg.Features.DoH != "" {
 		r.doh = cfg.Features.DoH
-		r.client = &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		transport := &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			d := r.dialer(network, address)
+			if d == nil {
+				d = &net.Dialer{}
+			}
+			return d.DialContext(ctx, network, address)
+		}}
+		r.client = &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	for _, h := range cfg.BlockedHosts {
 		r.blocked[h] = true
@@ -180,10 +233,11 @@ func (r rules) forward(req *dns.Msg, network string) *dns.Msg {
 		if ctx.Err() != nil {
 			break
 		}
-		c := dns.Client{Net: network, Timeout: 1500 * time.Millisecond, UDPSize: 4096}
+		c := dns.Client{Net: network, Dialer: r.dialer(network, server), Timeout: 1500 * time.Millisecond, UDPSize: 4096}
 		resp, _, err := c.ExchangeContext(ctx, req, server)
 		if err == nil && resp.Truncated && network == "udp" {
 			c.Net = "tcp"
+			c.Dialer = r.dialer(c.Net, server)
 			resp, _, err = c.ExchangeContext(ctx, req, server)
 		}
 		if err != nil || len(resp.Question) != 1 || resp.Rcode == dns.RcodeServerFailure {

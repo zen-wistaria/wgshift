@@ -3,6 +3,7 @@ package dnsproxy
 import (
 	"context"
 	"net"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -98,5 +99,32 @@ func TestUpstreamFailure_FR012(t *testing.T) {
 	out, _, err := (&dns.Client{}).ExchangeContext(context.Background(), msg, s.addr)
 	if err != nil || out.Rcode != dns.RcodeServerFailure {
 		t.Fatal("expected SERVFAIL", err)
+	}
+}
+
+func TestTunnelDNSSource_FR025(t *testing.T) {
+	cfg := config.Config{Routes: []config.RouteConfig{{Dst: "2001:4860:4860::8888/128"}}}
+	cfg.Features.Protect = []string{"2001:db8:53::/64"}
+	s, err := start("127.0.0.1:0", cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	r := *s.rules
+	for _, source := range []string{"2001:db8::11", "2001:db8::12"} {
+		s.SetSource(netip.MustParseAddr(source))
+		for _, host := range []string{"[2001:4860:4860::8888]:53", "[2001:db8:53::1]:443"} {
+			for _, network := range []string{"udp", "tcp"} {
+				d := r.dialer(network, host)
+				if d == nil || d.LocalAddr.Network() != network || d.LocalAddr.String() != "["+source+"]:0" {
+					t.Fatal(host, network, d)
+				}
+			}
+		}
+		for _, host := range []string{"8.8.8.8:53", "[2001:4860:4860::8844]:53"} {
+			if r.dialer("udp", host) != nil {
+				t.Fatal("unexpected source override", host)
+			}
+		}
 	}
 }

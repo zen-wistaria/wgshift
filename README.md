@@ -150,26 +150,29 @@ proxy untuk semua nama. URL DoH memakai IP literal dengan sertifikat TLS
 yang valid agar tidak terjadi loop. Jika DoH gagal, proxy mengembalikan
 SERVFAIL. Gunakan `--doh= --cache=false` untuk menonaktifkannya.
 
-Atur `--domains` saat profil berhenti, lalu jalankan `wgshift start`. Daftar
-baru mengganti seluruh daftar sebelumnya. Nama persis seperti `abc.com`
-harus punya AAAA saat start. Pola `*.abc.com` mencakup `api.abc.com` dan
-`img.api.abc.com`. Tambahkan `abc.com` secara terpisah untuk domain induk.
+Gunakan `wgshift config domain add --host "abc.com,*.abc.com"` saat profil
+berhenti, lalu jalankan `wgshift start`. Pola `*.abc.com` mencakup
+`api.abc.com` dan `img.api.abc.com`. Tambahkan `abc.com` secara terpisah
+untuk domain induk. Opsi `config set --domains` mengganti seluruh daftar.
 
-Jika `start` gagal, periksa `wgshift config domain list`. Pesan
-`domain_no_aaaa` berarti resolver tidak mengembalikan alamat IPv6 untuk
-nama yang ditampilkan. Periksa ejaan dan catatan AAAA. Jika nama tersebut
-memang tidak memerlukan rute, hapus hanya entri itu dengan
-`wgshift config domain remove --host abc.com`.
+Tunnel dan rotasi tetap berjalan meskipun sebagian atau semua nama belum
+punya AAAA. wgshift mencari nama persis di latar belakang melalui resolver
+profil. Jika kueri gagal, wgshift mencoba lagi setelah 5 detik. Jika DNS
+menjawab tanpa AAAA, wgshift mencoba lagi setelah 30 detik. Percobaan
+berlanjut sampai berhasil atau sesi dihentikan. Begitu AAAA tersedia,
+wgshift otomatis memasang rute /128. Periksa daftar nama dengan
+`wgshift config domain list` dan rute aktif dengan `wgshift status`.
+Log mencatat `domain_pending` saat terjadi masalah dan `domain_ready`
+saat pulih, tanpa menyimpan nama kueri.
 
-Untuk `domain_lookup_failed`, periksa DNS pada file WireGuard yang diimpor,
-rute ke alamat resolver dan cakupan `AllowedIPs` pada peer. Sebagai contoh,
-jika DNS profil adalah `2001:4860:4860::8888` dan harus melalui tunnel,
-rute statis `2001:4860:4860::8888/128` mengarahkan kueri ke tunnel.
-Alamat tersebut juga harus diizinkan oleh peer. Jangan menambahkan rute
-yang sama dua kali. Jika konfigurasi file berubah, impor lagi dengan
-`wgshift config set --wg-config wg0.conf` menggunakan nama file yang sesuai.
-wgshift mencoba hingga tiga kali saat DNS gagal sementara. Jika nama persis
-tetap gagal, sesi dibatalkan dan alamat pool tidak terpakai.
+Koneksi ke endpoint WireGuard dapat memakai IPv4. Untuk memakai DNS IPv6
+melalui tunnel, misalnya `2001:4860:4860::8888`, pastikan alamat itu
+tercakup dalam `AllowedIPs` dan rute profil, misalnya
+`2001:4860:4860::8888/128`. Proxy memakai IPv6 aktif dari pool sebagai
+sumber koneksi baru ke resolver IPv6 yang tercakup rute statis atau
+proteksi profil. Sumber ini mengikuti rotasi. Server WireGuard harus
+meneruskan trafik dan memiliki rute balik untuk prefix pool. OS tetap
+memilih sumber untuk resolver lain.
 
 Proxy lokal mempelajari subdomain saat menerima kueri AAAA. Aplikasi yang
 memakai DNS sendiri, termasuk DoH peramban, bisa melewati proxy. Rute /128

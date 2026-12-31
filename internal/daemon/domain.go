@@ -34,6 +34,7 @@ type lease struct {
 	expires map[netip.Addr]time.Time
 	next    time.Time
 	busy    bool
+	failure string
 }
 type refreshResult struct {
 	name     string
@@ -64,33 +65,11 @@ func (d *Daemon) localAnswer(name string) dnsproxy.RouteAnswer {
 	return a
 }
 
-// FR-025 AC5: the first DNS packet can arrive before the tunnel is ready.
-// Retry only transient failures against the same resolver. A valid negative
-// response must not be mistaken for a network failure.
-func (d *Daemon) initialAAAA(ctx context.Context, resolver domainResolver, name string) (dnsproxy.RouteAnswer, error) {
-	for _, delay := range [...]time.Duration{0, 250 * time.Millisecond, 750 * time.Millisecond} {
-		if delay != 0 {
-			select {
-			case <-ctx.Done():
-			case <-d.after(delay):
-			}
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		a, err := resolver.LookupRoute(ctx, name)
-		if errors.Is(err, dnsproxy.ErrDNSUnavailable) {
-			continue
-		}
-		if err != nil {
-			return a, &Error{Code: CodeDomainLookupFailed, Domain: name, Message: "invalid response to AAAA query"}
-		}
-		if len(a.IPs) == 0 {
-			return a, &Error{Code: CodeDomainNoAAAA, Domain: name, Message: "DNS returned no AAAA record"}
-		}
-		return a, nil
+// FR-025: update the proxy only once the address is attached to the tunnel.
+func (d *Daemon) setDNSSource(ip netip.Addr) {
+	if proxy, ok := d.dnsProxy.(interface{ SetSource(netip.Addr) }); ok {
+		proxy.SetSource(ip)
 	}
-	return dnsproxy.RouteAnswer{}, &Error{Code: CodeDomainLookupFailed, Domain: name, Message: "AAAA lookup timed out or DNS server failed"}
 }
 
 func (d *Daemon) startDomains(ctx context.Context) error {
@@ -103,23 +82,15 @@ func (d *Daemon) startDomains(ctx context.Context) error {
 	}
 	life, cancel := context.WithCancel(context.Background())
 	d.domains = &domainRoutes{resolver: resolver, ctx: life, cancel: cancel, leases: make(map[string]*lease), owned: make(map[netip.Addr]bool), results: make(chan refreshResult, 4)}
-	// Limit DNS time across all names, excluding OS route operations.
-	remaining := 8 * time.Second
 	for _, name := range d.cfg.Features.Domains {
 		if strings.HasPrefix(name, "*.") {
 			continue
 		}
 		a := d.localAnswer(name)
 		if len(a.IPs) == 0 {
-			started := time.Now()
-			lookup, stop := context.WithTimeout(ctx, remaining)
-			var err error
-			a, err = d.initialAAAA(lookup, resolver, name)
-			stop()
-			remaining -= time.Since(started)
-			if err != nil {
-				return err
-			}
+			// Resolve exact names through the TTL worker after startup commits.
+			d.domains.leases[name] = &lease{next: d.now()}
+			continue
 		}
 		if err := d.applyAnswer(ctx, a); err != nil {
 			return err
@@ -187,13 +158,28 @@ func (d *Daemon) finishRefresh(t *domainRoutes, r refreshResult) {
 	if t.leases[r.name] != r.previous {
 		return
 	}
+	code := CodeDomainLookupFailed
 	if r.err == nil {
+		code = CodeRouteAddFailed
 		r.err = d.applyAnswer(t.ctx, r.answer)
 	}
-	if r.err != nil {
+	if r.err != nil && t.leases[r.name] == r.previous {
 		r.previous.busy = false
 		r.previous.next = d.now().Add(5 * time.Second)
-		d.event(LevelWarn, "domain_refresh_failed", Field{"error_code", CodeRouteAddFailed})
+		d.domainFailure(r.previous, code)
+	}
+}
+
+// Log transitions only. Persistent DNS outages must not fill daemon.log.
+func (d *Daemon) domainFailure(l *lease, code string) {
+	if l.failure == code {
+		return
+	}
+	l.failure = code
+	if code == "" {
+		d.event(LevelInfo, "domain_ready")
+	} else {
+		d.event(LevelWarn, "domain_pending", Field{"error_code", code})
 	}
 }
 
@@ -211,6 +197,7 @@ func (d *Daemon) applyAnswer(ctx context.Context, a dnsproxy.RouteAnswer) error 
 	now := d.now()
 	l := &lease{expires: make(map[netip.Addr]time.Time)}
 	if old != nil {
+		l.failure = old.failure
 		for ip, end := range old.expires {
 			if end.After(now) {
 				l.expires[ip] = end
@@ -243,6 +230,13 @@ func (d *Daemon) applyAnswer(ctx context.Context, a dnsproxy.RouteAnswer) error 
 	} else {
 		if len(l.expires) == 0 {
 			l.next = now.Add(30 * time.Second)
+			// Repeated negative client answers must not postpone a scheduled retry.
+			if old.next.After(now) && old.next.Before(l.next) {
+				l.next = old.next
+			}
+			d.domainFailure(l, CodeDomainNoAAAA)
+		} else if len(a.IPs) > 0 {
+			d.domainFailure(l, "")
 		}
 		t.leases[a.Name] = l
 	}

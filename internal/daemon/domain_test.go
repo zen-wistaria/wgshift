@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,14 +13,17 @@ import (
 	"wgshift/internal/config"
 	"wgshift/internal/dnsproxy"
 	"wgshift/internal/runner"
+	"wgshift/internal/state"
 )
 
 type routeRunner struct {
 	*runner.Fake
+	source   netip.Addr
 	requests chan dnsproxy.RouteRequest
 	lookup   func(context.Context, string) (dnsproxy.RouteAnswer, error)
 }
 
+func (r *routeRunner) SetSource(ip netip.Addr)                     { r.source = ip }
 func (r *routeRunner) StartDNS(config.Config) (io.Closer, error)   { return r, nil }
 func (r *routeRunner) Close() error                                { return nil }
 func (r *routeRunner) RouteRequests() <-chan dnsproxy.RouteRequest { return r.requests }
@@ -66,9 +70,7 @@ func TestDomainTTL_FR025(t *testing.T) {
 	if err := d.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.loadSession().OwnedRoutes; len(got) != 2 {
-		t.Fatal(got)
-	}
+	waitDomains(t, d, func() bool { return len(d.session.OwnedRoutes) == 2 })
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
@@ -157,69 +159,135 @@ func TestDomainRollback_FR025(t *testing.T) {
 	}
 }
 
-func TestStartDomainRetry_FR025(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		failures int
-		empty    bool
-		wantCode string
-		calls    int
-	}{
-		{"ready after two failures", 2, false, "", 3},
-		{"no AAAA", 0, true, "domain_no_aaaa", 1},
-		{"unreachable DNS", 10, false, "domain_lookup_failed", 3},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := testConfig(config.RouteConfig{Dst: "2001:4860:4860::8888/128"})
-			cfg.Features.Domains = []string{"*.example.com", "first.example.com", "second.example.com"}
-			f := newFixture(t, cfg)
-			opts := f.options()
-			var waits []time.Duration
-			opts.After = func(delay time.Duration) <-chan time.Time {
-				waits = append(waits, delay)
-				ch := make(chan time.Time, 1)
-				ch <- testNow
-				return ch
-			}
-			calls, first := 0, 0
-			opts.Runner = &routeRunner{Fake: f.fake, lookup: func(ctx context.Context, name string) (dnsproxy.RouteAnswer, error) {
-				switch name {
-				case "first.example.com":
-					first++
-					return answer(name, "2001:db8::10"), nil
-				case "second.example.com":
-					calls++
-					if calls <= tc.failures {
-						return dnsproxy.RouteAnswer{}, dnsproxy.ErrDNSUnavailable
-					}
-					if tc.empty {
-						return answer(name), nil
-					}
-					return answer(name, "2001:db8::11"), nil
-				default:
-					t.Fatal("queried wildcard", name)
-					return dnsproxy.RouteAnswer{}, nil
-				}
-			}}
-			d, err := New(opts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = d.Start(t.Context())
-			if ErrorCode(err) != tc.wantCode || calls != tc.calls || first != 1 || len(waits) != calls-1 {
-				t.Fatalf("start=%v calls=%d first=%d waits=%v", err, calls, first, waits)
-			}
-			if err == nil {
-				if len(f.loadSession().OwnedRoutes) != 3 {
-					t.Fatal("missing static or domain routes")
-				}
-				if err := d.Stop(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-			} else if d.poolState.NextIndex != 0 || d.domains != nil {
-				t.Fatal("failed startup left active state")
-			}
-			f.assertNoSession()
-		})
+func waitDomains(t *testing.T, d *Daemon, ready func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
+		d.mu.Lock()
+		ok := ready()
+		d.mu.Unlock()
+		if ok {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	t.Fatal("domain routes did not settle")
+}
+
+func TestStartDomainRetry_FR025(t *testing.T) {
+	cfg := testConfig(config.RouteConfig{Dst: "2001:4860:4860::8888/128"})
+	cfg.Features.Domains = []string{"ok.example", "slow.example", "empty.example", "*.example.org"}
+	f := newFixture(t, cfg)
+	var slow, empty atomic.Int32
+	r := &routeRunner{Fake: f.fake}
+	r.lookup = func(ctx context.Context, name string) (dnsproxy.RouteAnswer, error) {
+		ip := "2001:db8::10"
+		switch name {
+		case "ok.example":
+		case "slow.example":
+			if slow.Add(1) <= 4 {
+				return dnsproxy.RouteAnswer{}, dnsproxy.ErrDNSUnavailable
+			}
+			ip = "2001:db8::11"
+		case "empty.example":
+			if empty.Add(1) == 1 {
+				return answer(name), nil
+			}
+			ip = "2001:db8::12"
+		default:
+			t.Errorf("unexpected query %q", name)
+			return answer(name), nil
+		}
+		a := answer(name, ip)
+		a.IPs[netip.MustParseAddr(ip)] = time.Minute
+		return a, nil
+	}
+	opts := f.options()
+	opts.Runner = r
+	d, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	settle := func(count int) {
+		waitDomains(t, d, func() bool { return d.domains.pending == 0 && len(d.session.OwnedRoutes) == count })
+	}
+	settle(2)
+	first := r.source
+	if first != d.active.Addr() || !first.Is6() {
+		t.Fatal("wrong initial DNS source", first)
+	}
+	if err = d.Rotate(t.Context(), state.RotationManual); err != nil {
+		t.Fatal(err)
+	}
+	if r.source == first || r.source != d.active.Addr() {
+		t.Fatal("DNS source did not rotate", r.source)
+	}
+	advance := func(dt time.Duration) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		f.now = f.now.Add(dt)
+		d.refreshDomains(d.domains)
+	}
+	for i := int32(2); i <= 5; i++ {
+		advance(5 * time.Second)
+		if i == 5 {
+			settle(3)
+		} else {
+			settle(2)
+		}
+		if slow.Load() != i || empty.Load() != 1 {
+			t.Fatal("unexpected retry counts", slow.Load(), empty.Load())
+		}
+	}
+	advance(10 * time.Second)
+	settle(4)
+	if err = d.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.assertNoSession()
+	log := f.out.String()
+	if strings.Contains(log, ".example") || strings.Count(log, "domain_pending") != 2 || strings.Count(log, "domain_ready") != 2 {
+		t.Fatal(log)
+	}
+}
+
+func TestStopPendingDomain_FR025(t *testing.T) {
+	cfg := testConfig()
+	cfg.Features.Domains = []string{"offline.example"}
+	f := newFixture(t, cfg)
+	opts := f.options()
+	started, stopped := make(chan struct{}), make(chan struct{})
+	opts.Runner = &routeRunner{Fake: f.fake, lookup: func(ctx context.Context, name string) (dnsproxy.RouteAnswer, error) {
+		close(started)
+		select {
+		case <-ctx.Done():
+			close(stopped)
+		case <-time.After(3 * time.Second):
+			t.Error("lookup held up session control")
+		}
+		return dnsproxy.RouteAnswer{}, ctx.Err()
+	}}
+	d, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing first lookup")
+	}
+	if err = d.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("lookup survived stop")
+	}
+	f.assertNoSession()
 }

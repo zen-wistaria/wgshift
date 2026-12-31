@@ -51,7 +51,21 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		tokenC = d.after(0)
 	}
 
-	var daily, health <-chan time.Time
+	var daily, resetTimer, health <-chan time.Time
+	resetClock := d.cfg.Features.ResetSchedule
+	// A shared deadline must always reset before it rotates.
+	shared := resetClock != "" && resetClock == d.cfg.Features.Schedule
+	if resetClock != "" && !shared {
+		resetTimer = d.after(nextDaily(d.now(), resetClock))
+	}
+	resetPool := func() {
+		if d.resetDailyPool() && tokenEnabled {
+			tokenPoolExhausted = false
+			if tokenC == nil && tokenResultCh == nil {
+				tokenC = d.after(0)
+			}
+		}
+	}
 	var budget recoveryBudget
 	if d.cfg.Features.Schedule != "" {
 		daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
@@ -85,7 +99,13 @@ func (d *Daemon) Serve(ctx context.Context) error {
 		case <-ctx.Done():
 			d.rejectShuttingDown()
 			return d.Stop(ctx)
+		case <-resetTimer:
+			resetPool()
+			resetTimer = d.after(nextDaily(d.now(), resetClock))
 		case <-daily:
+			if shared {
+				resetPool()
+			}
 			_ = d.Rotate(ctx, state.RotationSchedule)
 			daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
 		case <-health:

@@ -32,10 +32,11 @@ func bindFeatureFlags(fs *flag.FlagSet, in *config.SetInput) {
 		})
 	}
 	for name, field := range map[string]func(*features) *string{
-		"schedule":      func(f *features) *string { return &f.Schedule },
-		"recycle-after": func(f *features) *string { return &f.RecycleAfter },
-		"probe":         func(f *features) *string { return &f.Probe },
-		"doh":           func(f *features) *string { return &f.DoH },
+		"schedule":       func(f *features) *string { return &f.Schedule },
+		"reset-schedule": func(f *features) *string { return &f.ResetSchedule },
+		"recycle-after":  func(f *features) *string { return &f.RecycleAfter },
+		"probe":          func(f *features) *string { return &f.Probe },
+		"doh":            func(f *features) *string { return &f.DoH },
 	} {
 		fs.Func(name, "", func(s string) error { add(func(f *features) { *field(f) = s }); return nil })
 	}
@@ -193,6 +194,8 @@ func unsetOption(cfg *config.Config, name string) bool {
 		f.RecycleAfter = ""
 	case "schedule":
 		f.Schedule = ""
+	case "reset-schedule":
+		f.ResetSchedule = ""
 	case "health":
 		f.Health = 0
 		f.Reconnect = false
@@ -226,7 +229,8 @@ func writeOptions(w io.Writer, f config.Features) error {
 		return err
 	}
 	return WriteSummary(w, []SummaryRow{
-		{"schedule UTC", value(f.Schedule)},
+		{"rotate UTC", value(f.Schedule)},
+		{"reset UTC", value(f.ResetSchedule)},
 		{"recycle", strconv.FormatBool(f.Recycle)},
 		{"recycle delay", value(f.RecycleAfter)},
 		{"health", formatInterval(f.Health)},

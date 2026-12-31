@@ -79,7 +79,7 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 			t.Errorf("config set help missing %q", snippet)
 		}
 	}
-	for _, flag := range strings.Fields("--domains --protect --blacklist --recycle --schedule --health --cache --probe --doh --reconnect --recycle-after --rotate-failure") {
+	for _, flag := range strings.Fields("--domains --protect --blacklist --recycle --schedule --reset-schedule --health --cache --probe --doh --reconnect --recycle-after --rotate-failure") {
 		if !strings.Contains(run("config", "set", "--help"), flag) {
 			t.Errorf("config set missing %s", flag)
 		}

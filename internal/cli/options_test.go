@@ -113,3 +113,27 @@ func TestConfigLists_FR026(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDailyResetOptions_FR021(t *testing.T) {
+	dir := t.TempDir()
+	saveConfig(t, dir, baseConfig())
+	run := func(line string, code int) string {
+		t.Helper()
+		r := runCLI(t, append([]string{"--data-dir", dir}, strings.Fields(line)...), true, cliTime)
+		if r.code != code {
+			t.Fatalf("%s: %+v", line, r)
+		}
+		return r.stdout
+	}
+	run("config set --reset-schedule 17:00 --schedule 17:30", 0)
+	for _, bad := range []string{"24:00", "9:00", "00:60", "daily"} {
+		run("config set --reset-schedule "+bad, 2)
+	}
+	if out := run("config show", 0); !strings.Contains(out, "17:00") || !strings.Contains(out, "17:30") {
+		t.Fatal(out)
+	}
+	run("config unset reset-schedule", 0)
+	if out := run("config show", 0); strings.Contains(out, "17:00") || !strings.Contains(out, "17:30") {
+		t.Fatal(out)
+	}
+}

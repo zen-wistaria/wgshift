@@ -14,6 +14,7 @@ type Features struct {
 	Recycle       bool     `json:"recycle,omitempty"`
 	Blacklist     []string `json:"blacklist,omitempty"`
 	Schedule      string   `json:"schedule,omitempty"`
+	ResetSchedule string   `json:"reset_schedule,omitempty"`
 	Health        int      `json:"health_seconds,omitempty"`
 	Reconnect     bool     `json:"reconnect,omitempty"`
 	RotateFailure bool     `json:"rotate_failure,omitempty"`
@@ -33,10 +34,13 @@ func (f Features) validate() error {
 			return errf(CodeInvalidConfig, "invalid recycle delay")
 		}
 	}
-	if f.Schedule != "" {
-		t, err := time.Parse("15:04", f.Schedule)
-		if err != nil || t.Format("15:04") != f.Schedule {
-			return errf(CodeInvalidConfig, "schedule must be HH:MM UTC")
+	for _, option := range []struct{ name, value string }{{"schedule", f.Schedule}, {"reset-schedule", f.ResetSchedule}} {
+		if option.value == "" {
+			continue
+		}
+		t, err := time.Parse("15:04", option.value)
+		if err != nil || t.Format("15:04") != option.value {
+			return errf(CodeInvalidConfig, "%s must be HH:MM UTC", option.name)
 		}
 	}
 	if f.Health != 0 && (f.Health < 10 || f.Health > 86400) {

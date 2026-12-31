@@ -33,8 +33,10 @@ opsi lain atau membuat backup.
 | Kebutuhan | Contoh |
 |---|---|
 | Memilih profil | `wgshift config use work` |
-| Memasang jadwal | `wgshift config set --schedule 02:30` |
-| Menghapus jadwal | `wgshift config unset schedule` |
+| Menjadwalkan rotasi | `wgshift config set --schedule 02:30` |
+| Menjadwalkan reset harian | `wgshift config set --reset-schedule 17:00` |
+| Menghapus jadwal reset | `wgshift config unset reset-schedule` |
+| Menghapus jadwal rotasi | `wgshift config unset schedule` |
 | Menonaktifkan cache DNS dan DoH | `wgshift config unset cache doh` |
 | Menghentikan pemeriksaan dan pemulihan otomatis | `wgshift config unset health probe` |
 | Menonaktifkan recycle dan menghapus jedanya | `wgshift config unset recycle recycle-after` |
@@ -110,8 +112,21 @@ Setelah pool habis, rotasi berikutnya boleh membuka siklus baru ketika
 jeda sejak alokasi terakhir terpenuhi. Tanpa jeda, `--recycle` mengizinkan
 siklus baru langsung setelah pool habis. Alamat yang sedang aktif selalu
 dikecualikan dari pengundian pertama. `--recycle=false` mematikan recycle.
-Jadwal memakai UTC setiap hari dan berjalan bersama pemicu lain. Gunakan
-`wgshift config unset schedule` untuk menghapusnya.
+`--schedule` menjadwalkan rotasi dalam UTC. Hapus dengan `wgshift config unset schedule`.
+
+### Reset pool harian
+
+Saat profil berhenti, jalankan `wgshift config set --reset-schedule 17:00`
+untuk reset setiap pukul 00.00 WIB (17.00 UTC), lalu jalankan `wgshift start`.
+Lihat jadwal dengan `wgshift config show` dan matikan dengan
+`wgshift config unset reset-schedule` saat profil berhenti.
+
+Reset harian mempertahankan IP aktif sehingga pemakaian kembali ke 1/N.
+Subnet lain tersedia lagi kecuali yang masuk blacklist. Tunnel, riwayat
+dan progres token tetap utuh. Jika jadwal rotasi sama, reset berjalan
+lebih dahulu, lalu rotasi memakai subnet kedua. Jika profil berhenti saat
+jadwal terlewat sejak perubahan konfigurasi terakhir, start berikutnya
+menjalankan satu reset. Reset manual tetap memerlukan sesi berhenti.
 
 ### Diagnosis dan pemulihan
 

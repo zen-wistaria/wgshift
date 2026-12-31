@@ -319,7 +319,7 @@ Ketentuan ini menggantikan ketentuan sebelumnya jika menyangkut urutan indeks, a
 - FR-023 (T-124) Wildcard *.domain hanya memblokir A subdomain, dengan apex tetap mengikuti aturan biasa. Proxy mendukung cache TTL terbatas dan DoH HTTPS tanpa fallback plaintext. Route domain IPv6 menggunakan AAAA dan kepemilikan sesi sesuai FR-025. Kill switch membatasi tujuan IPv6 pilihan ke tunnel selama sesi. Tidak ada fitur blok DNS IPv6.
 - FR-024 (T-125) Autostart profil melalui layanan sistem, tray native Windows, pemeriksaan dan pemasangan pembaruan portable terverifikasi, backup privat dan restore ke profil baru tanpa menimpa state. Seluruhnya memakai executable yang sama. Tidak ada pengaktifan otomatis saat upgrade.
 
-E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds, reconnect, rotate_failure, probe, cache, doh, domains dan protect. E-03 draws menyimpan indeks pilihan acak. Panjang bagian sekuensial lama adalah next_index dikurangi banyaknya draws. E-03 history menampung 1000 hasil terakhir. E-04 guard_id dan protected dicatat sebelum aturan OS. Pemicu tambahan schedule dan failure memakai mekanisme rotasi yang sama. Perintah dan batas operasional di README bagian Panduan v1.3.0.
+E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule, health_seconds, reconnect, rotate_failure, probe, cache, doh, domains dan protect. E-03 draws menyimpan indeks pilihan acak. Panjang bagian sekuensial lama adalah next_index dikurangi banyaknya draws. E-03 history menampung 1000 hasil terakhir. E-04 guard_id dan protected dicatat sebelum aturan OS. Pemicu tambahan schedule dan failure memakai mekanisme rotasi yang sama. Perintah dan batas operasional di README bagian Panduan v1.3.0.
 
 ### FR-025 — Pembaruan rute domain dinamis (T-126)
 
@@ -365,6 +365,12 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, health_seconds
 ### FR-026 - Hapus perintah konfigurasi ganda (T-138)
 
 - AC5 Hapus `settings` dan `pool blacklist` dari CLI dan bantuan. Gunakan `config set/show/unset` serta `config blacklist`. Tetap sediakan `pool status` dan `history`. Tidak ada perubahan format profil.
+
+### FR-021 - Reset pool harian per profil (T-139)
+
+- AC1 `config set --reset-schedule HH:MM` menyimpan `features.reset_schedule` dalam UTC, nonaktif secara default. Gunakan `config unset reset-schedule` untuk mematikan. Validasi format dua digit. Perubahan dilakukan saat sesi berhenti.
+- AC2 Saat jatuh tempo, pertahankan subnet aktif sebagai satu-satunya tanda pemakaian, riwayat, progres token dan blacklist. Simpan secara atomik tanpa mengubah tunnel. Bila jadwal rotasi juga jatuh pada menit yang sama, lakukan reset sebelum rotasi. Lanjutkan polling token jika pool sebelumnya habis.
+- AC3 Jika jadwal terlewat saat sesi berhenti sejak konfigurasi terakhir, terapkan satu kali pada start berikutnya. Jangan reset dua kali pada hari yang sama karena restart. Reset manual tetap mengikuti FR-010.
 
 ## 8. Peran & Izin
 
@@ -770,6 +776,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.3.0 | Backup privat milik pengguna di Documents atau lokasi pilihan (T-136) | Agen |
 | 2027-01-01 | 1.3.0 | Pemilihan backup untuk restore (T-137) | Agen |
 | 2027-01-01 | 1.3.0 | Hapus perintah konfigurasi ganda (T-138) | Agen |
+| 2027-01-01 | 1.3.0 | Reset pool harian per profil (T-139) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

@@ -217,6 +217,11 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 	if err := d.reconcile(ctx); err != nil {
 		return err
 	}
+	// Commit a missed reset together with the successful startup allocation.
+	missed := d.missedDailyReset(d.now())
+	if missed {
+		resetUsage(&d.poolState, d.now())
+	}
 	var alloc pool.Allocation
 	reuse := false
 	if d.poolState.ActiveAddress != nil {
@@ -246,7 +251,13 @@ func (d *Daemon) Start(ctx context.Context) (err error) {
 			return err
 		}
 	}
-	return d.beginSession(ctx, alloc, reuse)
+	if err := d.beginSession(ctx, alloc, reuse); err != nil {
+		return err
+	}
+	if missed {
+		d.event(LevelInfo, "pool_reset", Field{"reason", "catch_up"})
+	}
+	return nil
 }
 
 func (d *Daemon) interfaceError(action string, err error) error {

@@ -97,8 +97,8 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		"  routes            0\n"+
 		"  blocked hosts     0\n", configPath)
 	options := "\nAutomation and DNS\n" +
-		"  rotate UTC        off\n" +
-		"  reset UTC         off\n" +
+		"  rotate local      off\n" +
+		"  reset local       off\n" +
 		"  recycle           false\n" +
 		"  recycle delay     off\n" +
 		"  health            0s\n" +

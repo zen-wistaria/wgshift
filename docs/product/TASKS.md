@@ -71,6 +71,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-137 | Pemilihan backup untuk restore | FR-024 | T-136 | v1.3.0 | Daftar JSON, batal, nama baru, path khusus dan non-TTY | review |
 | T-138 | Hapus perintah konfigurasi ganda | FR-026 | T-128 | v1.3.0 | Help, penolakan alias, config dan pool status | review |
 | T-139 | Reset pool harian per profil | FR-021 | T-122 | v1.3.0 | Waktu UTC, IP aktif, pool habis, restart dan jadwal bersamaan | review |
+| T-140 | Jadwal rotasi dan reset mengikuti waktu lokal | FR-022 | T-139 | v1.3.0 | Tengah malam, pergantian DST, reset susulan dan tampilan CLI | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

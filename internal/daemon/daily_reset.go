@@ -26,7 +26,10 @@ func (d *Daemon) missedDailyReset(now time.Time) bool {
 	if clock == "" || d.poolState.NextIndex == 0 {
 		return false
 	}
-	last := now.Add(nextDaily(now, clock) - 24*time.Hour)
+	last := dailySlot(now, clock, 0)
+	if last.After(now) {
+		last = dailySlot(now, clock, -1)
+	}
 	saved, _ := time.Parse(time.RFC3339, d.poolState.UpdatedAt)
 	configured, _ := time.Parse(time.RFC3339, d.cfg.UpdatedAt)
 	return saved.Before(last) && configured.Before(last)

@@ -315,7 +315,7 @@ Sistem harus mendukung beberapa profil lokal dengan nama default `default`; prof
 ### v1.3.0 — T-122 sampai T-128
 Ketentuan ini menggantikan ketentuan sebelumnya jika menyangkut urutan indeks, aturan DNS, fitur otomatis dan ruang lingkup.
 - FR-021 (T-122) E-03 menyimpan jumlah terpakai, indeks acak berurutan sesuai waktu alokasi dan riwayat waktu UTC, alamat serta alasan. Indeks lama 0 sampai next_index lama dikurangi satu tetap terpakai tanpa enumerasi. Semua pemicu memilih seragam dari subnet tersisa, tidak mengulang sampai reset atau recycle eksplisit ketika habis. Recycle tidak memilih alamat aktif dan mendukung jeda opsional sejak alokasi terakhir. Blacklist IP atau subnet melarang alokasi subnet yang dicakup. Stop/start melanjutkan alamat aktif. Kegagalan rotasi mempertahankan state. Riwayat dibatasi 1000 entri.
-- FR-022 (T-123) E-01 menambah opsi profil untuk jadwal UTC harian, pemantauan berkala, verifikasi egress IPv6 via HTTPS, reconnect dan rotasi setelah gagal berulang, dengan batas percobaan. Doctor melaporkan kondisi lokal dan opsional uji DNS dan IP publik. Fitur tambahan nonaktif secara default.
+- FR-022 (T-123) E-01 menambah opsi profil untuk jadwal lokal harian, pemantauan berkala, verifikasi egress IPv6 via HTTPS, reconnect dan rotasi setelah gagal berulang, dengan batas percobaan. Doctor melaporkan kondisi lokal dan opsional uji DNS dan IP publik. Fitur tambahan nonaktif secara default.
 - FR-023 (T-124) Wildcard *.domain hanya memblokir A subdomain, dengan apex tetap mengikuti aturan biasa. Proxy mendukung cache TTL terbatas dan DoH HTTPS tanpa fallback plaintext. Route domain IPv6 menggunakan AAAA dan kepemilikan sesi sesuai FR-025. Kill switch membatasi tujuan IPv6 pilihan ke tunnel selama sesi. Tidak ada fitur blok DNS IPv6.
 - FR-024 (T-125) Autostart profil melalui layanan sistem, tray native Windows, pemeriksaan dan pemasangan pembaruan portable terverifikasi, backup privat dan restore ke profil baru tanpa menimpa state. Seluruhnya memakai executable yang sama. Tidak ada pengaktifan otomatis saat upgrade.
 
@@ -368,9 +368,14 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 ### FR-021 - Reset pool harian per profil (T-139)
 
-- AC1 `config set --reset-schedule HH:MM` menyimpan `features.reset_schedule` dalam UTC, nonaktif secara default. Gunakan `config unset reset-schedule` untuk mematikan. Validasi format dua digit. Perubahan dilakukan saat sesi berhenti.
+- AC1 `config set --reset-schedule HH:MM` menyimpan `features.reset_schedule` dalam waktu lokal, nonaktif secara default. Gunakan `config unset reset-schedule` untuk mematikan. Validasi format dua digit. Perubahan dilakukan saat sesi berhenti.
 - AC2 Saat jatuh tempo, pertahankan subnet aktif sebagai satu-satunya tanda pemakaian, riwayat, progres token dan blacklist. Simpan secara atomik tanpa mengubah tunnel. Bila jadwal rotasi juga jatuh pada menit yang sama, lakukan reset sebelum rotasi. Lanjutkan polling token jika pool sebelumnya habis.
 - AC3 Jika jadwal terlewat saat sesi berhenti sejak konfigurasi terakhir, terapkan satu kali pada start berikutnya. Jangan reset dua kali pada hari yang sama karena restart. Reset manual tetap mengikuti FR-010.
+
+### FR-022 - Jadwal rotasi dan reset mengikuti waktu lokal (T-140)
+
+- AC1 `--schedule` dan `--reset-schedule` memakai jam lokal sistem dalam format HH:MM. Baca angka yang sudah tersimpan sebagai jam lokal tanpa konversi. Timestamp log dan state tetap UTC.
+- AC2 Gunakan hari kalender lokal untuk jadwal berikutnya dan reset yang terlewat. Saat jam maju, gunakan menit pertama yang tersedia setelah lompatan. Saat jam diulang jalankan satu kali.
 
 ## 8. Peran & Izin
 
@@ -777,6 +782,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.3.0 | Pemilihan backup untuk restore (T-137) | Agen |
 | 2027-01-01 | 1.3.0 | Hapus perintah konfigurasi ganda (T-138) | Agen |
 | 2027-01-01 | 1.3.0 | Reset pool harian per profil (T-139) | Agen |
+| 2027-01-01 | 1.3.0 | Jadwal rotasi dan reset mengikuti waktu lokal (T-140) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

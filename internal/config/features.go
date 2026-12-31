@@ -40,7 +40,7 @@ func (f Features) validate() error {
 		}
 		t, err := time.Parse("15:04", option.value)
 		if err != nil || t.Format("15:04") != option.value {
-			return errf(CodeInvalidConfig, "%s must be HH:MM UTC", option.name)
+			return errf(CodeInvalidConfig, "%s must be HH:MM in local time", option.name)
 		}
 	}
 	if f.Health != 0 && (f.Health < 10 || f.Health > 86400) {

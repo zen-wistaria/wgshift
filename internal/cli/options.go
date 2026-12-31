@@ -229,8 +229,8 @@ func writeOptions(w io.Writer, f config.Features) error {
 		return err
 	}
 	return WriteSummary(w, []SummaryRow{
-		{"rotate UTC", value(f.Schedule)},
-		{"reset UTC", value(f.ResetSchedule)},
+		{"rotate local", value(f.Schedule)},
+		{"reset local", value(f.ResetSchedule)},
 		{"recycle", strconv.FormatBool(f.Recycle)},
 		{"recycle delay", value(f.RecycleAfter)},
 		{"health", formatInterval(f.Health)},

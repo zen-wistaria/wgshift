@@ -142,8 +142,8 @@ Allow the destinations in the peer's AllowedIPs. Limit: 64 session routes.
 
 Rotation:
   --blacklist <entries>   Replace excluded IPv6 addresses or subnets.
-  --schedule <HH:MM>      Rotate daily at this UTC time.
-  --reset-schedule HH:MM  Reset pool usage daily at this UTC time.
+  --schedule <HH:MM>      Rotate daily at this local time.
+  --reset-schedule HH:MM  Reset pool usage daily at this local time.
                           Keep the active IP and free the other subnets.
   --recycle               Reuse subnets only after the pool is exhausted.
   --recycle-after <time>  Minimum time since the last allocation, e.g. 24h.
@@ -392,9 +392,9 @@ Example:
 	{"reset", "[--yes]", "Clear address usage so previously allocated subnets can be drawn again.", `Stop the session first. The saved profile is kept.
 
 Daily resets keep the active IP and free the other used subnets.
-Set the UTC time or disable the schedule while the profile is stopped.
+Set the local time or disable the schedule while the profile is stopped.
 
-  wgshift config set --reset-schedule 17:00
+  wgshift config set --reset-schedule 00:00
   wgshift config unset reset-schedule
 
 Options:

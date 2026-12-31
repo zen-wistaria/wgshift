@@ -9,12 +9,28 @@ import (
 	"wgshift/internal/state"
 )
 
-func nextDaily(now time.Time, clock string) time.Duration {
+// FR-022. The daemon clock is time.Now in production. Build each slot from
+// its local calendar date, since consecutive days need not be 24 hours apart.
+func dailySlot(now time.Time, clock string, dayOffset int) time.Time {
 	v, _ := time.Parse("15:04", clock)
-	today := now.UTC()
-	next := time.Date(today.Year(), today.Month(), today.Day(), v.Hour(), v.Minute(), 0, 0, time.UTC)
+	year, month, day := now.Date()
+	slot := time.Date(year, month, day+dayOffset, v.Hour(), v.Minute(), 0, 0, now.Location())
+	// A skipped wall time can normalize to either side of a spring-forward
+	// gap. Use the transition instant, the first valid time after the gap.
+	if slot.Hour() != v.Hour() || slot.Minute() != v.Minute() {
+		start, end := slot.ZoneBounds()
+		if slot.Format("15:04") < clock {
+			return end
+		}
+		return start
+	}
+	return slot
+}
+
+func nextDaily(now time.Time, clock string) time.Duration {
+	next := dailySlot(now, clock, 0)
 	if !next.After(now) {
-		next = next.Add(24 * time.Hour)
+		next = dailySlot(now, clock, 1)
 	}
 	return next.Sub(now)
 }

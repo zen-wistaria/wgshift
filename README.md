@@ -34,7 +34,7 @@ opsi lain atau membuat backup.
 |---|---|
 | Memilih profil | `wgshift config use work` |
 | Menjadwalkan rotasi | `wgshift config set --schedule 02:30` |
-| Menjadwalkan reset harian | `wgshift config set --reset-schedule 17:00` |
+| Menjadwalkan reset harian | `wgshift config set --reset-schedule 00:00` |
 | Menghapus jadwal reset | `wgshift config unset reset-schedule` |
 | Menghapus jadwal rotasi | `wgshift config unset schedule` |
 | Menonaktifkan cache DNS dan DoH | `wgshift config unset cache doh` |
@@ -112,12 +112,15 @@ Setelah pool habis, rotasi berikutnya boleh membuka siklus baru ketika
 jeda sejak alokasi terakhir terpenuhi. Tanpa jeda, `--recycle` mengizinkan
 siklus baru langsung setelah pool habis. Alamat yang sedang aktif selalu
 dikecualikan dari pengundian pertama. `--recycle=false` mematikan recycle.
-`--schedule` menjadwalkan rotasi dalam UTC. Hapus dengan `wgshift config unset schedule`.
+Jadwal rotasi dan reset memakai jam lokal komputer tempat wgshift berjalan.
+Nilai lama tidak dikonversi. Misalnya, `17:00` yang semula UTC sekarang
+berarti pukul 17.00 lokal. Periksa keduanya dengan `wgshift config show`.
+Matikan rotasi harian dengan `wgshift config unset schedule`.
 
 ### Reset pool harian
 
-Saat profil berhenti, jalankan `wgshift config set --reset-schedule 17:00`
-untuk reset setiap pukul 00.00 WIB (17.00 UTC), lalu jalankan `wgshift start`.
+Saat profil berhenti, jalankan `wgshift config set --reset-schedule 00:00`
+untuk reset setiap pukul 00.00 waktu lokal, lalu jalankan `wgshift start`.
 Lihat jadwal dengan `wgshift config show` dan matikan dengan
 `wgshift config unset reset-schedule` saat profil berhenti.
 

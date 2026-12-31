@@ -483,4 +483,6 @@ FR-024 (T-137). S-01 menampilkan nama file bernomor, lalu meminta nomor dan nama
 
 FR-026 (T-138). Tampilkan hanya jalur config untuk konfigurasi. Bantuan pool status mengarahkan perubahan pengecualian ke config blacklist.
 
-FR-021 (T-139). Config show memisahkan waktu rotasi dan reset dalam UTC. Bantuan memberi contoh cara mengatur dan menonaktifkan keduanya.
+FR-021 (T-139). Config show memisahkan waktu rotasi dan reset dalam waktu lokal. Bantuan memberi contoh cara mengatur dan menonaktifkan keduanya.
+
+FR-022 (T-140). Config show dan bantuan perintah menandai kedua jadwal sebagai waktu lokal.

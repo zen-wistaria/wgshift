@@ -1,17 +1,17 @@
-# Graph Report - wgshift  (2026-12-31)
+# Graph Report - wgshift  (2027-01-01)
 
 ## Corpus Check
-- 177 files · ~131,412 words
+- 181 files · ~132,805 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 3, .syso 1, .iss 1)
 
 ## Summary
-- 1516 nodes · 7563 edges · 67 communities (51 shown, 16 thin omitted)
-- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 1227 edges (avg confidence: 0.85)
+- 1533 nodes · 7637 edges · 67 communities (50 shown, 17 thin omitted)
+- Extraction: 84% EXTRACTED · 16% INFERRED · 0% AMBIGUOUS · INFERRED: 1236 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `816de536`
+- Built from commit: `4cd7da47`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,7 +20,7 @@
 - FR-008 Rotasi manual lewat perintah rotate
 - invokeWithOpts
 - Config Profile & Routes
-- net/netip.Prefix
+- waitTunnel
 - net/netip.Addr
 - CLI Errors & Exit Codes
 - Help & Read-Only Access
@@ -32,61 +32,61 @@
 - ControlRequestPath
 - FR-010 Reset pool terpakai
 - build.py
-- cli/config_test.go
+- config/config_test.go
 - steps
 - Urutan Pemakaian
 - Error
 - cli/config.go
-- Load
+- Config
 - device
 - ControlRequestPath
 - unblockHost
-- state.RunSession
+- fixture
 - Daemon
 - net/netip.Prefix
 - wgshift
-- config/config_test.go
-- fixture
+- ValidWireGuard
+- .Validate
 - FR-012 Block hosts IPv4 selama sesi aktif
 - New
-- Load
+- RemoveHostMap
 - FR-006 Penegakan hak administrator/root
 - testing.T
 - startTunnel
-- LoadSelectedProfile
+- ErrorCode
 - Error
 - nfpm.yaml
 - scroll_windows.go
 - writeCLIError
 - NewRunSession
 - render.go
-- newServeHarness
+- WireGuardDNS
 - state.Lock
 - FR-018 Impor dan siklus hidup WireGuard per profil
-- NewControlResponse
+- Backup
 - start
 - smoke.ps1
 - time.Time
 - rules
 - runWith
 - maintenance.sh
-- tty_windows.go
-- sync.Mutex
+- backupUser
+- os/exec.Cmd
 - New
 - Error
 - statusCommand
 - E-03 PoolState
-- writeJSONAtomic
+- Error
 - Error
 - Baris event run (time= level= event=)
-- TestDefaultDataDir
-- RouteConfig
+- trayIcon
+- .Validate
 
 ## God Nodes (most connected - your core abstractions)
 1. `Daemon` - 73 edges
 2. `newFixture()` - 70 edges
 3. `testConfig()` - 57 edges
-4. `invokeWithOpts()` - 55 edges
+4. `invokeWithOpts()` - 56 edges
 5. `Config` - 53 edges
 6. `ConfigPath()` - 52 edges
 7. `Load()` - 49 edges
@@ -101,9 +101,9 @@
   internal/cli/map_test.go → docs/product/PRD.md
 - `runConfigMap()` --implements--> `FR-019 Pemetaan DNS per profil`  [EXTRACTED]
   internal/cli/map.go → docs/product/PRD.md
+- `readWireGuard()` --implements--> `FR-018 Impor dan siklus hidup WireGuard per profil`  [EXTRACTED]
+  internal/config/wireguard.go → docs/product/PRD.md
 - `TestTunnelLifecycle_FR018()` --tests--> `FR-018 Impor dan siklus hidup WireGuard per profil`  [EXTRACTED]
-  internal/daemon/wireguard_test.go → docs/product/PRD.md
-- `TestTunnelPreflight_FR018()` --tests--> `FR-018 Impor dan siklus hidup WireGuard per profil`  [EXTRACTED]
   internal/daemon/wireguard_test.go → docs/product/PRD.md
 
 ## Import Cycles
@@ -114,7 +114,7 @@
 - **Alur setup config, run, dan rotasi sesi** — docs_product_prd_fr_001, docs_product_prd_fr_002, docs_product_prd_fr_004, docs_product_prd_fr_007, docs_product_prd_fr_008 [EXTRACTED 1.00]
 - **Sistem gaya output terminal, blok error, dan QA visual** — docs_product_design_style_terminal, docs_product_design_color_rules, docs_product_design_error_block, agents_cli_output_rules, docs_product_design_cli_visual_qa [INFERRED 0.85]
 
-## Communities (67 total, 16 thin omitted)
+## Communities (67 total, 17 thin omitted)
 
 ### Community 0 - "Agent Guide & Conventions"
 Cohesion: 0.13
@@ -126,35 +126,35 @@ Nodes (9): Path data (Linux /var/lib, Windows ProgramData, flag --data-dir), API
 
 ### Community 2 - "invokeWithOpts"
 Cohesion: 0.06
-Nodes (91): TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession(), poolFor() (+83 more)
+Nodes (91): TestBackupDirectory_FR024(), TestReset_CleansStaleOwnedHosts_FR012(), TestReset_StaleHostCleanupFailure_FR012(), acquireLock(), assertTreeUnchanged(), baseConfig(), invokeWithOpts(), newTestSession() (+83 more)
 
 ### Community 3 - "Config Profile & Routes"
 Cohesion: 0.18
 Nodes (13): API-01 config set, API-02 config show, API-03 config route add, API-04 config route remove, API-05 config route list, E-02 RouteConfig, FR-001 Profil konfigurasi persisten, FR-002 Pengelolaan route persisten (+5 more)
 
-### Community 4 - "net/netip.Prefix"
-Cohesion: 0.08
-Nodes (30): alreadyAbsent(), applyDNS(), dnsRuleNames(), nrpt(), firewallObject(), Guard(), TestIPRunner_RejectsUnsafeInputBeforeExec_T005(), runNetsh() (+22 more)
+### Community 4 - "waitTunnel"
+Cohesion: 0.29
+Nodes (7): TestServiceOwnership_FR020(), TestIntegrationLocalPeers_FR020(), TestTunnelWait_FR018(), waitTunnel(), ownsService(), stopOwnedService(), stopTunnel()
 
 ### Community 5 - "net/netip.Addr"
-Cohesion: 0.12
-Nodes (16): tunnelSource, WireGuardDNS(), localExpiry(), queryWindowsDNS(), applyDNS(), checkDNSManager(), systemDNS(), usesResolved() (+8 more)
+Cohesion: 0.07
+Nodes (16): liveRunner, domainResolver, domainRoutes, lease, refreshResult, routeRunner, queryWindowsDNS(), applyDNS() (+8 more)
 
 ### Community 10 - "Fake"
-Cohesion: 0.13
-Nodes (9): TestFakeRunner_ConcurrentCalls_T005(), TestFakeRunner_ConfiguredErrors_T005(), TestFakeRunner_ErrFuncPerCall_T005(), TestFakeRunner_InterfacesAndLoopbackOverride_T005(), TestFakeRunner_RecordsAndErrors_T005(), New(), New(), Call (+1 more)
+Cohesion: 0.08
+Nodes (20): ctxSpyRunner, download(), openCodeTokenUsage(), parseOpenCodeTokenUsage(), TestParseOpenCodeTokenUsage_FR013(), applyDNS(), dnsRuleNames(), nrpt() (+12 more)
 
 ### Community 11 - "daemon_test.go"
-Cohesion: 0.10
-Nodes (14): trayClass, trayIcon, trayMessage, trayPoint, ProfileSelection, openCodeStats, openCodeTokens, tokenResult (+6 more)
+Cohesion: 0.11
+Nodes (8): trayClass, trayMessage, trayPoint, ProfileSelection, openCodeStats, openCodeTokens, tokenResult, span
 
 ### Community 12 - "newFixture"
-Cohesion: 0.17
-Nodes (43): countOp(), newFixture(), ops(), runnerRoute(), testConfig(), TestRotate_AttachFailureRestoresOld(), TestRotate_NotRunning(), TestRotate_PoolExhausted() (+35 more)
+Cohesion: 0.14
+Nodes (44): countOp(), newFixture(), ops(), runnerRoute(), testConfig(), TestRotate_AttachFailureRestoresOld(), TestRotate_NotRunning(), TestRotate_PoolExhausted() (+36 more)
 
 ### Community 13 - "ControlRequestPath"
-Cohesion: 0.31
-Nodes (18): assertControlClean(), serveRotate(), TestStop_ControlFailureAndTimeout(), TestStop_ControlSuccess(), controlClaimPath(), TestControl_FR015_StopRequest(), TestControl_FR008_MalformedOversizedRejected(), TestControl_FR008_PoolExhaustedResponse() (+10 more)
+Cohesion: 0.33
+Nodes (17): assertControlClean(), TestStop_ControlFailureAndTimeout(), TestStop_ControlSuccess(), controlClaimPath(), TestControl_FR015_StopRequest(), TestControl_FR008_MalformedOversizedRejected(), TestControl_FR008_PoolExhaustedResponse(), TestControl_FR008_RotateInProgressRejected() (+9 more)
 
 ### Community 14 - "FR-010 Reset pool terpakai"
 Cohesion: 0.27
@@ -164,9 +164,9 @@ Nodes (10): Prompt konfirmasi reset [y/N], API-09 reset, FR-010 Reset pool terpa
 Cohesion: 0.05
 Nodes (36): env, AUTHOR, CGO_ENABLED, GH_REPO, GH_TOKEN, jobs, linux, publish (+28 more)
 
-### Community 16 - "cli/config_test.go"
-Cohesion: 0.19
-Nodes (32): cliRun, TestBlockHost_AddCommaList_FR012(), TestBlockHost_AddListRemove_FR012(), TestBlockHost_ErrorsAndPermissions_FR012(), baseSetArgs(), mustConfig(), runCLI(), snapshotFile() (+24 more)
+### Community 16 - "config/config_test.go"
+Cohesion: 0.08
+Nodes (75): cliRun, TestBlockHost_AddCommaList_FR012(), TestBlockHost_AddListRemove_FR012(), TestBlockHost_ErrorsAndPermissions_FR012(), baseSetArgs(), mustConfig(), runCLI(), snapshotFile() (+67 more)
 
 ### Community 17 - "steps"
 Cohesion: 0.09
@@ -177,168 +177,164 @@ Cohesion: 0.08
 Nodes (24): Build dan rilis, Diagnosis dan pemulihan, DNS dan rute IPv6, Filter IPv4 dan pemetaan DNS per profil, Impor WireGuard, Instalasi, Layanan, tray, backup dan pembaruan, Linux (+16 more)
 
 ### Community 20 - "cli/config.go"
-Cohesion: 0.31
-Nodes (28): commandContext, trayCommand(), editConfig(), parseFlags(), parseIntervalSeconds(), parseTokenThresholdMillions(), permissionDenied(), renderCommandError() (+20 more)
+Cohesion: 0.25
+Nodes (33): commandContext, trayCommand(), editConfig(), parseFlags(), parseIntervalSeconds(), parseTokenThresholdMillions(), permissionDenied(), renderCommandError() (+25 more)
 
-### Community 21 - "Load"
-Cohesion: 0.09
-Nodes (18): Config, SetInput, snapshot, Backup(), AddBlockedHost(), AddBlockedHosts(), missingSetFlags(), rejectIfPoolInUse() (+10 more)
+### Community 21 - "Config"
+Cohesion: 0.17
+Nodes (16): Config, SetInput, AddBlockedHost(), AddBlockedHosts(), AddRoutes(), missingSetFlags(), rejectIfPoolInUse(), RemoveBlockedHost() (+8 more)
 
 ### Community 22 - "device"
-Cohesion: 0.20
-Nodes (9): TestEmbeddedDriver_FR020(), TestMain(), TunnelPeers(), checkDriver(), preflightTunnel(), RunTunnelService(), TunnelPeers(), tunnelReady() (+1 more)
+Cohesion: 0.33
+Nodes (5): TestEmbeddedDriver_FR020(), TestMain(), checkDriver(), preflightTunnel(), RunTunnelService()
 
 ### Community 23 - "ControlRequestPath"
-Cohesion: 0.27
-Nodes (19): MatchControlID(), NewControlID(), NewControlRequest(), newControlRequest(), NewRulesRequest(), NewStopRequest(), readControlJSON(), ReadControlRequest() (+11 more)
+Cohesion: 0.18
+Nodes (27): rotateErrorResponse(), rotateOKResponse(), serveRotate(), TestRotate_SuccessPipeAndTTY(), writeControlResponseRetry(), MatchControlID(), NewControlID(), NewControlRequest() (+19 more)
 
 ### Community 24 - "unblockHost"
 Cohesion: 0.18
 Nodes (9): hostBlockLine(), resolveHostsTarget(), TestHostsBlock_FollowsSymlink_FR012(), TestHostsBlock_InvalidHostAndContext_FR012(), TestLegacyHostsCleanup_FR012(), unblockHost(), validHost(), writeHostsFile() (+1 more)
 
-### Community 25 - "state.RunSession"
-Cohesion: 0.15
-Nodes (6): routeFromOwned(), validRotationReason(), validSessionState(), validActiveAddress(), validUnicastIPv6(), SessionState
+### Community 25 - "fixture"
+Cohesion: 0.07
+Nodes (12): Field, fixture, Level, recordedEvent, routeFromOwned(), formatEventValue(), writeEvent(), validRotationReason() (+4 more)
 
 ### Community 26 - "Daemon"
 Cohesion: 0.09
-Nodes (12): Daemon, domainRoutes, lease, recoveryBudget, refreshResult, legacySubnetAddress(), persistedError(), cloneRunSession() (+4 more)
+Nodes (12): RouteConfig, controlResult, Daemon, persistedError(), alreadyAbsent(), cloneRunSession(), ownedRouteFromConfig(), runnerRouteFromOwned() (+4 more)
 
 ### Community 27 - "net/netip.Prefix"
-Cohesion: 0.09
-Nodes (25): ctxSpyRunner, deletion(), routeExists(), TestIPRunner_DeleteAbsentMapsNotExist_T005(), netshAddrArgs(), netshRouteArgs(), routeExists(), TestNetshAddrArgs_T006() (+17 more)
+Cohesion: 0.08
+Nodes (36): legacySubnetAddress(), deletion(), routeExists(), TestIPRunner_DeleteAbsentMapsNotExist_T005(), netshAddrArgs(), netshRouteArgs(), routeExists(), runNetsh() (+28 more)
 
-### Community 29 - "config/config_test.go"
-Cohesion: 0.23
-Nodes (28): AddRoute(), fixedTime(), intPtr(), laterTime(), stringPtr(), TestAtomic_NoTempFilesLeft(), TestConfigLoadErrors(), TestConfigSet_AddressChangeAllowedWhenPoolUnused() (+20 more)
+### Community 29 - "ValidWireGuard"
+Cohesion: 0.17
+Nodes (10): readWireGuard(), ValidTunnelName(), ValidWireGuard(), WriteTunnelFile(), TestNativeConfig_FR020(), parseTunnel(), TestIntegrationTunnel_FR018(), TestTunnelPath_FR018() (+2 more)
 
-### Community 30 - "fixture"
-Cohesion: 0.15
-Nodes (7): EmitFunc, Field, fixture, Level, recordedEvent, formatEventValue(), writeEvent()
+### Community 30 - ".Validate"
+Cohesion: 0.28
+Nodes (4): validBlock(), ValidDomain(), validInterfaceName(), validTimestamp()
 
 ### Community 31 - "FR-012 Block hosts IPv4 selama sesi aktif"
-Cohesion: 0.23
-Nodes (14): FR-012 Block hosts IPv4 selama sesi aktif, ErrorCode(), hostsTestConfig(), TestDNSLifecycle_FR012(), TestDNSPortBusy_FR012(), TestDNSRecovery_FR012(), TestDNSRollback_FR012(), TestRecovery_RemovesStaleOwnedHosts_FR012() (+6 more)
+Cohesion: 0.26
+Nodes (13): FR-012 Block hosts IPv4 selama sesi aktif, ErrorCode(), hostsTestConfig(), TestDNSLifecycle_FR012(), TestDNSPortBusy_FR012(), TestDNSRecovery_FR012(), TestDNSRollback_FR012(), TestRecovery_RemovesStaleOwnedHosts_FR012() (+5 more)
 
 ### Community 32 - "New"
-Cohesion: 0.22
-Nodes (11): Options, New(), Run(), TestNew_InvalidConfig(), answer(), TestDomainRollback_FR025(), TestDomainTTL_FR025(), TestExistingDNSRoute_FR028() (+3 more)
+Cohesion: 0.27
+Nodes (10): New(), Run(), TestNew_InvalidConfig(), answer(), TestDomainRollback_FR025(), TestDomainTTL_FR025(), TestExistingDNSRoute_FR028(), TestStartDomainRetry_FR025() (+2 more)
 
-### Community 33 - "Load"
-Cohesion: 0.19
-Nodes (20): HostMap, API-18 config map add/remove/list, FR-019 Pemetaan DNS per profil, sampleTunnel(), TestImport_FR018(), TestImportDNSRoutes_FR028(), AddRoutes(), Load() (+12 more)
+### Community 33 - "RemoveHostMap"
+Cohesion: 0.39
+Nodes (9): HostMap, API-18 config map add/remove/list, FR-019 Pemetaan DNS per profil, errf(), AddHostMap(), parseMap(), RemoveHostMap(), validateMaps() (+1 more)
 
 ### Community 34 - "FR-006 Penegakan hak administrator/root"
 Cohesion: 0.20
 Nodes (14): E-01 Config, FR-003 Alokasi alamat IPv6 dan penandaan terpakai, FR-006 Penegakan hak administrator/root, NFR-004 Keamanan hak akses (admin-only, 0700/0600), NFR-005 Keamanan input (validasi, tanpa shell), NFR-010 Skalabilitas (64 route, hingga 2^32 subnet), Q-1 Apakah Windows menerima /62 dan /64 di loopback, R-1 Windows menolak alamat global IPv6 /62 di Loopback Pseudo-Interface (+6 more)
 
 ### Community 35 - "testing.T"
-Cohesion: 0.06
-Nodes (46): main(), Run(), TestAbout_ShowsVersionAuthorLicense(), TestDispatchVersionAndHelp(), TestHelp_ConfigSetOptionsDetailed(), TestHelp_RouteBlockOptionsDetailed(), TestPublicCommandsSkipPrivateProfile_FR014(), TestSubcommandHelp() (+38 more)
+Cohesion: 0.08
+Nodes (42): main(), Run(), TestAbout_ShowsVersionAuthorLicense(), TestDispatchVersionAndHelp(), TestHelp_ConfigSetOptionsDetailed(), TestHelp_RouteBlockOptionsDetailed(), TestPublicCommandsSkipPrivateProfile_FR014(), TestSubcommandHelp() (+34 more)
 
 ### Community 36 - "startTunnel"
 Cohesion: 0.09
-Nodes (21): Guard(), ReattachGuard(), ipNetwork(), TestNativeConfig_FR020(), interfaceLUID(), parseTunnel(), TestImportedSource_FR027(), importedGlobal() (+13 more)
+Nodes (22): Guard(), ReattachGuard(), ipNetwork(), interfaceLUID(), TestImportedSource_FR027(), importedGlobal(), device(), hasLinkRoute() (+14 more)
 
-### Community 37 - "LoadSelectedProfile"
+### Community 37 - "ErrorCode"
 Cohesion: 0.22
-Nodes (10): resolveProfile(), profileSetArgs(), TestProfile_DefaultAndNamedDirs_FR017(), TestProfile_ListProfiles_FR017(), TestProfile_StickySelection_FR017(), TestProfile_UseSwitchesDefault_FR017(), LoadSelectedProfile(), ProfilePath() (+2 more)
+Nodes (9): checkEuid(), CheckPrivilege(), TestIPRunner_RejectsUnsafeInputBeforeExec_T005(), TestPrivilege_NonAdminDenied(), checkElevated(), CheckPrivilege(), TestPrivilegeWindows_T006(), ErrorCode() (+1 more)
 
 ### Community 39 - "nfpm.yaml"
 Cohesion: 0.12
 Nodes (16): arch, contents, dst, file_info, src, description, mode, homepage (+8 more)
 
 ### Community 40 - "scroll_windows.go"
-Cohesion: 0.29
-Nodes (6): shellExecuteInfo, TestIntegrationPromptScroll_FR014(), fitConsolePrompt(), promptHeight(), resizeConsole(), TestPromptBuffer_FR014()
+Cohesion: 0.24
+Nodes (7): shellExecuteInfo, TestIntegrationPromptScroll_FR014(), fitConsolePrompt(), promptHeight(), readPromptLine(), resizeConsole(), TestPromptBuffer_FR014()
 
 ### Community 41 - "writeCLIError"
-Cohesion: 0.15
-Nodes (28): configErrorHint(), errorCode(), doctor(), extended(), liveRuleEdit(), runConfig(), prepareMaintenance(), cleanupStaleSession() (+20 more)
+Cohesion: 0.17
+Nodes (26): configErrorHint(), errorCode(), doctor(), applyLiveRules(), liveRuleEdit(), runConfig(), prepareMaintenance(), TestConfigLists_FR026() (+18 more)
 
 ### Community 42 - "NewRunSession"
-Cohesion: 0.24
-Nodes (14): TestControl_E05_Validation(), ErrorCode(), TestSession_LegacyMissingOwnedHosts_FR012(), TestSession_OwnedHosts_RoundTrip_FR012(), TestSession_OwnedHostsLimitAndValidate_FR012(), LoadRunSession(), NewRunSession(), testSession() (+6 more)
+Cohesion: 0.39
+Nodes (9): ErrorCode(), TestSession_OwnedHosts_RoundTrip_FR012(), TestSession_OwnedHostsLimitAndValidate_FR012(), NewRunSession(), testSession(), TestSession_E04_RoundTrip(), TestSession_E04_Transitions(), TestSession_E04_Validation() (+1 more)
 
 ### Community 43 - "render.go"
 Cohesion: 0.10
-Nodes (30): EventField, helpPage, Level, Style, TableColumn, Token, writeHelp(), writeSections() (+22 more)
+Nodes (30): EventField, helpPage, Level, Style, TableColumn, Token, helpRequest(), writeHelp() (+22 more)
 
-### Community 44 - "newServeHarness"
-Cohesion: 0.33
-Nodes (10): TestRun_AutoRotate_ManualSuccessResetsTimer(), newServeHarness(), TestRun_TokenRotate_CatchUpAfterRestart_FR013(), TestRun_TokenRotate_RestartBeforeThresholdAndDayReset_FR013(), TestRun_TokenRotate_RetriesAfterNonPoolFailure(), TestRun_TokenRotate_StartupBaselineAndDayRollover(), TestRun_TokenRotate_StatsFailureRetries(), TestRun_TokenRotate_StopsWhenPoolExhausted() (+2 more)
+### Community 44 - "WireGuardDNS"
+Cohesion: 0.29
+Nodes (4): WireGuardDNS(), Start(), TestWindowsSystemDNS_FR012(), tunnelManager
 
 ### Community 46 - "FR-018 Impor dan siklus hidup WireGuard per profil"
 Cohesion: 0.14
 Nodes (21): Konvensi Implementasi (error berkode, exec tanpa shell, tulis atomik, owned_routes), API-06 run, E-04 RunSession, FR-004 Sesi start dan penerapan route dan alamat, FR-005 Penghentian bersih dan pelepasan sumber daya, FR-007 Rotasi otomatis berbasis interval, FR-011 Rekonsiliasi sesi basi, FR-018 Impor dan siklus hidup WireGuard per profil (+13 more)
 
-### Community 47 - "NewControlResponse"
-Cohesion: 0.33
-Nodes (6): controlResult, rotateErrorResponse(), rotateOKResponse(), writeControlResponseRetry(), NewControlResponse(), TestControl_FR015_StopRoundTrip()
+### Community 47 - "Backup"
+Cohesion: 0.29
+Nodes (6): snapshot, Backup(), publishBackup(), TestBackupDocuments_FR024(), TestBackupSudo_FR024(), TestBackupOwner_FR024()
 
 ### Community 48 - "start"
-Cohesion: 0.33
-Nodes (6): listen(), start(), TestRules_FR012_FR019(), TestTunnelDNSSource_FR025(), TestUpstreamFailure_FR012(), TestWildcardRoutes_FR025()
+Cohesion: 0.24
+Nodes (6): Server, listen(), start(), TestRules_FR012_FR019(), TestTunnelDNSSource_FR025(), TestUpstreamFailure_FR012()
 
 ### Community 50 - "time.Time"
-Cohesion: 0.18
-Nodes (10): fakeClock, fakeTimer, serveHarness, fixedNow(), formatRotateTimeout(), nextDaily(), TestMonitor_FR022(), durationMillis() (+2 more)
+Cohesion: 0.10
+Nodes (15): EmitFunc, fakeClock, fakeTimer, Options, recoveryBudget, serveHarness, tokenStub, fixedNow() (+7 more)
 
 ### Community 51 - "rules"
-Cohesion: 0.07
-Nodes (13): liveRunner, domainResolver, routeRunner, answerCache, cached, rules, Server, ValidDomain() (+5 more)
+Cohesion: 0.14
+Nodes (9): answerCache, cached, rules, tunnelSource, TestDoHCache_FR023(), matches(), TestWildcard_FR023(), routeAnswer() (+1 more)
 
 ### Community 52 - "runWith"
-Cohesion: 0.15
-Nodes (21): releaseAsset, releaseInfo, runOptions, aboutCommand(), extractDataDir(), extractOption(), extractProfile(), isTTYReader() (+13 more)
+Cohesion: 0.09
+Nodes (29): bootService, runOptions, aboutCommand(), autostart(), unitText(), extractDataDir(), extractOption(), extractProfile() (+21 more)
 
-### Community 56 - "tty_windows.go"
-Cohesion: 0.38
-Nodes (4): enableVirtualTerminal(), isTTYFile(), enableVirtualTerminal(), isTTYFile()
+### Community 56 - "backupUser"
+Cohesion: 0.16
+Nodes (7): backupUser, enableVirtualTerminal(), isTTYFile(), enableVirtualTerminal(), isTTYFile(), backupOwner(), backupOwner()
+
+### Community 57 - "os/exec.Cmd"
+Cohesion: 0.40
+Nodes (4): configureDetached(), configureDetached(), hideWindow(), hideWindow()
 
 ### Community 58 - "New"
-Cohesion: 0.16
-Nodes (16): bootService, autostart(), unitText(), autostart(), runConfigUse(), trayCall(), trayCommand(), trayMenu() (+8 more)
+Cohesion: 0.17
+Nodes (19): releaseAsset, releaseInfo, autostart(), resolveProfile(), runConfigUse(), trayCall(), trayCommand(), trayMenu() (+11 more)
 
 ### Community 60 - "statusCommand"
-Cohesion: 0.14
-Nodes (18): SummaryRow, formatInterval(), formatTokenThreshold(), routeSummaryRows(), writeConfigSummary(), TestInterfaceStatus_FR020(), TestPeerStatus_FR020(), featureList() (+10 more)
+Cohesion: 0.16
+Nodes (17): SummaryRow, formatInterval(), formatTokenThreshold(), routeSummaryRows(), writeConfigSummary(), TestInterfaceStatus_FR020(), TestPeerStatus_FR020(), writeOptions() (+9 more)
 
 ### Community 61 - "E-03 PoolState"
 Cohesion: 0.25
 Nodes (8): API-08 status, Penulisan atomik temp + fsync + rename, config_fingerprint (SHA-256 ruang alamat), E-03 PoolState, FR-009 Status sesi dan pool, NFR-002 Keandalan (tulis atomik, crash-injection 100 iterasi), R-6 Perubahan prefix saat pool terisi, S-04 Status
 
-### Community 62 - "writeJSONAtomic"
-Cohesion: 0.40
-Nodes (5): TestAtomic_FailedRenameCleansTemp(), TestWriteJSONAtomic_MarshalError(), wrapWriteError(), writeFileAtomic(), writeJSONAtomic()
-
 ### Community 64 - "Baris event run (time= level= event=)"
 Cohesion: 0.67
 Nodes (3): Baris event run (time= level= event=), Event log run (§15), NFR-007 Observabilitas (log event UTC RFC 3339)
 
-### Community 68 - "RouteConfig"
-Cohesion: 0.21
-Nodes (5): RouteConfig, validRouteDestination(), validRouteGateway(), ownedRouteFromConfig(), runnerRouteFromOwned()
-
 ## Knowledge Gaps
 - **44 isolated node(s):** `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)`, `Struktur Proyek (cmd, internal/cli, config, pool, state, runner, daemon)`, `Pinned Stack (Go 1.27.5, netip, JSON, os/exec, flock, x/sys)` (+39 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 210 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **16 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 213 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `FR-018 Impor dan siklus hidup WireGuard per profil` connect `FR-018 Impor dan siklus hidup WireGuard per profil` to `Agent Guide & Conventions`, `FR-008 Rotasi manual lewat perintah rotate`, `FR-006 Penegakan hak administrator/root`, `Config Profile & Routes`, `Load`, `net/netip.Prefix`, `Load`, `FR-012 Block hosts IPv4 selama sesi aktif`?**
-  _High betweenness centrality (0.124) - this node is a cross-community bridge._
+- **Why does `FR-018 Impor dan siklus hidup WireGuard per profil` connect `FR-018 Impor dan siklus hidup WireGuard per profil` to `Agent Guide & Conventions`, `FR-008 Rotasi manual lewat perintah rotate`, `FR-006 Penegakan hak administrator/root`, `Config Profile & Routes`, `writeCLIError`, `WireGuardDNS`, `ValidWireGuard`, `FR-012 Block hosts IPv4 selama sesi aktif`?**
+  _High betweenness centrality (0.131) - this node is a cross-community bridge._
 - **What connects `wgshift`, `Perintah build, vet, gofmt, test, integration, cross-compile`, `Jangan (Prohibitions)` to the rest of the system?**
   _44 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Agent Guide & Conventions` be split into smaller, more focused modules?**
   _Cohesion score 0.13043478260869565 - nodes in this community are weakly interconnected._
-- **Why does `Daemon` connect `Daemon` to `New`, `net/netip.Prefix`, `RouteConfig`, `daemon_test.go`, `NewControlResponse`, `time.Time`, `Load`, `sync.Mutex`, `net/netip.Prefix`, `fixture`?**
-  _High betweenness centrality (0.040) - this node is a cross-community bridge._
+- **Why does `TestImport_FR018()` connect `writeCLIError` to `testing.T`, `daemon_test.go`, `FR-018 Impor dan siklus hidup WireGuard per profil`, `config/config_test.go`, `New`?**
+  _High betweenness centrality (0.034) - this node is a cross-community bridge._
 - **Should `invokeWithOpts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05598779557589626 - nodes in this community are weakly interconnected._
-- **Why does `Config` connect `Load` to `invokeWithOpts`, `net/netip.Prefix`, `net/netip.Addr`, `Fake`, `daemon_test.go`, `newFixture`, `Daemon`, `config/config_test.go`, `fixture`, `FR-012 Block hosts IPv4 selama sesi aktif`, `New`, `Load`, `writeCLIError`, `newServeHarness`, `FR-018 Impor dan siklus hidup WireGuard per profil`, `start`, `rules`, `statusCommand`, `RouteConfig`?**
-  _High betweenness centrality (0.037) - this node is a cross-community bridge._
-- **Should `net/netip.Prefix` be split into smaller, more focused modules?**
-  _Cohesion score 0.08333333333333333 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.059102402022756004 - nodes in this community are weakly interconnected._
+- **Why does `Daemon` connect `Daemon` to `New`, `net/netip.Addr`, `Fake`, `daemon_test.go`, `Backup`, `time.Time`, `Config`, `ControlRequestPath`, `fixture`, `net/netip.Prefix`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
+- **Should `net/netip.Addr` be split into smaller, more focused modules?**
+  _Cohesion score 0.06938020351526364 - nodes in this community are weakly interconnected._

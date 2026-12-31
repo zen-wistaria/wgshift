@@ -42,6 +42,13 @@ func extended(args []string, c commandContext) int {
 	if code := requireProfile(c); code != 0 {
 		return code
 	}
+	// FR-026: keep legacy command names as entry points to the same edits.
+	if cmd == "settings" && len(args) > 0 {
+		return runConfigSet(args, c)
+	}
+	if cmd == "pool" && len(args) > 0 && args[0] == "blacklist" && !slices.Equal(args, []string{"blacklist", "list"}) {
+		return runProfileEdit(args, c)
+	}
 	cfg, err := config.Load(c.configPath())
 	if err != nil {
 		return fail(err)
@@ -68,8 +75,7 @@ func extended(args []string, c commandContext) int {
 	if err != nil {
 		return fail(err)
 	}
-	mutate := cmd == "settings" && len(args) > 0 || cmd == "backup" || cmd == "pool" && len(args) > 2
-	if mutate {
+	if cmd == "backup" {
 		lock := state.NewLock(state.LockPath(c.dataDir))
 		if err := lock.Acquire(); err != nil {
 			return fail(err)
@@ -116,58 +122,9 @@ func extended(args []string, c commandContext) int {
 			}
 			return 0
 		}
-		if len(args) != 4 || args[0] != "blacklist" || args[2] != "--ip" {
-			return bad("expected blacklist add|remove --ip IPv6[/prefix]")
-		}
-		raw := args[3]
-		idx := slices.Index(f.Blacklist, raw)
-		switch args[1] {
-		case "add":
-			if idx >= 0 {
-				return bad("already blacklisted")
-			}
-			f.Blacklist = append(f.Blacklist, raw)
-		case "remove":
-			if idx < 0 {
-				return bad("entry not found")
-			}
-			f.Blacklist = slices.Delete(f.Blacklist, idx, idx+1)
-		default:
-			return bad("expected add or remove")
-		}
+		return bad("expected status or blacklist add|remove|list|clear")
 	case "settings":
-		flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
-		flags.BoolVar(&f.Recycle, "recycle", f.Recycle, "")
-		flags.StringVar(&f.RecycleAfter, "recycle-after", f.RecycleAfter, "")
-		flags.IntVar(&f.Health, "health", f.Health, "")
-		flags.BoolVar(&f.Reconnect, "reconnect", f.Reconnect, "")
-		flags.BoolVar(&f.RotateFailure, "rotate-failure", f.RotateFailure, "")
-		flags.StringVar(&f.Schedule, "schedule", f.Schedule, "")
-		flags.StringVar(&f.Probe, "probe", f.Probe, "")
-		flags.StringVar(&f.DoH, "doh", f.DoH, "")
-		flags.BoolVar(&f.Cache, "cache", f.Cache, "")
-		for name, dest := range map[string]*[]string{"domains": &f.Domains, "protect": &f.Protect} {
-			flags.Func(name, "", func(s string) error {
-				if s == "" {
-					*dest = nil
-				} else {
-					*dest = strings.Split(s, ",")
-				}
-				return nil
-			})
-		}
-		if err := parseFlags(flags, args); err != nil {
-			return bad(err.Error())
-		}
-		if len(args) == 0 {
-			fmt.Fprintf(c.stdout, "Recycle: %t\nRecycle delay: %s\nSchedule UTC: %s\nHealth: %ds\nReconnect: %t\nRotate on failure: %t\nPublic IP probe: %t\nDNS cache: %t\nDoH: %t\nRoute domains: %s\nProtected IPv6: %s\n", f.Recycle, f.RecycleAfter, f.Schedule, f.Health, f.Reconnect, f.RotateFailure, f.Probe != "", f.Cache, f.DoH != "", strings.Join(f.Domains, ","), strings.Join(f.Protect, ","))
-			return 0
-		}
+		fmt.Fprintf(c.stdout, "Recycle: %t\nRecycle delay: %s\nSchedule UTC: %s\nHealth: %ds\nReconnect: %t\nRotate on failure: %t\nPublic IP probe: %t\nDNS cache: %t\nDoH: %t\nRoute domains: %s\nProtected IPv6: %s\n", f.Recycle, f.RecycleAfter, f.Schedule, f.Health, f.Reconnect, f.RotateFailure, f.Probe != "", f.Cache, f.DoH != "", strings.Join(f.Domains, ","), strings.Join(f.Protect, ","))
 	}
-	cfg.UpdatedAt = state.FormatTime(c.now())
-	if err := config.Save(c.configPath(), cfg); err != nil {
-		return renderCommandError(c.stderr, err, "")
-	}
-	fmt.Fprintln(c.stdout, "Saved profile:", c.profile)
 	return 0
 }

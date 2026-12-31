@@ -10,7 +10,7 @@ import (
 // FR-019 / API-18: exact local DNS answers, independent of the A filter.
 func runConfigMap(args []string, ctx commandContext) int {
 	if len(args) == 0 || args[0] != "add" && args[0] != "remove" && args[0] != "list" {
-		return writeCLIError(ctx.stderr, "unknown_command", "expected a map subcommand", "use wgshift config map add|remove|list")
+		return writeCLIError(ctx.stderr, "unknown_command", "expected a map subcommand", "use wgshift config map add|remove|list|clear")
 	}
 	if !ctx.opts.isAdmin() {
 		return permissionDenied(ctx.stderr)

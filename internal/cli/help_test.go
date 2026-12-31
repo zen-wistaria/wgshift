@@ -44,7 +44,11 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 	}
 	all := run("help", "all")
 	for _, topic := range []string{
-		"config", "config set", "config show", "config profiles", "config use",
+		"config", "config unset", "config route clear", "config map clear", "config block clear",
+		"config domain", "config domain add", "config domain remove", "config domain list", "config domain clear",
+		"config protect", "config protect add", "config protect remove", "config protect list", "config protect clear",
+		"config blacklist", "config blacklist add", "config blacklist remove", "config blacklist list", "config blacklist clear", "pool blacklist clear",
+		"config set", "config show", "config profiles", "config use",
 		"config block", "config block add", "config block remove", "config block list",
 		"config map", "config map add", "config map remove", "config map list",
 		"config route", "config route add", "config route remove", "config route list",
@@ -70,6 +74,16 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 		t.Fatal("reset help ignored")
 	}
 	settings := run("settings", "--help")
+	for _, snippet := range []string{"config domain remove --host", "config domain clear", "config unset", "--domains="} {
+		if !strings.Contains(settings, snippet) {
+			t.Errorf("legacy settings help missing %q", snippet)
+		}
+	}
+	for _, flag := range strings.Fields("--domains --protect --blacklist --recycle --schedule --health --cache --probe --doh --reconnect --recycle-after --rotate-failure") {
+		if !strings.Contains(run("config", "set", "--help"), flag) {
+			t.Errorf("config set missing %s", flag)
+		}
+	}
 	for _, flag := range strings.Fields("--domains --protect --cache --doh --health --probe --rotate-failure --reconnect --schedule --recycle --recycle-after TTL *.example.com") {
 		if !strings.Contains(settings, flag) {
 			t.Errorf("settings missing %s", flag)

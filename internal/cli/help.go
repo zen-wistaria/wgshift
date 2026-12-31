@@ -90,8 +90,8 @@ const usageText = `wgshift - Manage WireGuard tunnels and rotate IPv6 addresses.
 Usage: wgshift <command> [options]
 
 Profiles and routing:
-  config       Set up profiles, static routes, DNS blocks and host mappings.
-  settings     Configure domain routes, schedules, recovery and DNS.
+  config       Manage profiles, rotation, DNS, routes and recovery.
+  settings     Legacy shortcut for profile options. Use config set or show.
 
 Session:
   start        Start the tunnel and background session.
@@ -101,7 +101,7 @@ Session:
   doctor       Check tunnel health, DNS and public IPv6 connectivity.
 
 Address pool:
-  pool         Inspect usage and manage excluded addresses or subnets.
+  pool         Inspect usage and excluded subnets.
   history      Show recent allocations, newest first.
   reset        Clear pool usage after confirmation.
 
@@ -119,7 +119,7 @@ Global options:
   --data-dir <path>   Override the data directory.
   -h, --help          Show help without administrator access.
 
-Try "wgshift help config set", "wgshift settings --help" or "wgshift help all".
+Try "wgshift config --help", "wgshift help config domain" or "wgshift help all".
 `
 
 func setupExample() string {
@@ -130,19 +130,84 @@ func setupExample() string {
 	return fmt.Sprintf("  New profile (%s)\n    wgshift config set --profile work --wg-config wg0.conf %s\n      --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64", shell, continuation)
 }
 
+const featureGuide = `DNS and routing:
+  --domains <names>       Replace the list of domains routed over WireGuard.
+                          Refresh IPv6 routes at the AAAA or CNAME TTL.
+  --protect <prefixes>    Restrict these IPv6 prefixes to the tunnel.
+  --cache                 Cache DNS replies locally for up to 5 minutes.
+  --doh <url>             Use DNS over HTTPS with an IP literal in the URL.
+
+Separate entries with commas. Exact names need an AAAA answer at startup.
+*.example.com covers subdomains only. The proxy learns them on AAAA queries.
+Allow the destinations in the peer's AllowedIPs. Limit: 64 session routes.
+
+Rotation:
+  --blacklist <entries>   Replace excluded IPv6 addresses or subnets.
+  --schedule <HH:MM>      Rotate daily at this UTC time.
+  --recycle               Reuse subnets only after the pool is exhausted.
+  --recycle-after <time>  Minimum time since the last allocation, e.g. 24h.
+                          Requires --recycle to take effect.
+
+Health and recovery:
+  --health <seconds>      Check every 10 to 86400 seconds. Use 0 to disable.
+  --probe <url>           Check public IPv6 via an HTTPS endpoint.
+  --reconnect             Reconnect after failed checks. Requires --health.
+  --rotate-failure        Rotate after failures. Requires --health and --probe.
+
+Changes apply on the next start. Use =false for switches. See
+"wgshift config unset --help" to restore defaults. Setting a list replaces
+all its entries. Use add or remove to update individual rules.
+
+Examples:
+  wgshift config set --domains "example.com,*.example.com"
+  wgshift config domain remove --host "*.example.com"
+  wgshift config domain clear
+  wgshift config protect remove --dst 2001:db8:5::/48
+  wgshift config blacklist remove --ip 2001:db8::1
+  wgshift config set --health 60 --reconnect
+  wgshift config unset health`
+
 // Keep the full reference in the same order as the command index.
 var helpPages = []helpPage{
-	{"config", "<subcommand> [flags]", "Manage profiles, static routes and local DNS rules.", `Subcommands:
-  set [flags]    Create or edit a profile and select it.
-  show           Show the saved profile.
-  profiles       List profiles and mark the default.
-  use [name]     Select a profile or show the current selection.
-  route          Add, remove or list static IPv6 routes.
-  block          Filter IPv4 DNS answers for selected names.
-  map            Assign IPv4 or IPv6 addresses to exact names.
+	{"config", "<subcommand> [flags]", "Manage the selected profile. Stop the session before editing.", `Subcommands:
+  set [flags]      Create a profile or change only the supplied options.
+  show             Inspect the active profile's saved settings.
+  unset <keys>     Restore optional settings to their defaults.
+  profiles         List profiles and mark the default.
+  use [name]       Select a profile or show the current selection.
 
-Start with "wgshift config set --help". For routes that follow DNS changes,
-see "wgshift settings --help".`},
+Rules (add, remove, list, clear):
+  domain           Route IPv6 by domain or wildcard, following DNS TTLs.
+  route            Route fixed IPv6 prefixes.
+  protect          Restrict IPv6 prefixes to the tunnel.
+  block            Filter IPv4 DNS answers for selected names.
+  map              Assign IPv4 or IPv6 addresses to exact names.
+  blacklist        Exclude IPv6 addresses or subnets from rotation.
+
+Examples:
+  wgshift config set --help
+  wgshift config set --schedule 02:30
+  wgshift config unset schedule
+  wgshift config domain add --host "*.example.com"
+  wgshift config domain remove --host "*.example.com"
+
+The clear action removes the entire selected list without confirmation.
+Use "wgshift config <subcommand> --help" for options and examples.`},
+	{"config unset", "<key> [key ...]", "Restore optional settings to their defaults in one update.", `Keys:
+  Rotation   interval, auto-rotate-tokens, token-threshold, schedule,
+             recycle, recycle-after, blacklist
+  Recovery   health, reconnect, probe, rotate-failure
+  DNS        domains, protect, cache, doh
+
+Use spaces between keys. Clearing health also disables reconnect and
+rotate-failure. Clearing probe disables rotate-failure. Clearing the token
+threshold disables token rotation. Clearing a list removes all its entries.
+
+Examples:
+  wgshift config unset schedule
+  wgshift config unset health probe
+  wgshift config unset domains protect cache doh
+  wgshift config unset recycle recycle-after`},
 	{"config set", "[flags]", "Create or update a profile and select it as the default.", `First setup:
   --profile <name>           Required if no profile is selected. Use up to 32
                              lowercase letters, digits, hyphens or underscores.
@@ -169,22 +234,82 @@ Examples:
 
   Change an existing profile
     wgshift config set --interval 10m
-    wgshift config set --auto-rotate-tokens --token-threshold 15m`},
+    wgshift config set --auto-rotate-tokens --token-threshold 15m
+
+` + featureGuide},
 	{"config show", "", "Show the saved profile.", `For live tunnel details, run "wgshift status".`},
 	{"config profiles", "", "List profiles. DEFAULT=yes marks the selected profile.", `Select a different profile with "wgshift config use <name>".`},
 	{"config use", "[name]", "Select a saved profile or show the current selection.", `Examples:
   wgshift config use work
   wgshift config use`},
+	{"config domain", "<subcommand>", "Route IPv6 traffic over WireGuard using AAAA records.", `Subcommands:
+  add --host <names>      Add exact names or wildcard patterns.
+  remove --host <names>   Remove only the specified entries.
+  list                    Show the saved rules.
+  clear                   Remove all domain routes from this profile.
+
+Stop before editing. Use commas for multiple names. *.example.com matches
+subdomains only. The DNS proxy learns matching names from AAAA requests.
+Routes follow DNS TTLs. Run "wgshift status" to see active /128 routes.
+
+Examples:
+  wgshift config domain add --host "example.com,*.example.com"
+  wgshift config domain list
+  wgshift config domain remove --host "*.example.com"
+  wgshift config domain clear
+
+To replace the entire list, use "wgshift config set --domains <names>".`},
+	{"config domain add", "--host <names>", "Append one or more domain rules without replacing existing entries.", `Example:
+  wgshift config domain add --host "example.com,*.example.com"`},
+	{"config domain remove", "--host <names>", "Delete exact entries from the saved list. Quote wildcard patterns.", `Example:
+  wgshift config domain remove --host "*.example.com"
+
+Use "wgshift config domain clear" to remove every domain rule.`},
+	{"config domain list", "", "Show saved domain rules. Use status for live IPv6 routes.", ""},
+	{"config domain clear", "", "Remove all domain routes. Static routes and DNS mappings are kept.", ""},
+	{"config protect", "<subcommand>", "Keep selected IPv6 prefixes on the tunnel during a session.", `Subcommands:
+  add --dst <prefixes>      Protect comma-separated IPv6 prefixes.
+  remove --dst <prefixes>   Remove the listed prefixes from protection.
+  list                      Show protected prefixes.
+  clear                     Remove all protected prefixes.
+
+Examples:
+  wgshift config protect add --dst 2001:db8:5::/48
+  wgshift config protect remove --dst 2001:db8:5::/48`},
+	{"config protect add", "--dst <prefixes>", "Protect one or more IPv6 prefixes. Avoid the tunnel endpoint.", `Example:
+  wgshift config protect add --dst 2001:db8:5::/48`},
+	{"config protect remove", "--dst <prefixes>", "Remove the specified protection rules.", `Example:
+  wgshift config protect remove --dst 2001:db8:5::/48`},
+	{"config protect list", "", "List protected IPv6 prefixes.", ""},
+	{"config protect clear", "", "Remove protection rules for all IPv6 prefixes.", ""},
+	{"config blacklist", "<subcommand>", "Exclude IPv6 addresses or subnets from future rotations.", `Subcommands:
+  add --ip <IPv6[/prefix]>      Exclude a subnet or an address's subnet.
+  remove --ip <IPv6[/prefix]>   Remove a saved exclusion.
+  list                          Show exclusions.
+  clear                         Remove all exclusions.
+
+Stop the session before editing the list.`},
+	{"config blacklist add", "--ip <IPv6[/prefix]>", "Exclude the subnet containing an address or a range of subnets.", `Examples:
+  wgshift config blacklist add --ip 2001:db8:abcd:1204::1
+  wgshift config blacklist add --ip 2001:db8:abcd:1205::/64`},
+	{"config blacklist remove", "--ip <IPv6[/prefix]>", "Remove an exclusion using the exact entry from the list.", `Example:
+  wgshift config blacklist remove --ip 2001:db8:abcd:1205::/64`},
+	{"config blacklist list", "", "Show excluded IPv6 addresses and prefixes for this profile.", ""},
+	{"config blacklist clear", "", "Remove all rotation exclusions without resetting pool usage.", ""},
+	{"config route clear", "", "Remove all static routes. Domain and protection rules are kept.", ""},
+	{"config block clear", "", "Remove every IPv4 DNS filter. Local mappings are kept.", ""},
+	{"config map clear", "", "Remove all local DNS mappings. IPv4 filters are kept.", ""},
 	{"config route", "<subcommand> [flags]", "Manage static IPv6 routes installed at session start.", `Subcommands:
   add --dst <prefixes>    Add one or more destinations.
   remove --dst <prefix>   Delete a destination from the profile.
   list                    List configured routes.
+  clear                   Remove every static route.
 
 Examples:
   wgshift config route add --dst 2001:db8::/48
   wgshift config route add --help
 
-For automatic AAAA routes, see "wgshift settings --help".`},
+For automatic AAAA routes, see "wgshift config domain --help".`},
 	{"config route add", "--dst <ipv6/prefix[,...]> [options]", "Add static routes to the profile's WireGuard interface.", `Options:
   --dst <ipv6/prefix[,...]>  Comma-separated destination IPv6 prefixes.
   --via <ipv6>               Optional next-hop IPv6 gateway address.
@@ -206,6 +331,7 @@ Examples:
   add --host <names>     Block A records for one or more names.
   remove --host <name>   Remove one exact name or wildcard rule.
   list                   List blocked names.
+  clear                  Remove all IPv4 filters.
 
 Example:
   wgshift config block add --host "example.com,*.example.com"`},
@@ -222,6 +348,7 @@ Examples:
   add --host <name> --ip <ip>        Add an address.
   remove --host <name> [--ip <ip>]   Remove one address or all for the host.
   list                               List local mappings.
+  clear                              Remove all local mappings.
 
 Unmapped address families use upstream DNS. An IPv4 block takes priority.`},
 	{"config map add", "--host <domain> --ip <IPv4-or-IPv6>", "Add a DNS answer for an exact name. Repeat to add more addresses.", `Examples:
@@ -230,36 +357,13 @@ Unmapped address families use upstream DNS. An IPv4 block takes priority.`},
 	{"config map remove", "--host <domain> [--ip <IPv4-or-IPv6>]", "Remove a mapping. Omitting --ip removes all addresses for this host.", `Example:
   wgshift config map remove --host app.example.com --ip 192.0.2.1`},
 	{"config map list", "", "List all IPv4 and IPv6 mappings saved in this profile.", ""},
-	{"settings", "[flags]", "Show settings or change them while the session is stopped.", `DNS and routing:
-  --domains <names>       Replace the list of domains routed over WireGuard.
-                          Refresh IPv6 routes at the AAAA or CNAME TTL.
-  --protect <prefixes>    Restrict these IPv6 prefixes to the tunnel.
-  --cache                 Cache DNS replies locally for up to 5 minutes.
-  --doh <url>             Use DNS over HTTPS with an IP literal in the URL.
-
-Separate entries with commas. Exact names need an AAAA answer at startup.
-*.example.com covers subdomains only. The proxy learns them on AAAA queries.
-Allow the destinations in the peer's AllowedIPs. Limit: 64 session routes.
-
-Rotation:
-  --schedule <HH:MM>      Rotate daily at this UTC time.
-  --recycle               Reuse subnets only after the pool is exhausted.
-  --recycle-after <time>  Minimum time since the last allocation, e.g. 24h.
-                          Requires --recycle to take effect.
-
-Health and recovery:
-  --health <seconds>      Check every 10 to 86400 seconds. Use 0 to disable.
-  --probe <url>           Check public IPv6 via an HTTPS endpoint.
-  --reconnect             Reconnect after failed checks. Requires --health.
-  --rotate-failure        Rotate after failures. Requires --health and --probe.
-
-Run without flags to view settings. Changes apply on the next start.
-Use =false for switches or an empty value to clear a list, URL or schedule.
-
-Examples:
+	{"settings", "[flags]", "Legacy shortcut. Use config show to inspect or config set to edit.", `With no flags, show current options. The old command still works:
   wgshift settings --domains "example.com,*.example.com"
-  wgshift settings --health 60 --reconnect
-  wgshift settings --domains= --cache=false`},
+  wgshift settings --domains=
+
+Use config domain add or remove to keep the other entries.
+
+` + featureGuide},
 	{"start", "", "Start WireGuard and run the selected profile in the background.", `Import a WireGuard file with "wgshift config set --wg-config wg0.conf".
 For first-time setup, run "wgshift help config set".
 
@@ -278,14 +382,15 @@ Example:
   wgshift doctor --host example.com --public`},
 	{"pool", "<subcommand>", "Inspect address usage and manage exclusions.", `Subcommands:
   status      Show pool usage, recycling and exclusions.
-  blacklist   Add, remove or list excluded addresses and subnets.
+  blacklist   Legacy shortcut for config blacklist.
 
 For previous allocations, use "wgshift history".`},
 	{"pool status", "", "Show used subnets, recycling status and excluded entries.", ""},
-	{"pool blacklist", "<subcommand>", "Exclude IPv6 addresses or subnets from future rotations.", `Subcommands:
+	{"pool blacklist", "<subcommand>", "Legacy shortcut for config blacklist.", `Subcommands:
   add --ip <IPv6[/prefix]>      Exclude a subnet or an address's subnet.
   remove --ip <IPv6[/prefix]>   Remove a saved exclusion.
   list                          Show exclusions.
+  clear                         Remove all exclusions.
 
 Stop the session before editing the list.`},
 	{"pool blacklist add", "--ip <IPv6[/prefix]>", "Exclude the subnet containing an address or a range of subnets.", `Examples:
@@ -294,6 +399,7 @@ Stop the session before editing the list.`},
 	{"pool blacklist remove", "--ip <IPv6[/prefix]>", "Remove an exclusion using the exact entry from the list.", `Example:
   wgshift pool blacklist remove --ip 2001:db8:abcd:1205::/64`},
 	{"pool blacklist list", "", "Show excluded IPv6 addresses and prefixes for this profile.", ""},
+	{"pool blacklist clear", "", "Remove all rotation exclusions without resetting pool usage.", ""},
 	{"history", "[--limit <N>]", "List allocations with their UTC timestamp, trigger and address.", `Options:
   --limit <N>   Maximum number of entries, newest first. Default is 20.
 
@@ -325,9 +431,9 @@ For packaged installations, use the installer or package manager.`},
 	{"version", "", "Print the installed wgshift version.", ""},
 	{"about", "", "Show the application description, version, author and license.", ""},
 	{"help", "[command ... | all]", "Show the command index, a specific topic or the full reference.", `Examples:
-  wgshift help settings
+  wgshift help config
   wgshift config set --help
-  wgshift pool blacklist add -h
+  wgshift config blacklist add -h
   wgshift help all
 
 Help works without administrator privileges or a saved profile.`},

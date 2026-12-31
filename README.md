@@ -15,16 +15,66 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 
 ## Panduan v1.3.0
 
-Gunakan terminal Administrator atau jalankan dengan sudo di Linux. Pengaturan
-berlaku per profil. Hentikan sesi sebelum mengubah `settings`, blacklist atau
-membuat backup. Gunakan `wgshift settings` untuk melihat pengaturan saat ini.
+Gunakan terminal Administrator di Windows atau sudo di Linux untuk mengubah
+profil. Bantuan dapat dibuka tanpa hak admin. Jalankan `wgshift config --help`
+untuk melihat semua kelompok perintah.
+
+### Mengelola konfigurasi
+
+Gunakan `wgshift config show` untuk memeriksa profil terpilih. Hentikan sesi
+sebelum mengubah pengaturan atau membuat backup. Perubahan konfigurasi
+berlaku saat sesi dimulai kembali.
+
+| Kebutuhan | Contoh |
+|---|---|
+| Memilih profil | `wgshift config use work` |
+| Memasang jadwal | `wgshift config set --schedule 02:30` |
+| Menghapus jadwal | `wgshift config unset schedule` |
+| Menonaktifkan cache DNS dan DoH | `wgshift config unset cache doh` |
+| Menghentikan pemeriksaan dan pemulihan otomatis | `wgshift config unset health probe` |
+| Menonaktifkan recycle dan menghapus jedanya | `wgshift config unset recycle recycle-after` |
+| Menghapus pemicu interval dan ambang token | `wgshift config unset interval token-threshold` |
+
+`config unset health` turut menonaktifkan reconnect dan rotasi saat gagal.
+`config unset probe` mematikan rotasi saat gagal. Menghapus ambang token
+juga menonaktifkan rotasi berbasis token. Perintah ini mempertahankan
+file WireGuard dan riwayat pool.
+
+### Mengubah daftar aturan
+
+Setiap kelompok aturan mendukung `add`, `list`, `remove` dan `clear`.
+Gunakan `remove` dengan nilai persis dari `list`. `clear` mengosongkan
+seluruh daftar yang dipilih tanpa konfirmasi.
+
+| Daftar | Tambahkan aturan | Hapus satu aturan |
+|---|---|---|
+| Domain | `wgshift config domain add --host "*.abc.com"` | `wgshift config domain remove --host "*.abc.com"` |
+| Proteksi | `wgshift config protect add --dst 2001:db8:5::/48` | `wgshift config protect remove --dst 2001:db8:5::/48` |
+| Blacklist | `wgshift config blacklist add --ip 2001:db8::1` | `wgshift config blacklist remove --ip 2001:db8::1` |
+| Rute statis | `wgshift config route add --dst 2001:db8::/48` | `wgshift config route remove --dst 2001:db8::/48` |
+| Filter IPv4 | `wgshift config block add --host abc.com` | `wgshift config block remove --host abc.com` |
+| Pemetaan IP | `wgshift config map add --host abc.com --ip 192.0.2.1` | `wgshift config map remove --host abc.com --ip 192.0.2.1` |
+
+Contoh berikut menyisakan `abc.com` setelah pola subdomain dihapus.
+
+```text
+wgshift config domain add --host "abc.com,*.abc.com"
+wgshift config domain remove --host "*.abc.com"
+wgshift config domain list
+```
+
+Untuk menghapus semua domain gunakan `wgshift config domain clear`.
+`wgshift config set --domains "abc.com,*.abc.com"` mengganti seluruh daftar.
+Opsi `--protect` dan `--blacklist` juga mengganti seluruh daftar masing-masing.
+Perintah lama `wgshift settings` dan `wgshift pool blacklist` masih didukung.
+`wgshift settings --domains=` tetap mengosongkan seluruh daftar domain.
 
 ### Rotasi acak dan riwayat
 
 ```text
 wgshift pool status
-wgshift pool blacklist add --ip 2001:db8:abcd:1204::/64
-wgshift pool blacklist list
+wgshift config blacklist add --ip 2001:db8:abcd:1204::/64
+wgshift config blacklist list
 wgshift start
 wgshift rotate
 wgshift history --limit 10
@@ -40,14 +90,14 @@ tanda terpakai. Hindari menjalankan versi lama pada state yang sudah dimigrasi.
 
 Start ulang melanjutkan alamat terakhir. Blacklist per IP mengecualikan
 subnet yang memuat IP itu dari pengundian selanjutnya. Gunakan
-`wgshift pool blacklist remove --ip 2001:db8:abcd:1204::/64` untuk melepasnya.
+`wgshift config blacklist remove --ip 2001:db8:abcd:1204::/64` untuk melepasnya.
 Jika pool habis, alamat aktif dipertahankan dan rotasi gagal dengan
 `pool_exhausted`. Dua pilihan untuk memakai alamat lama lagi ialah reset
 atau mengaktifkan recycle secara eksplisit.
 
 ```text
-wgshift settings --recycle --recycle-after 24h
-wgshift settings --schedule 02:30
+wgshift config set --recycle --recycle-after 24h
+wgshift config set --schedule 02:30
 ```
 
 Setelah pool habis, rotasi berikutnya boleh membuka siklus baru ketika
@@ -55,15 +105,15 @@ jeda sejak alokasi terakhir terpenuhi. Tanpa jeda, `--recycle` mengizinkan
 siklus baru langsung setelah pool habis. Alamat yang sedang aktif selalu
 dikecualikan dari pengundian pertama. `--recycle=false` mematikan recycle.
 Jadwal memakai UTC setiap hari dan berjalan bersama pemicu lain. Gunakan
-`--schedule=` untuk menghapusnya.
+`wgshift config unset schedule` untuk menghapusnya.
 
 ### Diagnosis dan pemulihan
 
 ```text
 wgshift doctor
 wgshift doctor --host fb.com --public
-wgshift settings --health 60 --reconnect
-wgshift settings --probe https://api6.ipify.org --rotate-failure
+wgshift config set --health 60 --reconnect
+wgshift config set --probe https://api6.ipify.org --rotate-failure
 ```
 
 Jalankan doctor ketika sesi aktif. `--host` menguji A dan AAAA melalui
@@ -81,15 +131,15 @@ pilihan, maksimal tiga tindakan sebelum ada pemeriksaan sehat. Reconnect
 memakai ulang alamat terakhir. Jika kedua opsi aktif, sesi tersambung dulu
 lalu alamat dirotasi. Jika pembangunan ulang tunnel gagal, cek daemon.log
 dan jalankan start kembali. Nonaktifkan dengan
-`wgshift settings --health 0 --reconnect=false --rotate-failure=false --probe=`.
+`wgshift config unset health probe`.
 
 ### DNS dan rute IPv6
 
 ```text
 wgshift config block add --host "*.example.com"
-wgshift settings --cache --doh https://1.1.1.1/dns-query
-wgshift settings --domains "abc.com,*.abc.com"
-wgshift settings --protect 2001:db8:5::/48
+wgshift config set --cache --doh https://1.1.1.1/dns-query
+wgshift config set --domains "abc.com,*.abc.com"
+wgshift config set --protect 2001:db8:5::/48
 ```
 
 Wildcard mencakup semua tingkat subdomain, tanpa nama induk. Filter hanya
@@ -116,7 +166,7 @@ mengubah lalu lintas IPv4.
 `--protect` memasang kill switch khusus prefix IPv6 pilihan
 selama sesi. Pastikan peer mengizinkan tujuan di AllowedIPs. Hindari
 melindungi alamat endpoint WireGuard. Batas gabungan rute sesi adalah 64.
-Gunakan `--domains= --protect=` untuk menghapus pengaturan.
+Gunakan `wgshift config unset domains protect` untuk menghapus kedua daftar.
 
 Linux memakai tabel rute khusus dengan rute cadangan unreachable. Windows
 memerlukan Windows Firewall aktif dan membatasi adapter selain tunnel yang
@@ -349,10 +399,10 @@ Gunakan `wgshift help` untuk melihat perintah per kelompok. Bantuan dapat dibuka
 
 ```sh
 wgshift help config set
-wgshift settings --help
+wgshift config unset --help
 wgshift config route add -h
 wgshift config map add help
-wgshift help pool blacklist
+wgshift help config domain
 ```
 
 Alternatif tanpa mengetik UAC berulang: double-click `wgshift.exe` (atau jalankan

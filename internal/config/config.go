@@ -77,6 +77,8 @@ type SetInput struct {
 	IntervalSeconds        *int
 	AutoRotateTokens       *bool
 	TokenThresholdMillions *int
+	// FR-026: apply edits to the current profile while holding its session lock.
+	FeatureEdits []func(*Features)
 }
 
 // ConfigPath returns the config.json path under dataDir.
@@ -162,6 +164,8 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 		}
 		in.Interface = &name
 		wireGuard = data
+	}
+	if in.WireGuardPath != nil || len(in.FeatureEdits) > 0 {
 		dir := filepath.Dir(configPath)
 		if _, err := os.Stat(dir); err == nil {
 			lock := state.NewLock(state.LockPath(dir))
@@ -202,6 +206,9 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 		if in.TokenThresholdMillions != nil {
 			existing.TokenThresholdMillions = *in.TokenThresholdMillions
 		}
+		for _, edit := range in.FeatureEdits {
+			edit(&existing.Features)
+		}
 		if err := existing.Validate(); err != nil {
 			return Config{}, err
 		}
@@ -237,6 +244,9 @@ func Set(configPath, statePath string, in SetInput, now time.Time) (Config, erro
 	}
 	if in.TokenThresholdMillions != nil {
 		merged.TokenThresholdMillions = *in.TokenThresholdMillions
+	}
+	for _, edit := range in.FeatureEdits {
+		edit(&merged.Features)
 	}
 	if err := merged.Validate(); err != nil {
 		return Config{}, err

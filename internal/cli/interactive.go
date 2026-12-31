@@ -42,13 +42,10 @@ func configNeedsElevation(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "set", "show", "use", "profiles":
+	case "set", "show", "use", "profiles", "unset":
 		return true
-	case "route", "block", "map":
-		if len(args) < 2 || (args[1] != "add" && args[1] != "remove" && args[1] != "list") {
-			return false
-		}
-		return true
+	case "route", "block", "map", "domain", "protect", "blacklist":
+		return len(args) >= 2 && (args[1] == "add" || args[1] == "remove" || args[1] == "list" || args[1] == "clear")
 	default:
 		return false
 	}

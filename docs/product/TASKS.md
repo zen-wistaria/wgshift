@@ -59,6 +59,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-125 | Tray, layanan, backup dan update | FR-024 | T-121 | v1.3.0 | Tes digest, backup privat dan restore, build installer. Pilot tray, autostart dan update daring tersisa | review |
 | T-126 | Pembaruan rute domain menurut TTL dan wildcard | FR-025 | T-124 | Rute dinamis dan cleanup tanpa restart | Unit proxy dan daemon, integrasi Linux terisolasi dengan TTL dua detik dan rotasi, build Windows/Linux | review |
 | T-127 | Bantuan CLI per perintah dan subperintah | API-10, FR-014 | T-126 | Ringkasan per kelompok, bantuan topik dan referensi lengkap | Tes cakupan, tanpa UAC, 80 kolom dan pipa Windows/Linux | review |
+| T-128 | Satukan konfigurasi dan dokumentasikan penghapusan opsi | FR-026 | T-127 | Edit satu atau banyak aturan tanpa kehilangan opsi lain | Tes operasi daftar, kompatibilitas, lock dan bantuan | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

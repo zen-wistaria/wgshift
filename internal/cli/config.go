@@ -48,7 +48,12 @@ func runConfig(args []string, ctx commandContext) int {
 		return writeCLIError(ctx.stderr, "unknown_command", "config subcommand is required",
 			`run "wgshift help" for the command list`)
 	}
+	if len(args) >= 2 && args[1] == "clear" && (args[0] == "route" || args[0] == "map" || args[0] == "block") {
+		return runProfileEdit(args, ctx)
+	}
 	switch args[0] {
+	case "unset", "domain", "protect", "blacklist":
+		return runProfileEdit(args, ctx)
 	case "set":
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)
@@ -85,7 +90,7 @@ func runConfig(args []string, ctx commandContext) int {
 func runConfigRoute(args []string, ctx commandContext) int {
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config route subcommand is required",
-			`use "wgshift config route add|remove|list"`)
+			`use "wgshift config route add|remove|list|clear"`)
 	}
 	switch args[0] {
 	case "add":
@@ -106,14 +111,14 @@ func runConfigRoute(args []string, ctx commandContext) int {
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
 			fmt.Sprintf("unknown route subcommand %q", args[0]),
-			`use "wgshift config route add|remove|list"`)
+			`use "wgshift config route add|remove|list|clear"`)
 	}
 }
 
 func runConfigBlock(args []string, ctx commandContext) int {
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config block subcommand is required",
-			`use "wgshift config block add|remove|list"`)
+			`use "wgshift config block add|remove|list|clear"`)
 	}
 	switch args[0] {
 	case "add":
@@ -134,7 +139,7 @@ func runConfigBlock(args []string, ctx commandContext) int {
 	default:
 		return writeCLIError(ctx.stderr, "unknown_command",
 			fmt.Sprintf("unknown block subcommand %q", args[0]),
-			`use "wgshift config block add|remove|list"`)
+			`use "wgshift config block add|remove|list|clear"`)
 	}
 }
 
@@ -161,6 +166,8 @@ func runConfigSet(args []string, ctx commandContext) int {
 		return code
 	}
 	fs := flag.NewFlagSet("config set", flag.ContinueOnError)
+	in := config.SetInput{}
+	bindFeatureFlags(fs, &in)
 	var prefix, iface, wgPath, intervalStr, tokenThresholdStr string
 	var loopbackPrefix int
 	var autoRotateTokens bool
@@ -176,7 +183,6 @@ func runConfigSet(args []string, ctx commandContext) int {
 			configErrorHint(config.CodeInvalidConfig))
 	}
 	seen := visited(fs)
-	in := config.SetInput{}
 	if seen["prefix"] {
 		in.Prefix = &prefix
 	}
@@ -209,6 +215,9 @@ func runConfigSet(args []string, ctx commandContext) int {
 		in.TokenThresholdMillions = &millions
 	}
 	cfg, err := config.Set(ctx.configPath(), ctx.statePath(), in, ctx.now())
+	if err != nil && len(in.FeatureEdits) > 0 && (errorCode(err) == config.CodeInvalidConfig || errorCode(err) == config.CodeInvalidHost) {
+		return renderCommandError(ctx.stderr, err, "see wgshift config set --help")
+	}
 	if err != nil {
 		return renderCommandError(ctx.stderr, err, "")
 	}
@@ -220,6 +229,11 @@ func runConfigSet(args []string, ctx commandContext) int {
 	}
 	if err := writeConfigSummary(ctx.stdout, ctx.profile, ctx.configPath(), cfg); err != nil {
 		return 1
+	}
+	if len(in.FeatureEdits) > 0 {
+		if err := writeOptions(ctx.stdout, cfg.Features); err != nil {
+			return 1
+		}
 	}
 	return 0
 }
@@ -268,6 +282,9 @@ func runConfigShow(args []string, ctx commandContext) int {
 		return renderCommandError(ctx.stderr, err, "")
 	}
 	if err := writeConfigSummary(ctx.stdout, ctx.profile, ctx.configPath(), cfg); err != nil {
+		return 1
+	}
+	if err := writeOptions(ctx.stdout, cfg.Features); err != nil {
 		return 1
 	}
 	return 0
@@ -714,7 +731,7 @@ func configErrorHint(code string) string {
 	case "host_block_failed":
 		return `check DNS servers, loopback port 53 and OS resolver permissions`
 	case config.CodeInvalidConfig:
-		return `example: wgshift config set --profile work --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --wg-config wg0.conf`
+		return `see "wgshift config set --help" for profile options and examples`
 	case "state_mismatch":
 		return `run "wgshift reset" to align pool state with config`
 	case "invalid_state":

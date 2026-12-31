@@ -469,3 +469,5 @@ wgshift> exit
 S-01 mencakup help untuk doctor, settings, pool, history, autostart, tray, backup, restore dan update. S-02 menampilkan alamat rotasi acak tanpa opsi tambahan. S-04 mencantumkan jumlah subnet terpakai, riwayat terbaru lebih dulu dan hasil diagnosis OK/WARN/ERR. Menu tray Windows memakai label ASCII dan perintah CLI yang sama.
 
 FR-025. S-01 menampilkan contoh daftar domain persis dan wildcard di bantuan settings. S-04 menampilkan rute /128 dinamis dari sesi. Jangan mencetak nama kueri DNS dalam log pembaruan.
+
+FR-026. S-01 mengarahkan pengguna ke config set, show, unset dan perintah daftar. Tandai settings serta pool blacklist sebagai perintah kompatibilitas. Tampilkan nama perintah untuk melihat daftar lengkap jika ringkasan hanya menampilkan jumlah. Bantuan memuat contoh pelepasan opsi dan penghapusan satu aturan maupun seluruh daftar.

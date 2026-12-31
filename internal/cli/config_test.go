@@ -96,6 +96,19 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 		"  token threshold   0m\n"+
 		"  routes            0\n"+
 		"  blocked hosts     0\n", configPath)
+	options := "\nAutomation and DNS\n" +
+		"  schedule UTC      off\n" +
+		"  recycle           false\n" +
+		"  recycle delay     off\n" +
+		"  health            0s\n" +
+		"  reconnect         false\n" +
+		"  rotate failure    false\n" +
+		"  public IP probe   false\n" +
+		"  DNS cache         false\n" +
+		"  DoH               false\n" +
+		"  route domains     0  (wgshift config domain list)\n" +
+		"  protected IPv6    0  (wgshift config protect list)\n" +
+		"  blacklist         0  (wgshift config blacklist list)\n"
 	want := "Saving config...\n" + wantSummary
 	if res.stdout != want {
 		t.Errorf("config set stdout:\n%q\nwant:\n%q", res.stdout, want)
@@ -105,6 +118,7 @@ func TestConfigCLI_SetShowGolden(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("config show exit = %d, stderr = %q", res.code, res.stderr)
 	}
+	wantSummary += options
 	if res.stdout != wantSummary {
 		t.Errorf("config show stdout:\n%q\nwant:\n%q", res.stdout, wantSummary)
 	}

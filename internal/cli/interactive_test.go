@@ -15,6 +15,11 @@ func TestCommandNeedsElevation_FR014(t *testing.T) {
 	}{
 		{[]string{"status"}, true},
 		{[]string{"config", "show"}, true},
+		{[]string{"config", "domain", "clear"}, true},
+		{[]string{"config", "domain", "remove", "--host", "abc.com"}, true},
+		{[]string{"config", "unset", "health"}, true},
+		{[]string{"config", "protect", "list"}, true},
+		{[]string{"config", "blacklist", "add", "--ip", "2001:db8::1"}, true},
 		{[]string{"config", "profiles"}, true},
 		{[]string{"config", "profiles", "help"}, false},
 		{[]string{"start"}, true},

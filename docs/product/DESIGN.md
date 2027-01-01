@@ -504,3 +504,5 @@ FR-035 (T-147). Bantuan menjelaskan batasan direktori akar default dan sintaks r
 FR-036 (T-148). Tampilkan nilai lama dan baru dengan tanda minus dan plus. Nilai sensitif hanya diberi label changed (hidden).
 
 FR-037 (T-149). S-06 memperbolehkan penyuntingan baris aktif dengan keyboard. Tab ambigu menampilkan pilihan. Prompt memakai token primary saat pertama tampil dan setiap kali baris digambar ulang, termasuk setelah Tab dan navigasi riwayat. Teks perintah memakai warna terminal. Perintah history tetap untuk alokasi IPv6.
+
+FR-038 (T-150). Di S-06, clear atau cls membersihkan layar dan mengembalikan prompt ke kiri atas. Ctrl+L mempertahankan draf dan kursor. TTY polos menggulir satu layar penuh dengan baris kosong. Pipa tidak mendapat karakter kontrol.

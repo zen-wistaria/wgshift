@@ -415,6 +415,11 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 wgshift shell membuka prompt TTY pada Windows dan Linux. Prompt lama Windows tetap bekerja. Tab melengkapi perintah, flag dan profil. Panah menelusuri 100 perintah sesi tanpa menyimpan ke disk. Pulihkan mode terminal sesudah membaca, pertahankan mode non-TTY.
 
+### FR-038 - Bersihkan layar shell (T-150)
+
+- AC1 Perintah `clear` dan `cls` di prompt membersihkan layar tanpa mengubah sesi, riwayat, atau konfigurasi. Tab menawarkan keduanya.
+- AC2 Ctrl+L membersihkan layar dan menggambar ulang baris yang sedang diketik pada posisi kursor yang sama. Mode polos tetap bebas ANSI.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -830,6 +835,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.4.0 | Ganti nama profil (T-147) | Agen |
 | 2027-01-01 | 1.4.0 | Bandingkan konfigurasi dua profil (T-148) | Agen |
 | 2027-01-01 | 1.4.0 | Pelengkapan Tab dan riwayat prompt (T-149) | Agen |
+| 2027-01-01 | 1.4.0 | Pertahankan warna prompt dan bersihkan layar shell (T-149, T-150) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

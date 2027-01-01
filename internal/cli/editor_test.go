@@ -78,3 +78,35 @@ func TestPromptRedraw_FR037(t *testing.T) {
 		}
 	}
 }
+
+func TestClearScreen_FR038(t *testing.T) {
+	for _, style := range []Style{{tty: true, color: true}, {tty: true}, {}} {
+		var out, stderr bytes.Buffer
+		opts := runOptions{stdoutStyle: func(io.Writer) Style { return style }}
+		code := runInteractive(strings.NewReader("clear\nCLS\nexit\n"), &out, &stderr, opts)
+		if code != 0 || stderr.Len() != 0 || strings.Count(out.String(), style.prompt()) != 3 {
+			t.Fatalf("clear commands: %d, %q, %q", code, out.String(), stderr.String())
+		}
+		if style.color {
+			if strings.Count(out.String(), "\x1b[2J\x1b[H"+style.prompt()) != 2 {
+				t.Fatal(out.String())
+			}
+		} else if strings.Contains(out.String(), "\x1b") || strings.Contains(out.String(), "\n") != style.tty {
+			t.Fatalf("unexpected plain output %q", out.String())
+		}
+	}
+	for _, name := range []string{"clear", "cls"} {
+		if completed, _ := completeLine(name, ""); completed != name+" " {
+			t.Fatal(completed)
+		}
+	}
+}
+
+func TestClearShortcut_FR038(t *testing.T) {
+	var out bytes.Buffer
+	style := Style{tty: true, color: true}
+	line, err := editLine(strings.NewReader("stats\x1b[D\x0cu\r"), &out, style, "", nil)
+	if err != nil || line != "status" || !strings.Contains(out.String(), "\x1b[2J\x1b[H\r"+style.prompt()+"stats\b") {
+		t.Fatalf("lost draft or cursor: %q %v %q", line, err, out.String())
+	}
+}

@@ -6,6 +6,7 @@ package cli
 import (
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"unicode"
 )
@@ -104,7 +105,11 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 		if len(args) > 0 && args[0] == "wgshift" {
 			args = args[1:]
 		}
-		if len(args) > 0 {
+		if len(args) == 1 && (strings.EqualFold(args[0], "clear") || strings.EqualFold(args[0], "cls")) {
+			if err := clearScreen(stdout, style); err != nil {
+				return 1
+			}
+		} else if len(args) > 0 {
 			if opts.shellBase != "" {
 				args = append([]string{"--data-dir", opts.shellBase}, args...)
 			}
@@ -118,6 +123,25 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 			return 1
 		}
 	}
+}
+
+// FR-038: leave scrollback intact and keep plain terminals free of escapes.
+func clearScreen(out io.Writer, style Style) error {
+	if !style.IsTTY() {
+		return nil
+	}
+	clear := "\x1b[2J\x1b[H"
+	if !style.Enabled() {
+		rows := 24
+		if f, ok := out.(*os.File); ok {
+			if n := screenRows(f); n > 0 {
+				rows = n
+			}
+		}
+		clear = strings.Repeat("\n", rows)
+	}
+	_, err := io.WriteString(out, clear)
+	return err
 }
 
 // splitCommandLine splits one interactive input line into arguments, honoring

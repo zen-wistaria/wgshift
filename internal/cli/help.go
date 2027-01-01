@@ -468,6 +468,7 @@ Options:
 	{"autostart disable", "", "Disable automatic startup for the selected profile.", ""},
 	{"shell", "", "Open the interactive wgshift prompt in a terminal.", `Tab completes commands, options and profile names. Press Up or Down to
 recall recent commands. Use Left, Right and Backspace to edit the line.
+Type clear or cls to clear the screen. Ctrl+L keeps the current input.
 History stays in memory for this session. Type exit or quit to leave.
 The history command lists IP allocations, not typed commands.`},
 	{"tray", "", "Open the wgshift notification area icon on Windows.", ""},

@@ -18,7 +18,9 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 Buka `wgshift shell` di terminal administrator Windows atau `sudo wgshift shell`
 di Linux. Tab melengkapi perintah, opsi dan nama profil. Panah atas/bawah
 menelusuri 100 perintah terakhir dalam memori sesi. Perintah berisi URL
-privat dilewati. Ketik `exit` untuk keluar. Klik ganda di Windows tetap bisa.
+privat dilewati. Gunakan `clear` atau `cls` untuk membersihkan layar.
+Ctrl+L juga mempertahankan teks dan posisi kursor saat menyunting perintah.
+Ketik `exit` untuk keluar. Klik ganda di Windows tetap bisa.
 
 `config diff work lab` menampilkan perubahan konfigurasi tanpa menampilkan
 isi WireGuard atau URL privat. State dan waktu penyimpanan tidak dibandingkan.

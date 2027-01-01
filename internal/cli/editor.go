@@ -53,6 +53,8 @@ func completeLine(line, base string) (string, []string) {
 		if help && len(args) == 0 {
 			add("all")
 		} else if len(args) == 0 {
+			add("clear")
+			add("cls")
 			add("exit")
 			add("quit")
 		}
@@ -153,6 +155,11 @@ func editLine(in io.Reader, out io.Writer, style Style, base string, history []s
 			pos = 0
 		case 5:
 			pos = len(line)
+		case 12: // Ctrl+L
+			if err := clearScreen(out, style); err != nil {
+				return "", err
+			}
+			width = 0
 		case 21:
 			line = nil
 			pos = 0

@@ -25,3 +25,11 @@ func editMode(in *os.File, out io.Writer) (func(), error) {
 		}
 	}, nil
 }
+
+func screenRows(f *os.File) int {
+	var info windows.ConsoleScreenBufferInfo
+	if windows.GetConsoleScreenBufferInfo(windows.Handle(f.Fd()), &info) != nil {
+		return 0
+	}
+	return int(info.Window.Bottom-info.Window.Top) + 1
+}

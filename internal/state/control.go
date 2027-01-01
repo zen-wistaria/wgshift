@@ -15,6 +15,7 @@ import (
 
 const (
 	// Supported session control actions (E-05).
+	ActionLookup = "lookup"
 	ActionRules  = "rules"
 	ActionRotate = "rotate"
 	ActionStop   = "stop"
@@ -51,6 +52,10 @@ func NewControlRequest(now time.Time) (ControlMessage, error) {
 // NewStopRequest builds a stop request with a fresh id (FR-015).
 func NewStopRequest(now time.Time) (ControlMessage, error) {
 	return newControlRequest(ActionStop, now)
+}
+
+func NewLookupRequest(now time.Time) (ControlMessage, error) {
+	return newControlRequest(ActionLookup, now)
 }
 
 // FR-029: stage candidate lists separately to keep the E-05 size limit.
@@ -218,7 +223,7 @@ func validateControlCommon(m ControlMessage) error {
 	if !validControlID(m.ID) {
 		return errf(CodeInvalidControl, "control id must be 32 hex characters")
 	}
-	if m.Action != ActionRotate && m.Action != ActionStop && m.Action != ActionRules && m.Action != ActionRoutes {
+	if m.Action != ActionRotate && m.Action != ActionStop && m.Action != ActionRules && m.Action != ActionRoutes && m.Action != ActionLookup {
 		return errf(CodeInvalidControl, "unknown control action: %q", m.Action)
 	}
 	if !validTimestamp(m.CreatedAt) {

@@ -91,6 +91,8 @@ Usage: wgshift <command> [options]
 
 Profiles and routing:
   config       Manage profiles, rotation, DNS, routes and recovery.
+  route        Show live domain routes and refresh times.
+  dns          Compare upstream DNS with local proxy answers.
 
 Session:
   start        Start the tunnel and background session.
@@ -98,7 +100,6 @@ Session:
   rotate       Switch to a random unused subnet.
   stop         Stop the session and bring down the tunnel.
   watch        Monitor the selected profile and traffic rates.
-  route        Show live domain routes and refresh times.
   doctor       Check tunnel health, DNS and public IPv6 connectivity.
 
 Address pool:
@@ -114,13 +115,11 @@ System and files:
   update       Check for a release or update a portable binary.
   version      Print the installed version.
   about        Show version, author and license.
-  help         Show this index, a command guide or the full reference.
+  help         Show a command guide. Use "help all" for every command.
 
 Global options:
   --data-dir <path>   Override the data directory.
   -h, --help          Show help without administrator access.
-
-Try "wgshift config --help", "wgshift help config domain" or "wgshift help all".
 `
 
 func setupExample() string {
@@ -407,6 +406,12 @@ Use --once for one snapshot. Redirected output is always one snapshot.`},
 For static routes use "wgshift config route list".`},
 	{"route list", "", "Show current domain leases, remaining TTL and next local refresh.", `A mapped address has no TTL. A pending name is waiting for an answer.
 Wildcard rules appear once their subdomains have been queried.`},
+	{"dns", "lookup <domain>", "Compare upstream DNS with the running profile's DNS proxy.", "See wgshift dns lookup --help."},
+	{"dns lookup", "<domain>", "Inspect A and AAAA records before and after DNS rules.", `This queries the upstream even for blocked or mapped names.
+With no running proxy, only the system resolver is used.
+
+Example:
+  wgshift dns lookup example.com`},
 	{"doctor", "[--host <domain>] [--public]", "Check the running session, WireGuard interface and IPv6 address.", `Options:
   --host <domain>   Query A and AAAA records through the system resolver.
   --public          Compare the active address with the public IPv6 address

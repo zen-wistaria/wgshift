@@ -492,3 +492,5 @@ FR-017 (T-141). Daftar profil menunjukkan pending sebelum config set pertama dan
 FR-030 (T-142). S-04 mengizinkan pembaruan di tempat khusus watch pada terminal VT. Mode polos tetap linear.
 
 FR-031 (T-143). route list mengelompokkan IP menurut domain, terurut, termasuk keadaan kosong.
+
+FR-032 (T-144). S-04 memisahkan sumber, jenis record, status dan alamat. Beri tahu pengguna bahwa lookup juga meminta nama terblokir ke upstream.

@@ -47,6 +47,11 @@ func TestRules_FR012_FR019(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// FR-032: raw results bypass mapping and blocking, effective results use the live proxy.
+	report := proxy.Inspect(t.Context(), "both.example")
+	if len(report) != 2 || report[0].Upstream != "192.0.2.42" || report[0].Effective != "NODATA" || report[0].Rule != "blocked" || report[1].Effective != "2001:db8::2" || report[1].Rule != "mapped" {
+		t.Fatal(report)
+	}
 	for _, proto := range []string{"udp", "tcp"} {
 		for _, tc := range []struct {
 			name string

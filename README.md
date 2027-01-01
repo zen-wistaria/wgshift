@@ -15,6 +15,10 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 
 ## Panduan v1.4.0
 
+`wgshift dns lookup example.com` membandingkan A dan AAAA dari upstream
+dengan jawaban proxy aktif. Pemeriksaan ini juga mengirim nama yang diblokir
+atau dipetakan ke upstream. Tanpa proxy aktif hanya resolver sistem yang dipakai.
+
 `wgshift route list` menampilkan rute domain yang sedang aktif, sisa TTL,
 waktu pembaruan lokal dan status tiap alamat. Nama wildcard baru muncul
 sesudah ada permintaan AAAA. Untuk daftar statis gunakan `config route list`.

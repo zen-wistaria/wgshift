@@ -48,6 +48,9 @@ func extended(args []string, c commandContext) int {
 	if cmd == "route" {
 		return routeCommand(c, cfg, args)
 	}
+	if cmd == "dns" {
+		return lookupCommand(c, cfg, args)
+	}
 	if cmd == "doctor" {
 		return doctor(c, cfg, args)
 	}

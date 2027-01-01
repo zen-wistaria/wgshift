@@ -86,6 +86,10 @@ func (d *Daemon) pollControl(ctx context.Context, done chan controlResult, busy 
 	}
 	ch := make(chan controlResult, 1)
 	go func() {
+		if req.Action == state.ActionLookup {
+			ch <- controlResult{req: req, err: d.inspectDNS(ctx, req.ID)}
+			return
+		}
 		addr, err := d.rotate(ctx, state.RotationManual)
 		ch <- controlResult{req: req, addr: addr, err: err}
 	}()

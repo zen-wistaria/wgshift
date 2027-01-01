@@ -496,3 +496,5 @@ FR-031 (T-143). route list mengelompokkan IP menurut domain, terurut, termasuk k
 FR-032 (T-144). S-04 memisahkan sumber, jenis record, status dan alamat. Beri tahu pengguna bahwa lookup juga meminta nama terblokir ke upstream.
 
 FR-033 (T-145). S-04 laporan per IP membedakan hasil pemeriksaan rute dan uji TCP opsional.
+
+FR-034 (T-146). Tampilkan nama sumber dan tujuan tanpa kunci. Ingatkan agar tidak mengaktifkan salinan secara bersamaan.

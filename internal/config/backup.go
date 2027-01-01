@@ -129,6 +129,44 @@ func Restore(base, path, name string) error {
 	if err != nil {
 		return err
 	}
+	return installSnapshot(base, name, snap)
+}
+
+// FR-034: take the same consistent snapshot as backup without exporting keys.
+func CloneProfile(base, source, name string, now time.Time) error {
+	dir, err := profileEditDir(base, source)
+	if err != nil {
+		return err
+	}
+	if _, err := profileEditDir(base, name); err != nil || name == DefaultProfile {
+		return errf(CodeInvalidConfig, "invalid clone destination")
+	}
+	lock := state.NewLock(state.LockPath(dir))
+	if err := lock.Acquire(); err != nil {
+		return err
+	}
+	defer lock.Release()
+	if _, err := os.Lstat(state.SessionPath(dir)); !errors.Is(err, os.ErrNotExist) {
+		return errf(CodeInvalidConfig, "source has an unfinished session")
+	}
+	cfg, err := Load(ConfigPath(dir))
+	if err != nil {
+		return err
+	}
+	p, err := pool.New(cfg.Prefix, cfg.LoopbackPrefixLen)
+	if err != nil {
+		return err
+	}
+	ps, err := state.LoadPoolStateFor(state.StatePath(dir), p)
+	if errors.Is(err, os.ErrNotExist) {
+		ps = state.NewPoolState(p.Fingerprint(), now)
+	} else if err != nil {
+		return err
+	}
+	return installSnapshot(base, name, snapshot{1, cfg, ps})
+}
+
+func installSnapshot(base, name string, snap snapshot) error {
 	dest := ProfileDataDir(base, name)
 	if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
 		return errf(CodeInvalidConfig, "destination already exists or is unavailable")

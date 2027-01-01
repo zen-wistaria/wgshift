@@ -15,6 +15,10 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 
 ## Panduan v1.4.0
 
+`config profiles clone work lab` menyalin konfigurasi, kunci dan state pool
+profil yang berhenti. Pilihan profil tidak berubah. Jangan jalankan kedua
+salinan bersamaan karena identitas WireGuard sama.
+
 `wgshift route check example.com` memeriksa AAAA dari resolver sistem,
 interface pilihan OS, alamat sumber dan kecocokan dengan IP aktif.
 Tambahkan `--probe` untuk mencoba TCP 443 pada jalur yang cocok.

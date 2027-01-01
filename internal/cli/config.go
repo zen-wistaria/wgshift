@@ -354,6 +354,14 @@ func runConfigUse(args []string, ctx commandContext) int {
 
 func runConfigProfiles(args []string, ctx commandContext) int {
 	hint := "see wgshift config profiles --help"
+	if len(args) == 3 && args[0] == "clone" {
+		if err := config.CloneProfile(ctx.baseDir, args[1], args[2], ctx.now()); err != nil {
+			return renderCommandError(ctx.stderr, err, hint)
+		}
+		fmt.Fprintf(ctx.stdout, "Cloned profile %s to %s. Selection unchanged.\n", args[1], args[2])
+		fmt.Fprintln(ctx.stdout, "Keep the source and clone offline when using the other profile.")
+		return 0
+	}
 	if len(args) == 2 && (args[0] == "add" || args[0] == "remove") {
 		name := args[1]
 		if !config.ValidProfileName(name) {
@@ -386,7 +394,7 @@ func runConfigProfiles(args []string, ctx commandContext) int {
 		return 0
 	}
 	if len(args) > 0 && (len(args) != 1 || args[0] != "list") {
-		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "expected add <name>, remove <name> or list", hint)
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "expected add, remove, clone or list", hint)
 	}
 	names, selected, err := config.ListProfiles(ctx.baseDir)
 	if err != nil {

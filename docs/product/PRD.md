@@ -399,6 +399,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 route check <domain> membaca AAAA pada sistem, rute kernel, pilihan sumber dan lease termasuk TTL. OK hanya jika sumber dan interface cocok dengan profil aktif. --probe memeriksa TCP 443 melalui jalur yang cocok.
 
+### FR-034 - Salin profil privat (T-146)
+
+- AC1 config profiles clone <sumber> <tujuan> menyalin config lengkap dan state pool yang berhenti ke profil baru. Jangan salin layanan, log, lock atau mengubah pilihan.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -810,6 +814,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.4.0 | Daftar rute dinamis aktif (T-143) | Agen |
 | 2027-01-01 | 1.4.0 | Bandingkan DNS asli dan hasil proxy (T-144) | Agen |
 | 2027-01-01 | 1.4.0 | Pemeriksaan rute IPv6 per domain (T-145) | Agen |
+| 2027-01-01 | 1.4.0 | Salin profil privat (T-146) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

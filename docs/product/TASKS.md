@@ -77,6 +77,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-143 | Daftar rute dinamis aktif | FR-031 | T-142 | v1.4.0 | TTL, percobaan ulang, pemetaan lokal dan kontrol | review |
 | T-144 | Bandingkan DNS asli dan hasil proxy | FR-032 | T-143 | v1.4.0 | A, AAAA, block, map dan DNS tanpa proxy | review |
 | T-145 | Pemeriksaan rute IPv6 per domain | FR-033 | T-144 | v1.4.0 | Validasi sumber dan interface serta klasifikasi rute | review |
+| T-146 | Salin profil privat | FR-034 | T-145 | v1.4.0 | Impor, state dan konflik tujuan | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

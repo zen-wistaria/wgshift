@@ -432,3 +432,39 @@ func TestRemoveDefaultProfile_FR017(t *testing.T) {
 		}
 	}
 }
+
+func TestClone_FR034(t *testing.T) {
+	dir := t.TempDir()
+	cfg := importedConfig()
+	saveConfig(t, dir, cfg)
+	savePoolState(t, dir, cfg, 3, "")
+	invoke := func() cliRun {
+		return runCLI(t, []string{"--data-dir", dir, "config", "profiles", "clone", "default", "copy"}, true, cliTime)
+	}
+	lock := state.NewLock(state.LockPath(dir))
+	if err := lock.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	if r := invoke(); r.code != 1 {
+		t.Fatal(r)
+	}
+	lock.Release()
+	if r := invoke(); r.code != 0 || strings.Contains(r.stdout, "PrivateKey") {
+		t.Fatal(r)
+	}
+	dest := config.ProfileDataDir(dir, "copy")
+	got, err := config.Load(config.ConfigPath(dest))
+	if err != nil || got.WireGuardConfig != cfg.WireGuardConfig {
+		t.Fatal("missing import", err)
+	}
+	ps, err := state.LoadPoolState(state.StatePath(dest))
+	if err != nil || ps.NextIndex != 3 {
+		t.Fatal(ps, err)
+	}
+	if r := invoke(); r.code == 0 {
+		t.Fatal("overwrite")
+	}
+	if _, ok, _ := config.LoadSelectedProfile(dir); ok {
+		t.Fatal("selection changed")
+	}
+}

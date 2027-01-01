@@ -12,6 +12,11 @@ import (
 
 const interactivePrompt = "wgshift> "
 
+// FR-037: keep the initial prompt and every editor redraw identical.
+func (s Style) prompt() string {
+	return s.Paint(TokenPrimary, interactivePrompt)
+}
+
 // commandNeedsElevation reports whether args name a command that needs
 // administrator privileges on Windows.
 func commandNeedsElevation(args []string) bool {
@@ -80,10 +85,10 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 	var history []string
 	opts.inShell = true
 	for {
-		if _, err := io.WriteString(stdout, style.Paint(TokenPrimary, interactivePrompt)); err != nil {
+		if _, err := io.WriteString(stdout, style.prompt()); err != nil {
 			return 1
 		}
-		line, err := commandLine(in, stdout, opts.shellBase, history)
+		line, err := commandLine(in, stdout, style, opts.shellBase, history)
 		if err != nil && line == "" {
 			_, _ = io.WriteString(stdout, "\n")
 			if errors.Is(err, io.EOF) {

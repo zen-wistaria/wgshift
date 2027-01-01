@@ -100,7 +100,7 @@ func remember(history []string, line string) []string {
 	return history[max(0, len(history)-100):]
 }
 
-func commandLine(in io.Reader, out io.Writer, base string, history []string) (string, error) {
+func commandLine(in io.Reader, out io.Writer, style Style, base string, history []string) (string, error) {
 	input, ok := in.(*os.File)
 	if !ok || !isTTYFile(input) || !isTTYWriter(out) || os.Getenv("TERM") == "dumb" {
 		return readPromptLine(in, out)
@@ -110,7 +110,7 @@ func commandLine(in io.Reader, out io.Writer, base string, history []string) (st
 		return readPromptLine(in, out)
 	}
 	defer restore()
-	return editLine(in, out, base, history)
+	return editLine(in, out, style, base, history)
 }
 
 // Avoid reading past Enter: reset and restore may need the very next byte.
@@ -118,7 +118,8 @@ type keyReader struct{ io.Reader }
 
 func (k keyReader) Read(p []byte) (int, error) { return k.Reader.Read(p[:1]) }
 
-func editLine(in io.Reader, out io.Writer, base string, history []string) (string, error) {
+func editLine(in io.Reader, out io.Writer, style Style, base string, history []string) (string, error) {
+	prompt := style.prompt()
 	reader := bufio.NewReader(keyReader{in})
 	var line, draft []rune
 	pos, index, width := 0, len(history), 0
@@ -128,7 +129,7 @@ func editLine(in io.Reader, out io.Writer, base string, history []string) (strin
 		hi := min(len(line), lo+64)
 		visible := string(line[lo:hi])
 		pad := max(0, width-utf8.RuneCountInString(visible))
-		fmt.Fprint(out, "\r", interactivePrompt, visible, strings.Repeat(" ", pad), strings.Repeat("\b", hi-pos+pad))
+		fmt.Fprint(out, "\r", prompt, visible, strings.Repeat(" ", pad), strings.Repeat("\b", hi-pos+pad))
 		width = hi - lo
 	}
 	for {
@@ -139,7 +140,7 @@ func editLine(in io.Reader, out io.Writer, base string, history []string) (strin
 		switch r {
 		case '\n', '\r':
 			if len(line) > 62 {
-				fmt.Fprint(out, "\r", interactivePrompt, string(line))
+				fmt.Fprint(out, "\r", prompt, string(line))
 			}
 			fmt.Fprintln(out)
 			return string(line), nil

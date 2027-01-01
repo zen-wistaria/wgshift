@@ -44,15 +44,37 @@ func TestEditor_FR037(t *testing.T) {
 		"stat s\x1b[D\x7fu\r": "status",
 		"\x03":                "",
 	} {
-		got, err := editLine(strings.NewReader(input), &out, "", []string{"status", "version"})
+		got, err := editLine(strings.NewReader(input), &out, Style{}, "", []string{"status", "version"})
 		if err != nil || got != want {
 			t.Errorf("input %q -> %q, %v", input, got, err)
 		}
 	}
-	if _, err := editLine(strings.NewReader("\x04"), &out, "", nil); err != io.EOF {
+	if _, err := editLine(strings.NewReader("\x04"), &out, Style{}, "", nil); err != io.EOF {
 		t.Fatal(err)
 	}
 	if len(remember(nil, "config set --probe https://example.com/private")) != 0 {
 		t.Fatal("private URL in history")
+	}
+}
+
+func TestPromptRedraw_FR037(t *testing.T) {
+	for _, style := range []Style{{tty: true, color: true}, {tty: true}} {
+		want := style.Paint(TokenPrimary, interactivePrompt)
+		for _, keys := range []string{"\t\t", "rou\t", "\x1b[A\x1b[B", strings.Repeat("a", 65)} {
+			var out bytes.Buffer
+			_, err := editLine(strings.NewReader(keys+"\r"), &out, style, "", []string{"status"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			frames := strings.Split(out.String(), "\r")[1:]
+			if len(frames) < 2 {
+				t.Fatalf("missing prompt redraw for %q", keys)
+			}
+			for _, frame := range frames {
+				if !strings.HasPrefix(frame, want) || strings.Contains(strings.TrimPrefix(frame, want), "\x1b") {
+					t.Fatalf("expected only the prompt styled as %q, got %q", want, frame)
+				}
+			}
+		}
 	}
 }

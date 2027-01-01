@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -12,6 +13,8 @@ import (
 	"wgshift/internal/dnsproxy"
 
 	"github.com/miekg/dns"
+	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
 )
 
 func systemDNS() ([]netip.Addr, error) {
@@ -48,6 +51,31 @@ func checkDNSManager() error {
 	return err
 }
 
+// FR-012: resolved pins a per-link DNS request to the tunnel, bypassing
+// lo's 127/8 route. Deliver only the proxy /32 locally, even on IPv6-only
+// tunnels. The persisted DNS ID identifies the route during recovery.
+func resolvedProxyRoute(id, iface string, add bool) error {
+	link, err := netlink.LinkByName(iface)
+	if err != nil {
+		return err
+	}
+	route := &netlink.Route{
+		LinkIndex: link.Attrs().Index, Table: unix.RT_TABLE_LOCAL,
+		Type: unix.RTN_LOCAL, Scope: netlink.SCOPE_HOST,
+		Protocol: staticProtocol, Priority: policyTable(id),
+		Dst: ipNetwork(netip.PrefixFrom(netip.MustParseAddr(dnsproxy.Loopback), 32)),
+		Src: net.IPv4(127, 0, 0, 1).To4(),
+	}
+	if add {
+		return netlink.RouteAdd(route)
+	}
+	err = netlink.RouteDel(route)
+	if errors.Is(err, unix.ESRCH) || errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENODEV) {
+		return nil
+	}
+	return err
+}
+
 func applyDNS(ctx context.Context, id, iface string, names, search []string, servers []netip.Addr) error {
 	var dns []string
 	if len(names) > 0 {
@@ -63,6 +91,11 @@ func applyDNS(ctx context.Context, id, iface string, names, search []string, ser
 		}
 	}
 	if usesResolved() {
+		if len(names) > 0 {
+			if err := resolvedProxyRoute(id, iface, true); err != nil {
+				return err
+			}
+		}
 		if len(dns) > 0 {
 			if err := exec.CommandContext(ctx, "resolvectl", append([]string{"dns", iface}, dns...)...).Run(); err != nil {
 				return err
@@ -95,7 +128,10 @@ func (IPRunner) RemoveDNS(ctx context.Context, id, iface string) error {
 		if err != nil || !exists {
 			return err
 		}
-		return exec.CommandContext(ctx, "resolvectl", "revert", iface).Run()
+		if err := exec.CommandContext(ctx, "resolvectl", "revert", iface).Run(); err != nil {
+			return err
+		}
+		return resolvedProxyRoute(id, iface, false)
 	}
 	return exec.CommandContext(ctx, "resolvconf", "-d", "lo."+id, "-f").Run()
 }

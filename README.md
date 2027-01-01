@@ -13,7 +13,13 @@ selama sesi aktif dan dibersihkan otomatis saat stop.
 Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 `docs/product/DESIGN.md`, dan rencana kerja di `docs/product/TASKS.md`.
 
-## Panduan v1.3.0
+## Panduan v1.4.0
+
+Jalankan `wgshift watch` untuk memantau IP aktif, pemakaian pool, handshake
+terbaru, trafik seluruh peer dan jadwal lokal. Laju muncul setelah dua sampel.
+Gunakan `watch --interval 5s` atau `watch --once`. Ctrl+C menutup tampilan
+tanpa menghentikan tunnel. Output pipa hanya berisi satu sampel.
+
 
 Gunakan terminal Administrator di Windows atau sudo di Linux untuk mengubah
 profil. Bantuan dapat dibuka tanpa hak admin. Jalankan `wgshift config --help`
@@ -357,7 +363,7 @@ CGO_ENABLED=0 go build -o bin/wgshift ./cmd/wgshift
 python3 packaging/linux/build.py
 ```
 
-Tag versi semantik seperti `v1.3.0` memicu `.github/workflows/release.yml`.
+Tag versi semantik seperti `v1.4.0` memicu `.github/workflows/release.yml`.
 Job Linux dan Windows membangun aset secara terpisah. Job publikasi menunggu
 keduanya, memeriksa kelengkapan file, membuat `SHA256SUMS`, dan menerbitkan
 aset termasuk `THIRD-PARTY.txt` dan `WireGuardNT-LICENSE.txt`.

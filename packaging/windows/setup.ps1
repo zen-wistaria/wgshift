@@ -1,4 +1,4 @@
-param([string]$Version = '1.3.0')
+param([string]$Version = '1.4.0')
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][a-zA-Z0-9.-]+)?$') {throw 'Invalid package version'}
 Push-Location (Join-Path $PSScriptRoot '../..')

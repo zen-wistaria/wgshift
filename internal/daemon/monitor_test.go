@@ -9,7 +9,7 @@ import (
 
 func TestMonitor_FR022(t *testing.T) {
 	now := time.Date(2026, 1, 1, 23, 59, 0, 0, time.UTC)
-	if nextDaily(now, "00:00") != time.Minute {
+	if NextDaily(now, "00:00") != time.Minute {
 		t.Fatal("midnight")
 	}
 	var b recoveryBudget

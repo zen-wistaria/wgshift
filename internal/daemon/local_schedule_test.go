@@ -43,7 +43,7 @@ func TestDailyCalendar_FR022(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := nextDaily(now, tt.clock); got != tt.want {
+		if got := NextDaily(now, tt.clock); got != tt.want {
 			t.Errorf("%s to %s: got %v, want %v", tt.now, tt.clock, got, tt.want)
 		}
 	}

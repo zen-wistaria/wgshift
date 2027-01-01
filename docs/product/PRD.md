@@ -383,6 +383,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 - AC10 `config profiles list` dan `config profiles` menampilkan kolom CONFIG berisi pending atau saved. Abaikan direktori tanpa config maupun penanda.
 - AC11 `config profiles remove <nama>` hanya menghapus file milik profil. Tolak sesi aktif, sesi yang perlu pemulihan dan autostart terpasang. Hapus pilihan jika nama terpilih dihapus. Aturan fallback root default tetap berlaku. Pertahankan backup dan profil lain, termasuk ketika menghapus default.
 
+### FR-030 - Dashboard watch (T-142)
+
+- AC1 watch membaca profil, sesi, IP pool, handshake terakhir, total byte, laju dan jadwal lokal setiap dua detik atau --interval. Ctrl+C hanya menghentikan watch. --once dan pipa mencetak satu snapshot.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -790,6 +794,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.3.0 | Reset pool harian per profil (T-139) | Agen |
 | 2027-01-01 | 1.3.0 | Jadwal rotasi dan reset mengikuti waktu lokal (T-140) | Agen |
 | 2027-01-01 | 1.3.0 | Tambah, pilih, daftar dan hapus profil (T-141) | Agen |
+| 2027-01-01 | 1.4.0 | Dashboard watch (T-142) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

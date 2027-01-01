@@ -97,6 +97,7 @@ Session:
   status       Show the active IPv6 address, peers and routes.
   rotate       Switch to a random unused subnet.
   stop         Stop the session and bring down the tunnel.
+  watch        Monitor the selected profile and traffic rates.
   doctor       Check tunnel health, DNS and public IPv6 connectivity.
 
 Address pool:
@@ -395,6 +396,10 @@ Use "wgshift status" to check the active address and routes.`},
 	{"rotate", "", "Switch the running session to a random unused IPv6 subnet.", `Subnets stay marked as used until reset or automatic recycling.
 Check remaining capacity with "wgshift pool status".`},
 	{"stop", "", "Stop the session, clean up its network changes and close WireGuard.", `The next start resumes the last address. Pool usage is preserved.`},
+	{"watch", "[--once] [--interval 2s]", "Monitor the selected profile, traffic and local schedules.", `Refresh every 2s. Use --interval with a duration of at least 1s.
+Rates appear after two samples. A dash means data is unavailable.
+Ctrl+C exits the monitor and leaves the tunnel running.
+Use --once for one snapshot. Redirected output is always one snapshot.`},
 	{"doctor", "[--host <domain>] [--public]", "Check the running session, WireGuard interface and IPv6 address.", `Options:
   --host <domain>   Query A and AAAA records through the system resolver.
   --public          Compare the active address with the public IPv6 address

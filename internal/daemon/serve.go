@@ -56,7 +56,7 @@ func (d *Daemon) Serve(ctx context.Context) error {
 	// A shared deadline must always reset before it rotates.
 	shared := resetClock != "" && resetClock == d.cfg.Features.Schedule
 	if resetClock != "" && !shared {
-		resetTimer = d.after(nextDaily(d.now(), resetClock))
+		resetTimer = d.after(NextDaily(d.now(), resetClock))
 	}
 	resetPool := func() {
 		if d.resetDailyPool() && tokenEnabled {
@@ -68,7 +68,7 @@ func (d *Daemon) Serve(ctx context.Context) error {
 	}
 	var budget recoveryBudget
 	if d.cfg.Features.Schedule != "" {
-		daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
+		daily = d.after(NextDaily(d.now(), d.cfg.Features.Schedule))
 	}
 	healthInterval := time.Duration(d.cfg.Features.Health) * time.Second
 	if healthInterval > 0 {
@@ -101,13 +101,13 @@ func (d *Daemon) Serve(ctx context.Context) error {
 			return d.Stop(ctx)
 		case <-resetTimer:
 			resetPool()
-			resetTimer = d.after(nextDaily(d.now(), resetClock))
+			resetTimer = d.after(NextDaily(d.now(), resetClock))
 		case <-daily:
 			if shared {
 				resetPool()
 			}
 			_ = d.Rotate(ctx, state.RotationSchedule)
-			daily = d.after(nextDaily(d.now(), d.cfg.Features.Schedule))
+			daily = d.after(NextDaily(d.now(), d.cfg.Features.Schedule))
 		case <-health:
 			if !busy {
 				if err := d.monitor(ctx, &budget); err != nil {

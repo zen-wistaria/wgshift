@@ -27,7 +27,7 @@ func dailySlot(now time.Time, clock string, dayOffset int) time.Time {
 	return slot
 }
 
-func nextDaily(now time.Time, clock string) time.Duration {
+func NextDaily(now time.Time, clock string) time.Duration {
 	next := dailySlot(now, clock, 0)
 	if !next.After(now) {
 		next = dailySlot(now, clock, 1)

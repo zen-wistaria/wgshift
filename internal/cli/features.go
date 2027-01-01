@@ -42,6 +42,9 @@ func extended(args []string, c commandContext) int {
 	if err != nil {
 		return fail(err)
 	}
+	if cmd == "watch" {
+		return watchCommand(c, cfg, args)
+	}
 	if cmd == "doctor" {
 		return doctor(c, cfg, args)
 	}

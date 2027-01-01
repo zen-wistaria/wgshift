@@ -434,7 +434,7 @@ wgshift> exit
 - [x] Semua pasangan teks yang dikirim ke terminal ≥ 4.5:1 di mode terang dan gelap (lihat §3).
 - [x] Status tidak pernah disampaikan hanya dengan warna; selalu ada label teks.
 - [x] Mode `NO_COLOR` dan non-TTY menghasilkan teks polos tanpa escape ANSI; semua informasi tetap ada.
-- [x] Output linear dan dapat dibaca pembaca layar; tidak ada kursor yang dipindahkan atau layar penuh.
+- [x] Output biasa linear dan dapat dibaca pembaca layar. Watch mendukung --once untuk pembaca layar.
 - [x] Prompt `reset` memakai default aman `N`; jawaban kosong membatalkan; prompt hanya di TTY.
 - [x] Prompt interaktif Windows tidak memiliki batas waktu input; `exit`/`quit` dan EOF selalu tersedia; output tanpa warna tetap terbaca; error tidak menutup prompt.
 - [x] Pesan UAC dibatalkan memakai format `error[permission_denied]` dan exit code 1 yang sama dengan error izin lain.
@@ -488,3 +488,5 @@ FR-021 (T-139). Config show memisahkan waktu rotasi dan reset dalam waktu lokal.
 FR-022 (T-140). Config show dan bantuan perintah menandai kedua jadwal sebagai waktu lokal.
 
 FR-017 (T-141). Daftar profil menunjukkan pending sebelum config set pertama dan saved setelahnya. Add menampilkan arahan untuk menyelesaikan konfigurasi.
+
+FR-030 (T-142). S-04 mengizinkan pembaruan di tempat khusus watch pada terminal VT. Mode polos tetap linear.

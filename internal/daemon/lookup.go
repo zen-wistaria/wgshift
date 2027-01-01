@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
 	"wgshift/internal/config"
 	"wgshift/internal/dnsproxy"
 	"wgshift/internal/state"
@@ -19,7 +20,9 @@ func (d *Daemon) inspectDNS(ctx context.Context, id string) error {
 		return &Error{Code: config.CodeInvalidHost, Message: "invalid diagnostic host"}
 	}
 	d.mu.Lock()
-	proxy, ok := d.dnsProxy.(*dnsproxy.Server)
+	proxy, ok := d.dnsProxy.(interface {
+		Inspect(context.Context, string) []dnsproxy.Result
+	})
 	d.mu.Unlock()
 	if !ok {
 		return &Error{Code: CodeNotRunning, Message: "no active DNS proxy"}

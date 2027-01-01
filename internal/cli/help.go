@@ -112,7 +112,7 @@ System and files:
   tray         Open the Windows notification area icon.
   backup       Save a private copy of the profile and pool state.
   restore      Import a backup as a new profile.
-  update       Check for a release or update a portable binary.
+  update       Check for updates or upgrade this installation.
   version      Print the installed version.
   about        Show version, author and license.
   help         Show a command guide. Use "help all" for every command.
@@ -492,9 +492,23 @@ Examples:
   wgshift restore work.json --as recovered
   wgshift config use recovered`},
 	{"update", "[--apply]", "Check GitHub for a newer stable version of wgshift.", `Options:
-  --apply   Download and verify the update for a portable installation.
+  --apply   Download, verify size and SHA-256, then install the update.
 
-For packaged installations, use the installer or package manager.`},
+Without --apply, check only. Run as Administrator or root.
+Stop all sessions, including custom data directories, and close the tray.
+
+Automatic selection:
+  Portable         Replace the current portable binary.
+  Windows setup    Run the installer in Program Files without rebooting.
+  Linux DEB/RPM    Upgrade /usr/bin/wgshift with dpkg or rpm.
+                   Unknown package ownership blocks the update.
+
+The shell exits after a successful upgrade. Reopen wgshift to continue.
+Profiles are preserved. Start the tunnel again when ready.
+
+Examples:
+  wgshift update
+  wgshift update --apply`},
 	{"version", "", "Print the installed wgshift version.", ""},
 	{"about", "", "Show the application description, version, author and license.", ""},
 	{"help", "[command ... | all]", "Show the command index, a specific topic or the full reference.", `Examples:

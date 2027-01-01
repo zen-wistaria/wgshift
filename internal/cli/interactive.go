@@ -85,6 +85,8 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 	style := opts.stdoutStyle(stdout)
 	var history []string
 	opts.inShell = true
+	updated := false
+	opts.onUpdated = func() { updated = true }
 	for {
 		if _, err := io.WriteString(stdout, style.prompt()); err != nil {
 			return 1
@@ -116,6 +118,9 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 				args = append([]string{"--data-dir", opts.shellBase}, args...)
 			}
 			_ = runWith(args, stdout, stderr, opts)
+			if updated {
+				return 0
+			}
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {

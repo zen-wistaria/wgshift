@@ -317,7 +317,7 @@ Ketentuan ini menggantikan ketentuan sebelumnya jika menyangkut urutan indeks, a
 - FR-021 (T-122) E-03 menyimpan jumlah terpakai, indeks acak berurutan sesuai waktu alokasi dan riwayat waktu UTC, alamat serta alasan. Indeks lama 0 sampai next_index lama dikurangi satu tetap terpakai tanpa enumerasi. Semua pemicu memilih seragam dari subnet tersisa, tidak mengulang sampai reset atau recycle eksplisit ketika habis. Recycle tidak memilih alamat aktif dan mendukung jeda opsional sejak alokasi terakhir. Blacklist IP atau subnet melarang alokasi subnet yang dicakup. Stop/start melanjutkan alamat aktif. Kegagalan rotasi mempertahankan state. Riwayat dibatasi 1000 entri.
 - FR-022 (T-123) E-01 menambah opsi profil untuk jadwal lokal harian, pemantauan berkala, verifikasi egress IPv6 via HTTPS, reconnect dan rotasi setelah gagal berulang, dengan batas percobaan. Doctor melaporkan kondisi lokal dan opsional uji DNS dan IP publik. Fitur tambahan nonaktif secara default.
 - FR-023 (T-124) Wildcard *.domain hanya memblokir A subdomain, dengan apex tetap mengikuti aturan biasa. Proxy mendukung cache TTL terbatas dan DoH HTTPS tanpa fallback plaintext. Route domain IPv6 menggunakan AAAA dan kepemilikan sesi sesuai FR-025. Kill switch membatasi tujuan IPv6 pilihan ke tunnel selama sesi. Tidak ada fitur blok DNS IPv6.
-- FR-024 (T-125) Autostart profil melalui layanan sistem, tray native Windows, pemeriksaan dan pemasangan pembaruan portable terverifikasi, backup privat dan restore ke profil baru tanpa menimpa state. Seluruhnya memakai executable yang sama. Tidak ada pengaktifan otomatis saat upgrade.
+- FR-024 (T-125) Autostart profil melalui layanan sistem, tray native Windows, pemeriksaan dan pemasangan pembaruan terverifikasi untuk portable, installer Windows, DEB dan RPM, backup privat dan restore ke profil baru tanpa menimpa state. Seluruhnya memakai executable yang sama. Tidak ada pengaktifan otomatis saat upgrade.
 
 E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule, health_seconds, reconnect, rotate_failure, probe, cache, doh, domains dan protect. E-03 draws menyimpan indeks pilihan acak. Panjang bagian sekuensial lama adalah next_index dikurangi banyaknya draws. E-03 history menampung 1000 hasil terakhir. E-04 guard_id dan protected dicatat sebelum aturan OS. Pemicu tambahan schedule dan failure memakai mekanisme rotasi yang sama. Perintah dan batas operasional di README bagian Panduan v1.3.0.
 
@@ -419,6 +419,12 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 Perintah `clear` dan `cls` di prompt membersihkan layar tanpa mengubah sesi, riwayat, atau konfigurasi. Tab menawarkan keduanya.
 - AC2 Ctrl+L membersihkan layar dan menggambar ulang baris yang sedang diketik pada posisi kursor yang sama. Mode polos tetap bebas ANSI.
+
+### FR-024 - Pembaruan sesuai jenis instalasi (T-151)
+
+- AC1 `update` memeriksa versi stabil, menjelaskan metode yang terdeteksi dan tidak mengunduh paket. `update --apply` memilih aset untuk OS, arsitektur dan metode tersebut. Instalasi Windows memakai setup di Program Files, Linux memakai dpkg atau rpm bila paket wgshift terdeteksi sebagai pemilik /usr/bin/wgshift. Tolak pemilik paket yang tidak pasti. Pertahankan dukungan portable.
+- AC2 Periksa ukuran dan SHA-256 metadata GitHub sebelum menjalankan installer atau mengganti file. Tolak sesi aktif atau belum bersih. Pertahankan konfigurasi dan jangan memulai ulang tunnel. Pulihkan EXE Windows sebelumnya bila setup gagal.
+- AC3 Tampilkan kegagalan melalui update_failed. Setelah berhasil, keluar dari prompt agar pengguna menjalankan versi baru. Help menjelaskan metode, izin dan prasyarat.
 
 ## 8. Peran & Izin
 
@@ -836,6 +842,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.4.0 | Bandingkan konfigurasi dua profil (T-148) | Agen |
 | 2027-01-01 | 1.4.0 | Pelengkapan Tab dan riwayat prompt (T-149) | Agen |
 | 2027-01-01 | 1.4.0 | Pertahankan warna prompt dan bersihkan layar shell sebelum pemulihan buffer Windows (T-149, T-150) | Agen |
+| 2027-01-01 | Berikutnya | Update otomatis portable, setup Windows, DEB dan RPM (T-151) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

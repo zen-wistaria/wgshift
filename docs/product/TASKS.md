@@ -82,6 +82,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-148 | Bandingkan konfigurasi dua profil | FR-036 | T-147 | v1.4.0 | Perubahan, pengaturan identik dan kerahasiaan | review |
 | T-149 | Pelengkapan Tab dan riwayat prompt | FR-037 | T-148 | v1.4.0 | Tab, opsi, nama profil, panah, EOF dan input biasa | review |
 | T-150 | Bersihkan layar shell | FR-038 | T-149 | v1.4.0 | clear, cls, Ctrl+L, posisi kursor, mode polos dan isi layar konsol Windows dengan scrollback | review |
+| T-151 | Update otomatis sesuai instalasi | FR-024 | T-125 | Berikutnya | Uji Inno Setup terisolasi, simulasi DEB/RPM, digest, sesi, pemulihan dan help | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

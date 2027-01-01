@@ -506,3 +506,5 @@ FR-036 (T-148). Tampilkan nilai lama dan baru dengan tanda minus dan plus. Nilai
 FR-037 (T-149). S-06 memperbolehkan penyuntingan baris aktif dengan keyboard. Tab ambigu menampilkan pilihan. Prompt memakai token primary saat pertama tampil dan setiap kali baris digambar ulang, termasuk setelah Tab dan navigasi riwayat. Teks perintah memakai warna terminal. Perintah history tetap untuk alokasi IPv6.
 
 FR-038 (T-150). Di S-06, clear atau cls membersihkan layar dan mengembalikan prompt ke kiri atas. Editor menjalankan clear dan cls sebelum ukuran buffer konsol Windows dipulihkan. Panah atas tetap memanggil perintah sebelumnya. Ctrl+L mempertahankan draf dan kursor. TTY polos menggulir satu layar penuh dengan baris kosong. Pipa tidak mendapat karakter kontrol.
+
+FR-024 (T-151). S-01 menjelaskan update --apply. Tampilkan versi terpasang dan terbaru, jenis instalasi, verifikasi dan hasil. Saat paket tidak dikenali, jelaskan cara memperbarui secara manual. Prompt ditutup hanya setelah upgrade berhasil.

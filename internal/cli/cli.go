@@ -29,6 +29,7 @@ const License = "MIT"
 
 // runOptions holds injectable dependencies for tests.
 type runOptions struct {
+	onUpdated       func()
 	shellBase       string
 	inShell         bool
 	isAdmin         func() bool

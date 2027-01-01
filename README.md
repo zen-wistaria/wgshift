@@ -299,10 +299,22 @@ Restore hanya boleh ke nama profil baru dan tidak mengubah pilihan
 aktif. Hindari menjalankan salinan profil bersamaan atau memulihkan snapshot
 lama jika ingin mempertahankan seluruh tanda terpakai.
 
-Update memeriksa rilis stabil GitHub. `--apply` mengunduh binary portable
-yang lebih baru dan memeriksa ukuran serta digest SHA-256 dari metadata
-rilis. Hentikan semua sesi termasuk direktori data khusus dahulu. Gunakan
-installer atau package manager untuk instalasi yang dikelola sistem.
+Jalankan `wgshift update` sebagai Administrator atau root untuk memeriksa
+rilis stabil GitHub. Jika tersedia pembaruan, hentikan semua sesi termasuk
+yang memakai `--data-dir` khusus dan tutup tray. Jalankan
+`wgshift update --apply`. Setelah ukuran dan SHA-256 cocok dengan metadata
+rilis, wgshift memakai metode instalasi yang terdeteksi.
+
+- Portable mengganti binary di lokasi asal.
+- Windows di `Program Files\wgshift` menjalankan installer tanpa reboot.
+- Linux memeriksa pemilik paket `/usr/bin/wgshift` dan menjalankan
+  `dpkg --install` untuk DEB atau `rpm --upgrade` untuk RPM. Jika pemiliknya
+  tidak dapat dipastikan, perbarui secara manual.
+
+Profil tetap tersimpan. Setelah berhasil, prompt interaktif ditutup.
+Buka kembali wgshift dan jalankan `start` saat siap. Untuk instalasi lama
+yang hanya mendukung pembaruan portable, pasang versi dengan dukungan ini
+sekali melalui installer atau paket yang sesuai.
 
 ## Prasyarat
 

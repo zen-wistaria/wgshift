@@ -494,3 +494,5 @@ FR-030 (T-142). S-04 mengizinkan pembaruan di tempat khusus watch pada terminal 
 FR-031 (T-143). route list mengelompokkan IP menurut domain, terurut, termasuk keadaan kosong.
 
 FR-032 (T-144). S-04 memisahkan sumber, jenis record, status dan alamat. Beri tahu pengguna bahwa lookup juga meminta nama terblokir ke upstream.
+
+FR-033 (T-145). S-04 laporan per IP membedakan hasil pemeriksaan rute dan uji TCP opsional.

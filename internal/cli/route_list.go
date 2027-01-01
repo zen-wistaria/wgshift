@@ -11,8 +11,11 @@ import (
 
 // FR-031: query the session owner, since wildcard leases are not config entries.
 func routeCommand(c commandContext, cfg config.Config, args []string) int {
+	if len(args) > 0 && args[0] == "check" {
+		return checkRoute(c, cfg, args)
+	}
 	if len(args) != 1 || args[0] != "list" {
-		return writeCLIError(c.stderr, config.CodeInvalidConfig, "expected route list", "see wgshift route --help")
+		return writeCLIError(c.stderr, config.CodeInvalidConfig, "expected route list or check", "see wgshift route --help")
 	}
 	held, err := state.NewLock(state.LockPath(c.dataDir)).Held()
 	if err != nil {
@@ -26,21 +29,9 @@ func routeCommand(c commandContext, cfg config.Config, args []string) int {
 		fmt.Fprintln(c.stdout, "No domain routes configured.")
 		return 0
 	}
-	req, err := state.NewRoutesRequest(c.now())
-	if err != nil {
-		return renderReadError(c.stderr, err, "request")
-	}
-	dir := state.RulesDir(c.dataDir, req.ID)
-	if err := os.Mkdir(dir, 0700); err != nil {
-		return renderReadError(c.stderr, err, "route snapshot")
-	}
-	defer os.RemoveAll(dir)
-	if code := exchangeControl(c, req, "read domain routes"); code != 0 {
+	rows, code := readLeases(c)
+	if code != 0 {
 		return code
-	}
-	rows, err := state.ReadRoutes(dir)
-	if err != nil {
-		return renderReadError(c.stderr, err, "route snapshot")
 	}
 	fmt.Fprintln(c.stdout, "Profile:", c.profile)
 	if len(rows) == 0 {
@@ -67,4 +58,24 @@ func routeCommand(c commandContext, cfg config.Config, args []string) int {
 		fmt.Fprintf(c.stdout, "  TTL %-10s refresh local %-8s  %s\n", ttl, refresh, r.Status)
 	}
 	return 0
+}
+
+func readLeases(c commandContext) ([]state.DomainRoute, int) {
+	req, err := state.NewRoutesRequest(c.now())
+	if err != nil {
+		return nil, renderReadError(c.stderr, err, "request")
+	}
+	dir := state.RulesDir(c.dataDir, req.ID)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return nil, renderReadError(c.stderr, err, "route snapshot")
+	}
+	defer os.RemoveAll(dir)
+	if code := exchangeControl(c, req, "read domain routes"); code != 0 {
+		return nil, code
+	}
+	rows, err := state.ReadRoutes(dir)
+	if err != nil {
+		return nil, renderReadError(c.stderr, err, "route snapshot")
+	}
+	return rows, 0
 }

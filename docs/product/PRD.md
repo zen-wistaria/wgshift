@@ -395,6 +395,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 dns lookup <domain> membandingkan A dan AAAA dari upstream sesi termasuk DoH dengan jawaban proxy. Kirim nama hanya untuk pemeriksaan eksplisit, melalui direktori sementara privat E-05 lookup. Tanpa proxy tampilkan hasil resolver sistem.
 
+### FR-033 - Pemeriksaan rute IPv6 per domain (T-145)
+
+- AC1 route check <domain> membaca AAAA pada sistem, rute kernel, pilihan sumber dan lease termasuk TTL. OK hanya jika sumber dan interface cocok dengan profil aktif. --probe memeriksa TCP 443 melalui jalur yang cocok.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -805,6 +809,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.4.0 | Dashboard watch (T-142) | Agen |
 | 2027-01-01 | 1.4.0 | Daftar rute dinamis aktif (T-143) | Agen |
 | 2027-01-01 | 1.4.0 | Bandingkan DNS asli dan hasil proxy (T-144) | Agen |
+| 2027-01-01 | 1.4.0 | Pemeriksaan rute IPv6 per domain (T-145) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

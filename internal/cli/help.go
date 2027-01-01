@@ -91,7 +91,7 @@ Usage: wgshift <command> [options]
 
 Profiles and routing:
   config       Manage profiles, rotation, DNS, routes and recovery.
-  route        Show live domain routes and refresh times.
+  route        Check IPv6 paths and list live domain routes.
   dns          Compare upstream DNS with local proxy answers.
 
 Session:
@@ -401,9 +401,16 @@ Rates appear after two samples. A dash means data is unavailable.
 Ctrl+C exits the monitor and leaves the tunnel running.
 Use --once for one snapshot. Redirected output is always one snapshot.`},
 	{"route", "<subcommand>", "Inspect IPv6 routes for the running session.", `Subcommands:
+  check   Check the OS route and source address for a domain.
   list    List active domain routes, TTLs and local refresh times.
 
 For static routes use "wgshift config route list".`},
+	{"route check", "<domain> [--probe]", "Check the system AAAA answers, IPv6 path and active source address.", `Reports the selected interface and source address for each IPv6 result.
+Use --probe to try TCP port 443 only on matching tunnel paths.
+A failed TCP check can also mean that the site has no HTTPS service.
+
+Example:
+  wgshift route check example.com --probe`},
 	{"route list", "", "Show current domain leases, remaining TTL and next local refresh.", `A mapped address has no TTL. A pending name is waiting for an answer.
 Wildcard rules appear once their subdomains have been queried.`},
 	{"dns", "lookup <domain>", "Compare upstream DNS with the running profile's DNS proxy.", "See wgshift dns lookup --help."},

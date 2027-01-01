@@ -52,7 +52,7 @@ func TestHelpTopics_API10_FR014(t *testing.T) {
 		"config block", "config block add", "config block remove", "config block list",
 		"config map", "config map add", "config map remove", "config map list",
 		"config route", "config route add", "config route remove", "config route list",
-		"start", "stop", "rotate", "reset", "status", "doctor", "dns", "dns lookup", "route", "route list", "watch", "history",
+		"start", "stop", "rotate", "reset", "status", "doctor", "dns", "dns lookup", "route", "route list", "route check", "watch", "history",
 		"pool", "pool status",
 		"backup", "restore", "autostart", "autostart enable", "autostart disable", "tray", "update", "version", "about", "help",
 	} {

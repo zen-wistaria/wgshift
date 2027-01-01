@@ -86,7 +86,6 @@ func (p helpPage) write(w io.Writer, style Style) {
 }
 
 const usageText = `wgshift - Manage WireGuard tunnels and rotate IPv6 addresses.
-
 Usage: wgshift <command> [options]
 
 Profiles and routing:
@@ -109,6 +108,7 @@ Address pool:
 
 System and files:
   autostart    Enable or disable startup at boot.
+  shell        Open an interactive prompt with Tab and command history.
   tray         Open the Windows notification area icon.
   backup       Save a private copy of the profile and pool state.
   restore      Import a backup as a new profile.
@@ -466,6 +466,10 @@ Options:
   disable   Remove automatic startup for this profile.`},
 	{"autostart enable", "", "Start this profile at boot. Import its WireGuard file first.", ""},
 	{"autostart disable", "", "Disable automatic startup for the selected profile.", ""},
+	{"shell", "", "Open the interactive wgshift prompt in a terminal.", `Tab completes commands, options and profile names. Press Up or Down to
+recall recent commands. Use Left, Right and Backspace to edit the line.
+History stays in memory for this session. Type exit or quit to leave.
+The history command lists IP allocations, not typed commands.`},
 	{"tray", "", "Open the wgshift notification area icon on Windows.", ""},
 	{"backup", "[directory|file]", "Save a stopped profile and its pool state to a new file.", `With no path, save to your Documents folder. An existing directory
 also gets an automatic file name. Existing files are never replaced.

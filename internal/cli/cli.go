@@ -29,6 +29,8 @@ const License = "MIT"
 
 // runOptions holds injectable dependencies for tests.
 type runOptions struct {
+	shellBase       string
+	inShell         bool
 	isAdmin         func() bool
 	now             func() time.Time
 	newRunner       func() runner.Runner
@@ -146,6 +148,16 @@ func runWith(args []string, stdout, stderr io.Writer, opts runOptions) int {
 		if topic, ok := helpRequest(rest); ok {
 			return writeHelp(stdout, stderr, topic, opts.stdoutStyle(stdout))
 		}
+	}
+	if !daemonChild && len(rest) > 0 && rest[0] == "shell" {
+		if len(rest) != 1 || opts.inShell || !opts.stdinIsTTY() || !isTTYWriter(stdout) {
+			return writeCLIError(stderr, config.CodeInvalidConfig, "shell needs an interactive terminal", "run wgshift shell from a terminal")
+		}
+		if !opts.isAdmin() {
+			return permissionDenied(stderr)
+		}
+		opts.shellBase = dataDir
+		return runInteractive(opts.stdin, stdout, stderr, opts)
 	}
 	if dataDir == "" {
 		dataDir = config.DefaultDataDir()

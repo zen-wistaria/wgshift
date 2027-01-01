@@ -46,14 +46,19 @@ func fitConsolePrompt(h windows.Handle) func() {
 }
 
 func readPromptLine(in io.Reader, stdout io.Writer) (string, error) {
+	if restore := limitPrompt(stdout); restore != nil {
+		defer restore()
+	}
+	return readLine(in)
+}
+
+func limitPrompt(stdout io.Writer) func() {
 	// Never resize a parent shell's buffer or change persistent settings.
 	if f, ok := stdout.(*os.File); ok {
 		var pid uint32
 		if count, _, _ := consoleProcessList.Call(uintptr(unsafe.Pointer(&pid)), 1); count == 1 {
-			if restore := fitConsolePrompt(windows.Handle(f.Fd())); restore != nil {
-				defer restore()
-			}
+			return fitConsolePrompt(windows.Handle(f.Fd()))
 		}
 	}
-	return readLine(in)
+	return nil
 }

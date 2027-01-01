@@ -32,7 +32,7 @@ func commandNeedsElevation(args []string) bool {
 	case "pool":
 		return len(rest) == 2 && rest[1] == "status"
 	case "watch", "route", "dns", "history", "backup", "restore", "doctor", "autostart", "update", "tray",
-		"start", "stop", "rotate", "status", "reset":
+		"shell", "start", "stop", "rotate", "status", "reset":
 		return true
 	default:
 		return false
@@ -77,11 +77,13 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 	opts = opts.withDefaults()
 	opts.stdin = in
 	style := opts.stdoutStyle(stdout)
+	var history []string
+	opts.inShell = true
 	for {
 		if _, err := io.WriteString(stdout, style.Paint(TokenPrimary, interactivePrompt)); err != nil {
 			return 1
 		}
-		line, err := readPromptLine(in, stdout)
+		line, err := commandLine(in, stdout, opts.shellBase, history)
 		if err != nil && line == "" {
 			_, _ = io.WriteString(stdout, "\n")
 			if errors.Is(err, io.EOF) {
@@ -89,6 +91,7 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 			}
 			return 1
 		}
+		history = remember(history, line)
 		args := splitCommandLine(line)
 		if len(args) > 0 && (strings.EqualFold(args[0], "exit") || strings.EqualFold(args[0], "quit")) {
 			return 0
@@ -97,6 +100,9 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 			args = args[1:]
 		}
 		if len(args) > 0 {
+			if opts.shellBase != "" {
+				args = append([]string{"--data-dir", opts.shellBase}, args...)
+			}
 			_ = runWith(args, stdout, stderr, opts)
 		}
 		if err != nil {

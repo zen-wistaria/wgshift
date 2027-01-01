@@ -415,7 +415,7 @@ wgshift> exit
 - **Komponen:** prompt interaktif Windows, blok bantuan, ringkasan status, blok error, pesan `start`/`stop`, event `daemon.log`.
 - **Konten realistis:** prompt `wgshift> `; perintah `version`, `about`, `help`, `status`, `config show`, `start`, `stop`, `rotate`, `reset`, `exit`.
 - **States:** kosong (baris kosong diabaikan) · progres (`start` membuka sesi background lalu kembali ke prompt; `stop` menghentikannya) · error (blok error tercetak dan prompt tetap terbuka) · no-permission (UAC dibatalkan sebelum prompt -> `permission_denied` exit 1) · domain (`exit`/`quit`/EOF keluar 0).
-- **Responsif:** prompt hanya di Windows TTY tanpa argumen; input berbaris, mendukung kutip untuk argumen berspasi; output memakai aturan lebar dan pembungkusan yang sama dengan perintah biasa.
+- **Responsif:** prompt pada Windows TTY tanpa argumen atau melalui shell di TTY Windows dan Linux; input berbaris, mendukung kutip untuk argumen berspasi; output memakai aturan lebar dan pembungkusan yang sama dengan perintah biasa.
 - **FRs:** FR-006, FR-014.
 
 ## 11. Konten & Gaya Bahasa
@@ -502,3 +502,5 @@ FR-034 (T-146). Tampilkan nama sumber dan tujuan tanpa kunci. Ingatkan agar tida
 FR-035 (T-147). Bantuan menjelaskan batasan direktori akar default dan sintaks rename.
 
 FR-036 (T-148). Tampilkan nilai lama dan baru dengan tanda minus dan plus. Nilai sensitif hanya diberi label changed (hidden).
+
+FR-037 (T-149). S-06 memperbolehkan penyuntingan baris aktif dengan keyboard. Tab ambigu menampilkan pilihan. Perintah history tetap untuk alokasi IPv6.

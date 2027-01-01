@@ -176,7 +176,7 @@ var helpPages = []helpPage{
   set [flags]      Create a profile or change only the supplied options.
   show             Inspect the active profile's saved settings.
   unset <keys>     Restore optional settings to their defaults.
-  profiles         Create, copy, remove or list profiles.
+  profiles         Create, copy, rename, remove or list profiles.
   use [name]       Select a profile or show the current selection.
 
 Rules (add, remove, list, clear):
@@ -247,6 +247,7 @@ Examples:
 	{"config show", "", "Show the saved profile.", `For live tunnel details, run "wgshift status".`},
 	{"config profiles", "[subcommand]", "Manage profiles. DEFAULT=yes marks the selected profile.", `Subcommands:
   add <name>      Create and select an empty profile.
+  rename <a> <b>  Change the name of a stopped profile.
   clone <a> <b>   Copy a stopped profile, including its pool state.
   remove <name>   Delete a stopped profile and its local data.
   list            List all profiles. This is the default action.
@@ -261,6 +262,10 @@ Example at the wgshift> prompt:
   config set --prefix 2001:db8::/60 --loopback-prefix 64 --wg-config wg0.conf
 
 You can also create and configure a profile with config set --profile.`},
+	{"config profiles rename", "<old> <new>", "Rename a stopped profile and keep its pool, logs and selection.", `Disable autostart first. The root profile "default" has a fixed name.
+
+Example:
+  wgshift config profiles rename work office`},
 	{"config profiles clone", "<source> <new>", "Copy a stopped profile, its WireGuard keys and pool state.", `The new profile is not selected. Logs and autostart are not copied.
 Do not run both copies at once. They share a WireGuard identity.
 

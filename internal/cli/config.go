@@ -354,6 +354,22 @@ func runConfigUse(args []string, ctx commandContext) int {
 
 func runConfigProfiles(args []string, ctx commandContext) int {
 	hint := "see wgshift config profiles --help"
+	if len(args) == 3 && args[0] == "rename" {
+		if !config.ValidProfileName(args[1]) || !config.ValidProfileName(args[2]) {
+			return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "invalid profile name", hint)
+		}
+		if code := checkProfileService(ctx, args[1]); code != 0 {
+			return code
+		}
+		if code := checkProfileService(ctx, args[2]); code != 0 {
+			return code
+		}
+		if err := config.RenameProfile(ctx.baseDir, args[1], args[2]); err != nil {
+			return renderCommandError(ctx.stderr, err, hint)
+		}
+		fmt.Fprintf(ctx.stdout, "Renamed profile %s to %s.\n", args[1], args[2])
+		return 0
+	}
 	if len(args) == 3 && args[0] == "clone" {
 		if err := config.CloneProfile(ctx.baseDir, args[1], args[2], ctx.now()); err != nil {
 			return renderCommandError(ctx.stderr, err, hint)
@@ -375,14 +391,8 @@ func runConfigProfiles(args []string, ctx commandContext) int {
 			fmt.Fprintln(ctx.stdout, "Next: config set --prefix <prefix> --loopback-prefix 64 --wg-config <file>")
 			return 0
 		}
-		if profileUsesDefaultDir(ctx.baseDir) {
-			enabled, err := profileAutostartExists(name)
-			if err != nil {
-				return renderReadError(ctx.stderr, err, "autostart")
-			}
-			if enabled {
-				return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "profile has an autostart service", "select the profile and run wgshift autostart disable first")
-			}
+		if code := checkProfileService(ctx, name); code != 0 {
+			return code
 		}
 		if err := config.RemoveProfile(ctx.baseDir, name); err != nil {
 			if errorCode(err) == state.CodeRunActive {
@@ -394,7 +404,7 @@ func runConfigProfiles(args []string, ctx commandContext) int {
 		return 0
 	}
 	if len(args) > 0 && (len(args) != 1 || args[0] != "list") {
-		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "expected add, remove, clone or list", hint)
+		return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "expected add, remove, clone, rename or list", hint)
 	}
 	names, selected, err := config.ListProfiles(ctx.baseDir)
 	if err != nil {
@@ -814,4 +824,18 @@ func configErrorHint(code string) string {
 	default:
 		return ""
 	}
+}
+
+func checkProfileService(ctx commandContext, name string) int {
+	if profileUsesDefaultDir(ctx.baseDir) {
+		enabled, err := profileAutostartExists(name)
+		if err != nil {
+			return renderReadError(ctx.stderr, err, "autostart")
+		}
+		if enabled {
+			return writeCLIError(ctx.stderr, config.CodeInvalidConfig, "profile has an autostart service", "select the profile and run wgshift autostart disable first")
+		}
+	}
+
+	return 0
 }

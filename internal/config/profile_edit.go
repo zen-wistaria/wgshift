@@ -140,3 +140,79 @@ func removeProfileFiles(base, dir, name, selected, status string) error {
 	}
 	return nil
 }
+
+// FR-035: the root holds all named profiles, so it cannot be renamed.
+func RenameProfile(base, from, to string) error {
+	if from == DefaultProfile || to == DefaultProfile {
+		return errf(CodeInvalidConfig, "default is the fixed data directory")
+	}
+	src, err := profileEditDir(base, from)
+	if err != nil {
+		return err
+	}
+	dst, err := profileEditDir(base, to)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(dst); !errors.Is(err, fs.ErrNotExist) {
+		return errf(CodeInvalidConfig, "destination already exists or is unavailable")
+	}
+	if status, err := ProfileStatus(src); err != nil || status == "" {
+		return errf(CodeInvalidConfig, "source profile is unavailable")
+	}
+	selected, _, err := LoadSelectedProfile(base)
+	if err != nil {
+		return err
+	}
+	lock := state.NewLock(state.LockPath(src))
+	if err := lock.Acquire(); err != nil {
+		return err
+	}
+	err = moveProfileFiles(base, src, dst, selected == from, to)
+	if err = errors.Join(err, lock.Release()); err != nil {
+		return err
+	}
+	_ = os.Remove(state.LockPath(src))
+	_ = os.Remove(filepath.Join(src, state.ControlDirName))
+	_ = os.Remove(src)
+	return nil
+}
+
+// Windows refuses to rename a directory containing a held run.lock.
+// Stage only durable files and keep the source locked until publication.
+func moveProfileFiles(base, src, dst string, selected bool, to string) (err error) {
+	if _, e := os.Lstat(state.SessionPath(src)); !errors.Is(e, fs.ErrNotExist) {
+		return &state.Error{Code: state.CodeInvalidState, Message: "recover the unfinished session before renaming this profile"}
+	}
+	stage, err := os.MkdirTemp(filepath.Dir(dst), ".rename-")
+	if err != nil {
+		return err
+	}
+	var moved []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, file := range moved {
+			err = errors.Join(err, os.Rename(filepath.Join(stage, file), filepath.Join(src, file)))
+		}
+		_ = os.Remove(stage)
+	}()
+	for _, file := range []string{profileMarker, ConfigFileName, state.StateFileName, state.LogFileName, "rules.lock", filepath.Base(state.StartResultPath(src))} {
+		if e := os.Rename(filepath.Join(src, file), filepath.Join(stage, file)); e != nil {
+			if errors.Is(e, fs.ErrNotExist) {
+				continue
+			}
+			return e
+		}
+		moved = append(moved, file)
+	}
+	if err = os.Rename(stage, dst); err != nil {
+		return err
+	}
+	stage = dst
+	if selected {
+		return SaveSelectedProfile(base, to)
+	}
+	return nil
+}

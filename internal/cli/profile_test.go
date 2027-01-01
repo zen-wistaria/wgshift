@@ -468,3 +468,39 @@ func TestClone_FR034(t *testing.T) {
 		t.Fatal("selection changed")
 	}
 }
+
+func TestRename_FR035(t *testing.T) {
+	dir := t.TempDir()
+	run := func(from, to string, code int) {
+		t.Helper()
+		r := runCLI(t, []string{"--data-dir", dir, "config", "profiles", "rename", from, to}, true, cliTime)
+		if r.code != code {
+			t.Fatal(r)
+		}
+	}
+	if err := config.AddProfile(dir, "draft"); err != nil {
+		t.Fatal(err)
+	}
+	run("draft", "lab", 0)
+	lab := config.ProfileDataDir(dir, "lab")
+	saveConfig(t, lab, importedConfig())
+	savePoolState(t, lab, baseConfig(), 5, "")
+	lock := state.NewLock(state.LockPath(lab))
+	if err := lock.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	run("lab", "other", 1)
+	lock.Release()
+	run("lab", "default", 2)
+	run("lab", "renamed", 0)
+	if name, _, err := config.LoadSelectedProfile(dir); err != nil || name != "renamed" {
+		t.Fatal(name, err)
+	}
+	if ps, err := state.LoadPoolState(state.StatePath(config.ProfileDataDir(dir, "renamed"))); err != nil || ps.NextIndex != 5 {
+		t.Fatal(ps, err)
+	}
+	if err := config.AddProfile(dir, "lab"); err != nil {
+		t.Fatal(err)
+	}
+	run("renamed", "lab", 2)
+}

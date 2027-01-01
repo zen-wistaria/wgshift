@@ -15,6 +15,10 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 
 ## Panduan v1.4.0
 
+`wgshift route list` menampilkan rute domain yang sedang aktif, sisa TTL,
+waktu pembaruan lokal dan status tiap alamat. Nama wildcard baru muncul
+sesudah ada permintaan AAAA. Untuk daftar statis gunakan `config route list`.
+
 Jalankan `wgshift watch` untuk memantau IP aktif, pemakaian pool, handshake
 terbaru, trafik seluruh peer dan jadwal lokal. Laju muncul setelah dua sampel.
 Gunakan `watch --interval 5s` atau `watch --once`. Ctrl+C menutup tampilan

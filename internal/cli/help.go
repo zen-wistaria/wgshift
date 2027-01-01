@@ -98,6 +98,7 @@ Session:
   rotate       Switch to a random unused subnet.
   stop         Stop the session and bring down the tunnel.
   watch        Monitor the selected profile and traffic rates.
+  route        Show live domain routes and refresh times.
   doctor       Check tunnel health, DNS and public IPv6 connectivity.
 
 Address pool:
@@ -400,6 +401,12 @@ Check remaining capacity with "wgshift pool status".`},
 Rates appear after two samples. A dash means data is unavailable.
 Ctrl+C exits the monitor and leaves the tunnel running.
 Use --once for one snapshot. Redirected output is always one snapshot.`},
+	{"route", "<subcommand>", "Inspect IPv6 routes for the running session.", `Subcommands:
+  list    List active domain routes, TTLs and local refresh times.
+
+For static routes use "wgshift config route list".`},
+	{"route list", "", "Show current domain leases, remaining TTL and next local refresh.", `A mapped address has no TTL. A pending name is waiting for an answer.
+Wildcard rules appear once their subdomains have been queried.`},
 	{"doctor", "[--host <domain>] [--public]", "Check the running session, WireGuard interface and IPv6 address.", `Options:
   --host <domain>   Query A and AAAA records through the system resolver.
   --public          Compare the active address with the public IPv6 address

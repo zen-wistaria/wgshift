@@ -80,6 +80,15 @@ func applyLiveRules(args []string, c commandContext) int {
 	if code := editConfig(args, stage); code != 0 {
 		return code
 	}
+	if code := exchangeControl(c, req, "apply rules to the running session"); code != 0 {
+		return code
+	}
+	fmt.Fprintln(c.stdout, "Applied rules to running profile:", c.profile)
+	return 0
+}
+
+func exchangeControl(c commandContext, req state.ControlMessage, action string) int {
+	fail := func(err error) int { return renderReadError(c.stderr, err, "control") }
 	reqPath, respPath := state.ControlRequestPath(c.dataDir), state.ControlResponsePath(c.dataDir)
 	if _, err := os.Stat(reqPath); !os.IsNotExist(err) {
 		return writeCLIError(c.stderr, "rotate_in_progress", "a control request is pending", "retry after it completes")
@@ -96,9 +105,8 @@ func applyLiveRules(args []string, c commandContext) int {
 		if ready {
 			_ = os.Remove(respPath)
 			if resp.OK == nil || !*resp.OK {
-				return writeCLIError(c.stderr, resp.ErrorCode, "could not apply rules to the running session", configErrorHint(resp.ErrorCode))
+				return writeCLIError(c.stderr, resp.ErrorCode, "could not "+action, configErrorHint(resp.ErrorCode))
 			}
-			fmt.Fprintln(c.stdout, "Applied rules to running profile:", c.profile)
 			return 0
 		}
 		time.Sleep(c.opts.rotatePoll)
@@ -106,5 +114,5 @@ func applyLiveRules(args []string, c commandContext) int {
 	if pending, err := state.ReadControlRequest(reqPath); err == nil && pending.ID == req.ID {
 		_ = os.Remove(reqPath)
 	}
-	return writeCLIError(c.stderr, codeTimeout, "no response to the rule change", "check wgshift status and the saved rules")
+	return writeCLIError(c.stderr, codeTimeout, "no response to request to "+action, "check wgshift status and the daemon version")
 }

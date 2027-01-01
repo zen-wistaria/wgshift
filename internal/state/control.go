@@ -218,7 +218,7 @@ func validateControlCommon(m ControlMessage) error {
 	if !validControlID(m.ID) {
 		return errf(CodeInvalidControl, "control id must be 32 hex characters")
 	}
-	if m.Action != ActionRotate && m.Action != ActionStop && m.Action != ActionRules {
+	if m.Action != ActionRotate && m.Action != ActionStop && m.Action != ActionRules && m.Action != ActionRoutes {
 		return errf(CodeInvalidControl, "unknown control action: %q", m.Action)
 	}
 	if !validTimestamp(m.CreatedAt) {

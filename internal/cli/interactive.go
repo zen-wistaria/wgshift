@@ -31,7 +31,7 @@ func commandNeedsElevation(args []string) bool {
 		return configNeedsElevation(rest[1:])
 	case "pool":
 		return len(rest) == 2 && rest[1] == "status"
-	case "watch", "history", "backup", "restore", "doctor", "autostart", "update", "tray",
+	case "watch", "route", "history", "backup", "restore", "doctor", "autostart", "update", "tray",
 		"start", "stop", "rotate", "status", "reset":
 		return true
 	default:

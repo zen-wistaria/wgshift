@@ -387,6 +387,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 watch membaca profil, sesi, IP pool, handshake terakhir, total byte, laju dan jadwal lokal setiap dua detik atau --interval. Ctrl+C hanya menghentikan watch. --once dan pipa mencetak satu snapshot.
 
+### FR-031 - Daftar rute dinamis aktif (T-143)
+
+- AC1 route list meminta snapshot E-05 action routes dari daemon di bawah kunci sesi. Kirim hanya lease saat ini melalui direktori sementara privat per ID, bersihkan setelah dibaca. Jangan rekam nama di log. Tampilkan IP, TTL tersisa, waktu refresh lokal dan status termasuk pending atau mapped.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -795,6 +799,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.3.0 | Jadwal rotasi dan reset mengikuti waktu lokal (T-140) | Agen |
 | 2027-01-01 | 1.3.0 | Tambah, pilih, daftar dan hapus profil (T-141) | Agen |
 | 2027-01-01 | 1.4.0 | Dashboard watch (T-142) | Agen |
+| 2027-01-01 | 1.4.0 | Daftar rute dinamis aktif (T-143) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

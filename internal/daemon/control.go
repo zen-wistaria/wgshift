@@ -76,6 +76,10 @@ func (d *Daemon) pollControl(ctx context.Context, done chan controlResult, busy 
 	_ = os.Remove(d.controlRespPath)
 	// FR-029: run on the control loop so a timer or health check cannot
 	// observe partially applied settings. Domain workers use the same mutex.
+	if req.Action == state.ActionRoutes {
+		d.writeControlResult(controlResult{req: req, err: d.writeRoutes(req.ID)})
+		return done, false, nil
+	}
 	if req.Action == state.ActionRules {
 		d.writeControlResult(controlResult{req: req, err: d.applyLiveRules(ctx, req.ID)})
 		return done, false, nil

@@ -110,3 +110,24 @@ func TestClearShortcut_FR038(t *testing.T) {
 		t.Fatalf("lost draft or cursor: %q %v %q", line, err, out.String())
 	}
 }
+
+// FR-038: clear must finish while the editor still owns the prompt buffer.
+func TestClearInEditor_FR038(t *testing.T) {
+	style := Style{tty: true, color: true}
+	for _, command := range []string{"cls", "clear", " CLS ", "cle\t", "wgshift clear"} {
+		var out bytes.Buffer
+		line, err := editLine(strings.NewReader(command+"\r\x1b[A\r"), &out, style, "", []string{"version"})
+		if err != nil || line != "version" {
+			t.Fatalf("%q: history returned %q, %v", command, line, err)
+		}
+		if !strings.Contains(out.String(), "\x1b[2J\x1b[H\r"+style.prompt()+"\r"+style.prompt()+"version") {
+			t.Fatalf("%q: missing clean prompt: %q", command, out.String())
+		}
+	}
+	for _, command := range []string{"config domain clear", "clear extra"} {
+		line, err := editLine(strings.NewReader(command+"\r"), io.Discard, style, "", nil)
+		if err != nil || line != command {
+			t.Fatalf("%q: unexpected dispatch %q, %v", command, line, err)
+		}
+	}
+}

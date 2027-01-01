@@ -102,14 +102,16 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 		if len(args) > 0 && (strings.EqualFold(args[0], "exit") || strings.EqualFold(args[0], "quit")) {
 			return 0
 		}
-		if len(args) > 0 && args[0] == "wgshift" {
-			args = args[1:]
-		}
-		if len(args) == 1 && (strings.EqualFold(args[0], "clear") || strings.EqualFold(args[0], "cls")) {
+		if isClearCommand(args) {
 			if err := clearScreen(stdout, style); err != nil {
 				return 1
 			}
-		} else if len(args) > 0 {
+			continue
+		}
+		if len(args) > 0 && args[0] == "wgshift" {
+			args = args[1:]
+		}
+		if len(args) > 0 {
 			if opts.shellBase != "" {
 				args = append([]string{"--data-dir", opts.shellBase}, args...)
 			}
@@ -123,6 +125,13 @@ func runInteractive(in io.Reader, stdout, stderr io.Writer, opts runOptions) int
 			return 1
 		}
 	}
+}
+
+func isClearCommand(args []string) bool {
+	if len(args) == 2 && args[0] == "wgshift" {
+		args = args[1:]
+	}
+	return len(args) == 1 && (strings.EqualFold(args[0], "clear") || strings.EqualFold(args[0], "cls"))
 }
 
 // FR-038: leave scrollback intact and keep plain terminals free of escapes.

@@ -139,6 +139,13 @@ func editLine(in io.Reader, out io.Writer, style Style, base string, history []s
 		if err != nil {
 			return "", err
 		}
+		// FR-038: clear on the same buffer as Ctrl+L. Returning the command
+		// would restore the larger Windows scrollback before clearing it.
+		if (r == '\n' || r == '\r') && isClearCommand(splitCommandLine(string(line))) {
+			line, draft = nil, nil
+			pos, index = 0, len(history)
+			r = '\f' // Ctrl+L
+		}
 		switch r {
 		case '\n', '\r':
 			if len(line) > 62 {
@@ -155,7 +162,7 @@ func editLine(in io.Reader, out io.Writer, style Style, base string, history []s
 			pos = 0
 		case 5:
 			pos = len(line)
-		case 12: // Ctrl+L
+		case '\f': // Ctrl+L
 			if err := clearScreen(out, style); err != nil {
 				return "", err
 			}

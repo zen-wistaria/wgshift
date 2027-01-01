@@ -67,7 +67,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-133 | Impor rute DNS IPv6 dari WireGuard | FR-028 | T-132 | Rute /128 persisten tanpa duplikasi | Impor, impor ulang, batas rute | review |
 | T-134 | Ubah aturan DNS dan rute selama sesi aktif | FR-029 | T-133 | Terapkan aturan tanpa menghentikan tunnel | Kontrol, rollback, sesi aktif Windows dan Linux | review |
 | T-135 | Batasi gulir di prompt interaktif Windows | FR-014 AC6 | T-134 | Riwayat tetap dapat digulir tanpa ruang kosong setelah prompt | Geometri buffer dan konsol Windows | review |
-| T-136 | Backup privat milik pengguna di Documents atau lokasi pilihan | FR-024 | T-125 | Ekspor dengan nama otomatis atau path khusus | Lokasi, pemilik, izin, konflik nama dan restore | review |
+| T-136 | Backup privat milik pengguna di Documents atau lokasi pilihan | FR-024 | T-125 | Ekspor dengan nama otomatis atau path khusus | Lokasi, pemilik, izin Windows berdasarkan SID termasuk alias LA, konflik nama dan restore | review |
 | T-137 | Pemilihan backup untuk restore | FR-024 | T-136 | v1.3.0 | Daftar JSON, batal, nama baru, path khusus dan non-TTY | review |
 | T-138 | Hapus perintah konfigurasi ganda | FR-026 | T-128 | v1.3.0 | Help, penolakan alias, config dan pool status | review |
 | T-139 | Reset pool harian per profil | FR-021 | T-122 | v1.3.0 | Waktu UTC, IP aktif, pool habis, restart dan jadwal bersamaan | review |

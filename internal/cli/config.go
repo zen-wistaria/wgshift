@@ -64,6 +64,8 @@ func editConfig(args []string, ctx commandContext) int {
 			return permissionDenied(ctx.stderr)
 		}
 		return runConfigShow(args[1:], ctx)
+	case "diff":
+		return configDiff(args[1:], ctx)
 	case "use":
 		if !ctx.opts.isAdmin() {
 			return permissionDenied(ctx.stderr)

@@ -176,6 +176,7 @@ var helpPages = []helpPage{
   set [flags]      Create a profile or change only the supplied options.
   show             Inspect the active profile's saved settings.
   unset <keys>     Restore optional settings to their defaults.
+  diff <a> <b>     Compare two profiles without showing credentials.
   profiles         Create, copy, rename, remove or list profiles.
   use [name]       Select a profile or show the current selection.
 
@@ -244,6 +245,11 @@ Examples:
     wgshift config set --auto-rotate-tokens --token-threshold 15m
 
 ` + featureGuide},
+	{"config diff", "<first> <second>", "Compare two configured profiles without changing the selection.", `Minus lines show the first profile. Plus lines show the second.
+WireGuard data and private URLs are hidden. Pool state is not compared.
+
+Example:
+  wgshift config diff work lab`},
 	{"config show", "", "Show the saved profile.", `For live tunnel details, run "wgshift status".`},
 	{"config profiles", "[subcommand]", "Manage profiles. DEFAULT=yes marks the selected profile.", `Subcommands:
   add <name>      Create and select an empty profile.

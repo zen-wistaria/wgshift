@@ -407,6 +407,10 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 config profiles rename <lama> <baru> mengganti nama profil bernama yang berhenti, mempertahankan data dan pilihan. Tolak default, benturan nama, autostart dan sesi belum dibersihkan.
 
+### FR-036 - Bandingkan konfigurasi dua profil (T-148)
+
+- AC1 config diff <a> <b> hanya membaca profil terkonfigurasi dan membandingkan opsi serta daftar. Abaikan timestamp dan state. Redaksi isi WireGuard, URL DoH dan probe.
+
 ## 8. Peran & Izin
 
 | Aksi \ Peran | P-1 Operator (admin/root) | P-2 Pengguna lokal non-admin |
@@ -820,6 +824,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | 1.4.0 | Pemeriksaan rute IPv6 per domain (T-145) | Agen |
 | 2027-01-01 | 1.4.0 | Salin profil privat (T-146) | Agen |
 | 2027-01-01 | 1.4.0 | Ganti nama profil (T-147) | Agen |
+| 2027-01-01 | 1.4.0 | Bandingkan konfigurasi dua profil (T-148) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

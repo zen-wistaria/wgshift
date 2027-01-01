@@ -15,6 +15,9 @@ Spesifikasi lengkap ada di `docs/product/PRD.md`, desain CLI di
 
 ## Panduan v1.4.0
 
+`config diff work lab` menampilkan perubahan konfigurasi tanpa menampilkan
+isi WireGuard atau URL privat. State dan waktu penyimpanan tidak dibandingkan.
+
 `config profiles rename work office` mengganti nama profil yang berhenti.
 Pilihan, log dan pool ikut berpindah. Nonaktifkan autostart lebih dulu.
 Nama `default` tetap karena memakai akar data.

@@ -504,3 +504,23 @@ func TestRename_FR035(t *testing.T) {
 	}
 	run("renamed", "lab", 2)
 }
+
+func TestDiff_FR036(t *testing.T) {
+	dir := t.TempDir()
+	cfg := importedConfig()
+	cfg.Features.Probe = "https://example.com/secret"
+	cfg.Features.DoH = "https://1.1.1.1/private"
+	saveConfig(t, dir, cfg)
+	saveConfig(t, config.ProfileDataDir(dir, "lab"), baseConfig())
+	run := func(name string) string {
+		t.Helper()
+		r := runCLI(t, []string{"--data-dir", dir, "config", "diff", "default", name}, true, cliTime)
+		if r.code != 0 || strings.Contains(r.stdout, "PrivateKey") || strings.Contains(r.stdout, "private") || strings.Contains(r.stdout, "secret") {
+			t.Fatal("unsafe diff")
+		}
+		return r.stdout
+	}
+	if !strings.Contains(run("lab"), "WireGuard changed (hidden)") || !strings.Contains(run("default"), "No configuration differences") {
+		t.Fatal("diff mismatch")
+	}
+}

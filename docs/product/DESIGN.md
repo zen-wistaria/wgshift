@@ -500,3 +500,5 @@ FR-033 (T-145). S-04 laporan per IP membedakan hasil pemeriksaan rute dan uji TC
 FR-034 (T-146). Tampilkan nama sumber dan tujuan tanpa kunci. Ingatkan agar tidak mengaktifkan salinan secara bersamaan.
 
 FR-035 (T-147). Bantuan menjelaskan batasan direktori akar default dan sintaks rename.
+
+FR-036 (T-148). Tampilkan nilai lama dan baru dengan tanda minus dan plus. Nilai sensitif hanya diberi label changed (hidden).

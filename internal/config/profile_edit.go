@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"errors"
 	"io/fs"
 	"os"
@@ -154,8 +155,8 @@ func RenameProfile(base, from, to string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dst); !errors.Is(err, fs.ErrNotExist) {
-		return errf(CodeInvalidConfig, "destination already exists or is unavailable")
+	if from == to {
+		return errf(CodeInvalidConfig, "source and destination are the same profile")
 	}
 	if status, err := ProfileStatus(src); err != nil || status == "" {
 		return errf(CodeInvalidConfig, "source profile is unavailable")
@@ -172,17 +173,75 @@ func RenameProfile(base, from, to string) error {
 	if err = errors.Join(err, lock.Release()); err != nil {
 		return err
 	}
-	_ = os.Remove(state.LockPath(src))
-	_ = os.Remove(filepath.Join(src, state.ControlDirName))
-	_ = os.Remove(src)
+	if err := os.Remove(state.LockPath(src)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return errf(CodeInvalidConfig, "profile renamed, but the old lock could not be removed: %v", err)
+	}
+	if err := os.Remove(src); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return errf(CodeInvalidConfig, "profile renamed, but the old directory could not be removed: %v", err)
+	}
 	return nil
 }
 
+// FR-035: older builds left empty runtime directories or WireGuard's
+// tunnel/log.bin behind. Never merge another profile, link or unknown file.
+func prepareRenameTarget(src, dst string) (string, error) {
+	entries, err := os.ReadDir(dst)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	conflict := errf(CodeInvalidConfig, "destination already contains a profile or unrelated files")
+	hasLog := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || (name != "tunnel" && name != state.ControlDirName) {
+			return "", conflict
+		}
+		children, err := os.ReadDir(filepath.Join(dst, name))
+		if err != nil {
+			return "", err
+		}
+		for _, child := range children {
+			if name != "tunnel" || child.Name() != "log.bin" || !child.Type().IsRegular() {
+				return "", conflict
+			}
+			hasLog = true
+		}
+	}
+	if hasLog {
+		archive := filepath.Join(src, "previous-"+rand.Text())
+		return archive, os.Rename(dst, archive)
+	}
+	for _, entry := range entries {
+		if err := os.Remove(filepath.Join(dst, entry.Name())); err != nil {
+			return "", err
+		}
+	}
+	return "", os.Remove(dst)
+}
+
 // Windows refuses to rename a directory containing a held run.lock.
-// Stage only durable files and keep the source locked until publication.
+// Stage the entire named profile except that lock, including tunnel logs.
 func moveProfileFiles(base, src, dst string, selected bool, to string) (err error) {
 	if _, e := os.Lstat(state.SessionPath(src)); !errors.Is(e, fs.ErrNotExist) {
 		return &state.Error{Code: state.CodeInvalidState, Message: "recover the unfinished session before renaming this profile"}
+	}
+	archive, err := prepareRenameTarget(src, dst)
+	if err != nil {
+		return err
+	}
+	if archive != "" {
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, os.Rename(archive, dst))
+			}
+		}()
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
 	}
 	stage, err := os.MkdirTemp(filepath.Dir(dst), ".rename-")
 	if err != nil {
@@ -198,11 +257,12 @@ func moveProfileFiles(base, src, dst string, selected bool, to string) (err erro
 		}
 		_ = os.Remove(stage)
 	}()
-	for _, file := range []string{profileMarker, ConfigFileName, state.StateFileName, state.LogFileName, "rules.lock", filepath.Base(state.StartResultPath(src))} {
+	for _, entry := range entries {
+		file := entry.Name()
+		if file == state.LockFileName {
+			continue
+		}
 		if e := os.Rename(filepath.Join(src, file), filepath.Join(stage, file)); e != nil {
-			if errors.Is(e, fs.ErrNotExist) {
-				continue
-			}
 			return e
 		}
 		moved = append(moved, file)

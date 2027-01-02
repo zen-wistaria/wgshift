@@ -118,3 +118,28 @@ func TestProfileDirectoryLink_FR017(t *testing.T) {
 		t.Fatal(status, err)
 	}
 }
+
+func TestRenameRollback_FR035(t *testing.T) {
+	base := t.TempDir()
+	src, dst := ProfileDataDir(base, "work"), ProfileDataDir(base, "old")
+	for _, dir := range []string{src, dst} {
+		if err := os.MkdirAll(filepath.Join(dir, "tunnel"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "tunnel", "log.bin"), []byte(filepath.Base(dir)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Force the selection write to fail after the staged files have moved.
+	if err := os.Mkdir(ProfilePath(base), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveProfileFiles(base, src, dst, true, "old"); err == nil {
+		t.Fatal("expected selection failure")
+	}
+	for _, dir := range []string{src, dst} {
+		if data, err := os.ReadFile(filepath.Join(dir, "tunnel", "log.bin")); err != nil || string(data) != filepath.Base(dir) {
+			t.Fatalf("log not restored in %s: got %q, error %v", dir, data, err)
+		}
+	}
+}

@@ -85,6 +85,7 @@ Goal: rotasi otomatis (interval dan ambang token OpenCode) dan manual, `status`,
 | T-151 | Update otomatis sesuai instalasi | FR-024 | T-125 | Berikutnya | Uji Inno Setup terisolasi, simulasi DEB/RPM, digest, sesi, pemulihan dan help | review |
 | T-152 | Perbaiki akses systemd-resolved ke proxy loopback | FR-012 AC2, AC3 | T-120 | Berikutnya | Netns terisolasi dan Ubuntu systemd-resolved 249, ping AAAA, blok A, IP publik dan cleanup | review |
 | T-153 | Cegah pindah profil saat sesi aktif | FR-017 AC7 | T-141 | Berikutnya | Uji semua jalur pemilihan, default lama dan stop | review |
+| T-154 | Rename berulang dan pulihkan nama lama | FR-035 AC2 | T-147 | Berikutnya | Log tunnel, direktori lama, konflik dan rollback | review |
 | T-106 | Pilot & dokumentasi: README (urutan pemakaian Windows/Linux, prefix utama `/60` + loopback `/64`, contoh interface, migrasi skema lama, verifikasi egress `ping -6 -S`, Q-3/Q-5), jalankan pilot 7 hari, ukur M-1 sampai M-3, catat hasil dan perbaiki temuan | NFR-006, M-1, M-2, M-3 | T-101, T-102, T-103, T-104, T-105, T-109, T-110, T-111 | Pilot 7 hari selesai di Windows dan Linux; exit IP sama dengan alamat aktif via `ping -6 -S`; M-1 ≤ 3 detik p95; M-2 ≥ 99%; M-3 = 0 dari 20 siklus; CI dan `govulncheck` hijau | Checklist pilot dan log hasil; `go test ./...`; `go test -tags=integration ./...`; `govulncheck ./...` | review |
 
 ## Fase 2

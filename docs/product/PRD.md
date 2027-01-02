@@ -407,6 +407,8 @@ E-01 features memuat recycle, recycle_after, blacklist, schedule, reset_schedule
 
 - AC1 config profiles rename <lama> <baru> mengganti nama profil bernama yang berhenti, mempertahankan data dan pilihan. Tolak default, benturan nama, autostart dan sesi belum dibersihkan.
 
+- AC2 (T-154) Pindahkan isi direktori profil bernama yang berhenti termasuk log di tunnel, hapus direktori lama setelah lock dilepas. Nama lama dapat langsung dipakai kembali. Terima tujuan kosong atau sisa runtime versi lama (control kosong, tunnel kosong atau berisi log.bin saja). Simpan log lama terpisah di dalam profil tujuan. Tolak konflik profil, tautan atau data tujuan lain tanpa menimpanya.
+
 ### FR-036 - Bandingkan konfigurasi dua profil (T-148)
 
 - AC1 config diff <a> <b> hanya membaca profil terkonfigurasi dan membandingkan opsi serta daftar. Abaikan timestamp dan state. Redaksi isi WireGuard, URL DoH dan probe.
@@ -845,6 +847,7 @@ Definition of Done (per FR): semua AC otomatis atau diverifikasi manual dan dica
 | 2027-01-01 | Berikutnya | Update otomatis portable, setup Windows, DEB dan RPM (T-151) | Agen |
 | 2027-01-01 | Berikutnya | Kirim DNS per-link systemd-resolved ke proxy lokal (T-152) | Agen |
 | 2027-01-02 | Berikutnya | Kunci pilihan profil selama sesi aktif (T-153) | Agen |
+| 2027-01-02 | Berikutnya | Rename bolak-balik dengan log WireGuard lama (T-154) | Agen |
 | 2026-12-31 | 1.3.0 | Satukan opsi profil di config dan tambahkan penghapusan per entri (T-128) | Agen |
 | 2026-12-31 | 1.3.0 | Bantuan CLI per topik dan referensi lengkap tanpa elevasi (T-127) | Agen |
 | 2026-12-31 | 1.3.0 | Rute AAAA dinamis mengikuti TTL dan mendukung wildcard | Agen |

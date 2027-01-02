@@ -510,3 +510,5 @@ FR-038 (T-150). Di S-06, clear atau cls membersihkan layar dan mengembalikan pro
 FR-024 (T-151). S-01 menjelaskan update --apply. Tampilkan versi terpasang dan terbaru, jenis instalasi, verifikasi dan hasil. Saat paket tidak dikenali, jelaskan cara memperbarui secara manual. Prompt ditutup hanya setelah upgrade berhasil.
 
 FR-017 (T-153). Jika profil terpilih sedang aktif, perpindahan menghasilkan error[run_active] dengan saran menjalankan wgshift stop. Help config use, profiles add dan set menjelaskan prasyarat ini.
+
+FR-035 (T-154). Help rename menjelaskan pemakaian kembali nama lama serta penyimpanan log yang tertinggal. Tolak tujuan yang berisi profil atau berkas lain.

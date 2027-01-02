@@ -270,6 +270,8 @@ Example at the wgshift> prompt:
 
 You can also create and configure a profile with config set --profile.`},
 	{"config profiles rename", "<old> <new>", "Rename a stopped profile and keep its pool, logs and selection.", `Disable autostart first. The root profile "default" has a fixed name.
+You can rename the profile back. A leftover WireGuard log is preserved
+under previous-<id> in the target. Other existing files block the rename.
 
 Example:
   wgshift config profiles rename work office`},

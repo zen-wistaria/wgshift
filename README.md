@@ -26,6 +26,9 @@ Ketik `exit` untuk keluar. Klik ganda di Windows tetap bisa.
 isi WireGuard atau URL privat. State dan waktu penyimpanan tidak dibandingkan.
 
 `config profiles rename work office` mengganti nama profil yang berhenti.
+Nama lama bisa langsung digunakan kembali. Jika versi sebelumnya meninggalkan
+`tunnel/log.bin` di tujuan, log lama disimpan di subfolder `previous-<id>`
+agar log kedua profil tetap utuh. Profil atau file lain di tujuan tidak ditimpa.
 Pilihan, log dan pool ikut berpindah. Nonaktifkan autostart lebih dulu.
 Nama `default` tetap karena memakai akar data.
 

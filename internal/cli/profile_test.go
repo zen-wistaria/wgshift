@@ -570,3 +570,79 @@ func TestProfileSwitchRunning_FR017(t *testing.T) {
 		})
 	}
 }
+
+func TestRenameRoundTrip_FR035(t *testing.T) {
+	base := t.TempDir()
+	src, dst := config.ProfileDataDir(base, "home"), config.ProfileDataDir(base, "office")
+	saveConfig(t, src, importedConfig())
+	savePoolState(t, src, baseConfig(), 4, "")
+	selectProfile(t, base, "home")
+	for _, dir := range []string{src, dst} {
+		for _, sub := range []string{"tunnel", state.ControlDirName} {
+			if err := os.MkdirAll(filepath.Join(dir, sub), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "tunnel", "log.bin"), []byte(filepath.Base(dir)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, pair := range [][2]string{{"home", "office"}, {"office", "home"}, {"home", "office"}} {
+		r := runCLI(t, []string{"--data-dir", base, "config", "profiles", "rename", pair[0], pair[1]}, true, cliTime)
+		if r.code != 0 {
+			t.Fatal(r)
+		}
+		if _, err := os.Stat(config.ProfileDataDir(base, pair[0])); !os.IsNotExist(err) {
+			t.Fatal("old profile directory left behind", err)
+		}
+		if name, _, err := config.LoadSelectedProfile(base); err != nil || name != pair[1] {
+			t.Fatal(name, err)
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(dst, "tunnel", "log.bin")); err != nil || string(got) != "home" {
+		t.Fatal("current log", err)
+	}
+	files, err := filepath.Glob(filepath.Join(dst, "previous-*", "tunnel", "log.bin"))
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	if got, err := os.ReadFile(files[0]); err != nil || string(got) != "office" {
+		t.Fatal("legacy log", err)
+	}
+	if ps, err := state.LoadPoolState(state.StatePath(dst)); err != nil || ps.NextIndex != 4 {
+		t.Fatal(ps, err)
+	}
+}
+
+func TestRenameDirectoryConflict_FR035(t *testing.T) {
+	base := t.TempDir()
+	if err := config.AddProfile(base, "work"); err != nil {
+		t.Fatal(err)
+	}
+	dst := config.ProfileDataDir(base, "spare")
+	path := filepath.Join(dst, "tunnel", "backup.conf")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.RenameProfile(base, "work", "spare"); err == nil {
+		t.Fatal("accepted unrelated contents")
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "keep" {
+		t.Fatal("changed backup", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.RenameProfile(base, "work", "spare"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(config.ProfileDataDir(base, "work"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.RenameProfile(base, "spare", "work"); err != nil {
+		t.Fatal(err)
+	}
+}

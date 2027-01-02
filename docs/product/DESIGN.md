@@ -508,3 +508,5 @@ FR-037 (T-149). S-06 memperbolehkan penyuntingan baris aktif dengan keyboard. Ta
 FR-038 (T-150). Di S-06, clear atau cls membersihkan layar dan mengembalikan prompt ke kiri atas. Editor menjalankan clear dan cls sebelum ukuran buffer konsol Windows dipulihkan. Panah atas tetap memanggil perintah sebelumnya. Ctrl+L mempertahankan draf dan kursor. TTY polos menggulir satu layar penuh dengan baris kosong. Pipa tidak mendapat karakter kontrol.
 
 FR-024 (T-151). S-01 menjelaskan update --apply. Tampilkan versi terpasang dan terbaru, jenis instalasi, verifikasi dan hasil. Saat paket tidak dikenali, jelaskan cara memperbarui secara manual. Prompt ditutup hanya setelah upgrade berhasil.
+
+FR-017 (T-153). Jika profil terpilih sedang aktif, perpindahan menghasilkan error[run_active] dengan saran menjalankan wgshift stop. Help config use, profiles add dan set menjelaskan prasyarat ini.

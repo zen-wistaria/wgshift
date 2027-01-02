@@ -217,6 +217,7 @@ Examples:
 	{"config set", "[flags]", "Create or update a profile and select it as the default.", `First setup:
   --profile <name>           Required if no profile is selected. Use up to 32
                              lowercase letters, digits, hyphens or underscores.
+                             Stop the current session before switching profiles.
   --wg-config <file.conf>    Import one WireGuard file. Its filename sets the
                              interface. The private key is saved in config.json.
                              IPv6 DNS servers get /128 routes on import.
@@ -259,7 +260,7 @@ Example:
   list            List all profiles. This is the default action.
 
 Select another profile with "wgshift config use <name>".`},
-	{"config profiles add", "<name>", "Create and select an empty profile.", `Finish setup with config set before starting the profile.
+	{"config profiles add", "<name>", "Create and select an empty profile.", `Stop the selected profile first. Finish setup with config set.
 Use 1-32 lowercase letters, digits, underscores or hyphens.
 Start with a letter or digit. Existing profiles are never overwritten.
 
@@ -284,7 +285,10 @@ Example:
   wgshift config profiles remove work`},
 	{"config profiles list", "", "List profiles and their configuration status.", `DEFAULT=yes marks the selected profile. CONFIG=pending means the profile
 needs its first config set. Use "wgshift config use <name>" to select it.`},
-	{"config use", "[name]", "Select a saved profile or show the current selection.", `Examples:
+	{"config use", "[name]", "Select a saved profile or show the current selection.", `Run "wgshift stop" before switching profiles. Omit the name to view the
+current selection without stopping the session.
+
+Examples:
   wgshift config use work
   wgshift config use`},
 	{"config domain", "<subcommand>", "Route IPv6 traffic over WireGuard using AAAA records.", `Subcommands:

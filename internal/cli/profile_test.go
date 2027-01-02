@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -522,5 +523,50 @@ func TestDiff_FR036(t *testing.T) {
 	}
 	if !strings.Contains(run("lab"), "WireGuard changed (hidden)") || !strings.Contains(run("default"), "No configuration differences") {
 		t.Fatal("diff mismatch")
+	}
+}
+
+func TestProfileSwitchRunning_FR017(t *testing.T) {
+	for _, name := range []string{"work", config.DefaultProfile} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			current := config.ProfileDataDir(dir, name)
+			saveConfig(t, current, importedConfig())
+			if name != config.DefaultProfile {
+				selectProfile(t, dir, name)
+			}
+			saveConfig(t, config.ProfileDataDir(dir, "other"), baseConfig())
+			lock := acquireLock(t, current)
+			before := snapshotTree(t, dir)
+			run := func(command string) cliRun {
+				return runCLI(t, append([]string{"--data-dir", dir}, strings.Fields(command)...), true, cliTime)
+			}
+			for _, cmd := range []string{
+				"config use other", "config profiles add new",
+				"config set --profile other --interval 10m",
+				"config set --profile=other --domains api.example",
+				"config set --profile new --prefix 2001:db8:abcd:1200::/60 --loopback-prefix 64 --interface wg2",
+			} {
+				r := run(cmd)
+				if r.code != 1 || !strings.Contains(r.stderr, "error[run_active]") || !strings.Contains(r.stderr, "wgshift stop") {
+					t.Fatalf("%s: %+v", cmd, r)
+				}
+				if !reflect.DeepEqual(before, snapshotTree(t, dir)) {
+					t.Fatalf("%s changed profile data", cmd)
+				}
+			}
+			if r := run("config use"); r.code != 0 || !strings.Contains(r.stdout, "Default profile: "+name) {
+				t.Fatal(r)
+			}
+			if r := run("config use " + name); r.code != 0 {
+				t.Fatal(r)
+			}
+			if err := lock.Release(); err != nil {
+				t.Fatal(err)
+			}
+			if r := run("config use other"); r.code != 0 {
+				t.Fatal(r)
+			}
+		})
 	}
 }

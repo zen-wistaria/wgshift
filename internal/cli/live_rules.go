@@ -30,6 +30,13 @@ func liveRuleEdit(args []string) bool {
 }
 
 func runConfig(args []string, c commandContext) int {
+	current, err := lockProfileSwitch(args, c)
+	if err != nil {
+		return renderCommandError(c.stderr, err, "")
+	}
+	if current != nil {
+		defer current.Release()
+	}
 	if !liveRuleEdit(args) || !c.profileSelected || !c.opts.isAdmin() {
 		return editConfig(args, c)
 	}

@@ -448,7 +448,8 @@ wgshift config profiles list
 state dari profil lama. Alternatif satu perintah tetap tersedia dengan
 `config set --profile work` diikuti opsi konfigurasi awal yang sama.
 Gunakan `config use <nama>` untuk berpindah dan `config use` untuk melihat
-pilihan saat ini.
+pilihan saat ini. Hentikan sesi dengan `wgshift stop` sebelum memilih profil
+berbeda melalui `config use`, `config profiles add` atau `config set --profile`.
 
 `config profiles list` atau `config profiles` menampilkan daftar terurut.
 `DEFAULT=yes` menandai pilihan saat ini. `CONFIG=pending` berarti perlu

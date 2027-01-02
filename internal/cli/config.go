@@ -43,6 +43,41 @@ func requireProfile(ctx commandContext) int {
 		`pass --profile <name> or run "wgshift config set --profile <name> ..."`)
 }
 
+// FR-017: lock the current selection before any command that could change
+// it writes the target. An explicit --profile already points ctx at the target.
+func lockProfileSwitch(args []string, ctx commandContext) (*state.Lock, error) {
+	var target string
+	switch {
+	case ctx.profileSet && len(args) > 0 && args[0] == "set":
+		target = ctx.profile
+	case len(args) == 2 && args[0] == "use":
+		target = args[1]
+	case len(args) == 3 && args[0] == "profiles" && args[1] == "add":
+		target = args[2]
+	default:
+		return nil, nil
+	}
+	if !config.ValidProfileName(target) || !ctx.opts.isAdmin() {
+		return nil, nil
+	}
+	current, selected, err := resolveProfile(ctx.baseDir, "")
+	if err != nil || !selected || current == target {
+		return nil, err
+	}
+	lock := state.NewLock(state.LockPath(config.ProfileDataDir(ctx.baseDir, current)))
+	if err := lock.Acquire(); err != nil {
+		// A missing profile directory cannot have an active session.
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		if errorCode(err) == state.CodeRunActive {
+			return nil, &state.Error{Code: state.CodeRunActive, Message: fmt.Sprintf("profile %q is running", current)}
+		}
+		return nil, err
+	}
+	return lock, nil
+}
+
 func editConfig(args []string, ctx commandContext) int {
 	if len(args) == 0 {
 		return writeCLIError(ctx.stderr, "unknown_command", "config subcommand is required",
